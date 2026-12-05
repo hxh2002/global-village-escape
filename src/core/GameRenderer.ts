@@ -19,7 +19,7 @@ export interface PlayerState {
   rot: number;
   role: 'civilian' | 'custodian';
   name: string;
-  state: 'ok' | 'down' | 'captured';
+  state: 'ok' | 'down' | 'captured' | 'escaped';
 }
 
 export class GameRenderer {
