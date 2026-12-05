@@ -1,259 +1,331 @@
 /**
- * PostProcessing.ts — 后处理特效系统 v2
- * CRT + Bayer有序抖动 + 桶形畸变 + 磷光扫描线
- * 受 FrostPunchGames 90s pre-rendered look 启发
+ * PostProcessing.ts v3 — Cinderwatch式多级后处理管线
+ * MIT参考: github.com/kevintngo/cinderwatch (技术重实现，非直接复制)
+ *
+ * 管线顺序（半分辨率渲染，全部shader自定义）：
+ *   scene(0.5x) → mist(SSAO-lite+体积雾) → bright(泛光提取)
+ *   → blurH/blurV(可分离高斯) → comp(胶片tone+Bayer抖动+静电+色差+CRT)
+ *   → up(放大+胶片颗粒到屏幕)
  */
 import * as THREE from 'three';
 
-const vertSrc = /* glsl */`
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
+const FS_VERT = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
 
-const fragSrc = /* glsl */`
-  precision mediump float;
-  varying vec2 vUv;
-
-  uniform sampler2D tDiffuse;
-  uniform float uTime;
-  uniform vec2  uResolution;
-  uniform float uDither;
-  uniform float uBarrel;
-  uniform float uScanline;
-  uniform float uChromatic;
-  uniform float uGrain;
-  uniform float uSaturation;
-  uniform float uBrightness;
-  uniform float uStatic;
-  uniform float uVignette;
-
-  // 4x4 Bayer matrix (normalized 0..1)
-  float bayer4(vec2 p) {
-    int x = int(mod(p.x, 4.0));
-    int y = int(mod(p.y, 4.0));
-    // row-major Bayer4
-    if (y == 0) { if (x==0) return  0.0/16.0; if (x==1) return  8.0/16.0; if (x==2) return  2.0/16.0; return 10.0/16.0; }
-    if (y == 1) { if (x==0) return 12.0/16.0; if (x==1) return  4.0/16.0; if (x==2) return 14.0/16.0; return  6.0/16.0; }
-    if (y == 2) { if (x==0) return  3.0/16.0; if (x==1) return 11.0/16.0; if (x==2) return  1.0/16.0; return  9.0/16.0; }
-                 if (x==0) return 15.0/16.0; if (x==1) return  7.0/16.0; if (x==2) return 13.0/16.0; return  5.0/16.0;
-  }
-
-  // Barrel/pincushion distortion
-  vec2 barrel(vec2 uv, float k) {
-    vec2 cc = uv - 0.5;
-    float r2 = dot(cc, cc);
-    return uv + cc * r2 * k;
-  }
-
-  float rand(vec2 co) {
-    return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
-  }
-
-  void main() {
-    // 1. CRT barrel distortion
-    vec2 uv = uBarrel > 0.001 ? barrel(vUv, uBarrel * 2.5) : vUv;
-
-    // clip barrel edges
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-      return;
-    }
-
-    // 2. Static interference (custodian warning) — applied to UV before sampling
-    if (uStatic > 0.01) {
-      float band = floor(uv.y * 60.0) / 60.0;
-      float noise = rand(vec2(band, uTime * 8.0));
-      uv.x += (noise - 0.5) * uStatic * 0.018;
-      uv.x = clamp(uv.x, 0.0, 1.0);
-    }
-
-    // 3. Chromatic aberration
-    float ca = uChromatic * 0.012;
-    float r = texture2D(tDiffuse, clamp(uv + vec2( ca, 0.0), 0.0, 1.0)).r;
-    float g = texture2D(tDiffuse, uv).g;
-    float b = texture2D(tDiffuse, clamp(uv + vec2(-ca, 0.0), 0.0, 1.0)).b;
-    vec3 col = vec3(r, g, b);
-
-    // 4. Ordered Bayer dithering (adds halftone texture before grading)
-    if (uDither > 0.001 && uResolution.x > 0.0) {
-      vec2 pixelPos = uv * uResolution;
-      float threshold = bayer4(pixelPos);
-      float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      // Quantise to 4 levels and dither
-      float levels = 4.0;
-      float quantised = floor(lum * levels) / levels;
-      float next      = ceil(lum * levels) / levels;
-      float remainder = lum * levels - floor(lum * levels);
-      float dithered  = remainder > threshold ? next : quantised;
-      col = mix(col, col * (dithered / max(lum, 0.001)), uDither * 0.6);
-    }
-
-    // 5. CRT phosphor scanlines (every 2 screen-pixels)
-    if (uScanline > 0.01 && uResolution.y > 0.0) {
-      float scanY = uv.y * uResolution.y;
-      float sl = mod(floor(scanY), 2.0) < 1.0 ? 1.0 : (1.0 - uScanline * 0.18);
-      col *= sl;
-    }
-
-    // 6. Film grain
-    if (uGrain > 0.01) {
-      col += (rand(uv + fract(uTime)) - 0.5) * uGrain * 0.07;
-    }
-
-    // 7. Saturation
-    float lum2 = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(lum2), col, uSaturation);
-
-    // 8. Brightness
-    col *= uBrightness;
-
-    // 9. Vignette
-    if (uVignette > 0.01) {
-      vec2 vig = vUv * 2.0 - 1.0;
-      col *= clamp(1.0 - dot(vig, vig) * uVignette * 0.4, 0.0, 1.0);
-    }
-
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-  }
-`;
+const GLSL_BAYER = `
+float bayer4(vec2 a) {
+  vec2 b = floor(mod(a, 4.0));
+  float x = b.x + b.y * 4.0;
+  return fract(x * 0.2666666 + 0.4);
+}
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}`;
 
 export interface PostParams {
-  dither?:     number;
-  barrel?:     number;
-  chromaticAberration?: number;
-  scanlineStrength?:    number;
-  grainStrength?:       number;
-  saturation?:          number;
-  brightness?:          number;
-  staticStrength?:      number;
-  vignette?:            number;
+  dither: number;
+  barrel: number;
+  chromatic: number;
+  grain: number;
+  saturation: number;
+  brightness: number;
+  vignette: number;
+  staticI: number;
+  bloom: number;
+  mist: number;
 }
 
 export class PostProcessor {
-  private renderer:   THREE.WebGLRenderer;
-  private scene:      THREE.Scene;
-  private camera:     THREE.Camera;
-  private target:     THREE.WebGLRenderTarget;
-  private quadScene:  THREE.Scene;
-  private quadCamera: THREE.OrthographicCamera;
-  private material:   THREE.ShaderMaterial;
-  private clock:      THREE.Clock;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.Camera;
+  private clock = new THREE.Clock();
 
-  private params = {
-    dither:               0.35,
-    barrel:               0.05,
-    chromaticAberration:  0,
-    scanlineStrength:     0.5,
-    grainStrength:        0.35,
-    saturation:           1.0,
-    brightness:           1.0,
-    staticStrength:       0,
-    vignette:             0.55,
+  private rtScene!: THREE.WebGLRenderTarget;
+  private rtMist!: THREE.WebGLRenderTarget;
+  private rtBloomA!: THREE.WebGLRenderTarget;
+  private rtBloomB!: THREE.WebGLRenderTarget;
+  private rtComp!: THREE.WebGLRenderTarget;
+
+  private quadScene = new THREE.Scene();
+  private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private quadGeo = new THREE.PlaneGeometry(2, 2);
+
+  private mats: Record<string, THREE.ShaderMaterial> = {};
+
+  private params: PostParams = {
+    dither: 0.35, barrel: 0.045, chromatic: 0, grain: 0.35,
+    saturation: 1.05, brightness: 1.0, vignette: 0.55,
+    staticI: 0, bloom: 0.5, mist: 0.6,
   };
+
+  private W = 1; private H = 1;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     this.renderer = renderer;
-    this.scene    = scene;
-    this.camera   = camera;
-    this.clock    = new THREE.Clock();
+    this.scene = scene;
+    this.camera = camera;
+    this.buildMaterials();
+    this.allocate();
+    window.addEventListener('resize', () => this.allocate());
+  }
 
-    const sz = renderer.getSize(new THREE.Vector2());
-    this.target = new THREE.WebGLRenderTarget(sz.x, sz.y, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    });
-
-    this.material = new THREE.ShaderMaterial({
-      vertexShader:   vertSrc,
-      fragmentShader: fragSrc,
-      uniforms: {
-        tDiffuse:   { value: this.target.texture },
-        uTime:      { value: 0 },
-        uResolution:{ value: new THREE.Vector2(sz.x, sz.y) },
-        uDither:    { value: this.params.dither },
-        uBarrel:    { value: this.params.barrel },
-        uScanline:  { value: this.params.scanlineStrength },
-        uChromatic: { value: this.params.chromaticAberration },
-        uGrain:     { value: this.params.grainStrength },
-        uSaturation:{ value: this.params.saturation },
-        uBrightness:{ value: this.params.brightness },
-        uStatic:    { value: this.params.staticStrength },
-        uVignette:  { value: this.params.vignette },
-      },
+  private fsMat(frag: string, uniforms: Record<string, { value: unknown }>) {
+    return new THREE.ShaderMaterial({
+      vertexShader: FS_VERT,
+      fragmentShader: frag,
+      uniforms: uniforms as Record<string, THREE.IUniform>,
       depthTest: false, depthWrite: false,
     });
-
-    this.quadScene  = new THREE.Scene();
-    this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
-    quad.frustumCulled = false;
-    this.quadScene.add(quad);
-
-    window.addEventListener('resize', () => this._onResize());
   }
 
-  set(p: PostParams) { Object.assign(this.params, p); }
+  private buildMaterials() {
+    const U = (v: unknown) => ({ value: v });
 
-  triggerAlert(intensity = 1.0) {
-    this.params.staticStrength       = intensity;
-    this.params.chromaticAberration  = intensity * 0.5;
-    this.params.saturation           = 1.0 - intensity * 0.3;
-    this.params.vignette              = 0.6 + intensity * 0.3;
-    this.params.dither                = 0.35 + intensity * 0.3;
+    // 1. SSAO-lite + 体积雾
+    this.mats.mist = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform vec2 uRes;
+      uniform float uTime, uMist;
+      ${GLSL_BAYER}
+      void main() {
+        vec3 base = texture2D(tDiffuse, vUv).rgb;
+        vec2 px = 1.0 / uRes;
+        float lum0 = dot(base, vec3(0.299, 0.587, 0.114));
+        float ao = 0.0;
+        ao += max(0.0, lum0 - dot(texture2D(tDiffuse, vUv + vec2(px.x*3.0, 0.0)).rgb, vec3(0.299,0.587,0.114)));
+        ao += max(0.0, lum0 - dot(texture2D(tDiffuse, vUv - vec2(px.x*3.0, 0.0)).rgb, vec3(0.299,0.587,0.114)));
+        ao += max(0.0, lum0 - dot(texture2D(tDiffuse, vUv + vec2(0.0, px.y*3.0)).rgb, vec3(0.299,0.587,0.114)));
+        ao += max(0.0, lum0 - dot(texture2D(tDiffuse, vUv - vec2(0.0, px.y*3.0)).rgb, vec3(0.299,0.587,0.114)));
+        float occ = 1.0 - clamp(ao * uMist * 1.5, 0.0, 0.45);
+        float n = hash12(vUv * 38.0 + uTime * 0.12);
+        float d = distance(vUv, vec2(0.5));
+        float fog = mix(0.02, 0.09, n) * uMist * smoothstep(0.1, 0.72, d);
+        vec3 fogCol = vec3(0.065, 0.085, 0.11);
+        vec3 col = base * occ;
+        col = mix(col, fogCol, clamp(fog, 0.0, 0.3));
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+      { tDiffuse: U(null), uRes: U(new THREE.Vector2()), uTime: U(0), uMist: U(0.6) });
+
+    // 2. 泛光提取
+    this.mats.bright = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform float uThresh;
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        float k = smoothstep(uThresh, uThresh + 0.28, l);
+        gl_FragColor = vec4(c * k, 1.0);
+      }`,
+      { tDiffuse: U(null), uThresh: U(0.68) });
+
+    // 3a. 高斯模糊 H
+    this.mats.blurH = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform vec2 uDir;
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb * 0.227027;
+        c += texture2D(tDiffuse, vUv + uDir * 1.3846).rgb * 0.316216;
+        c += texture2D(tDiffuse, vUv - uDir * 1.3846).rgb * 0.316216;
+        c += texture2D(tDiffuse, vUv + uDir * 3.2308).rgb * 0.070270;
+        c += texture2D(tDiffuse, vUv - uDir * 3.2308).rgb * 0.070270;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+      { tDiffuse: U(null), uDir: U(new THREE.Vector2()) });
+
+    // 3b. 高斯模糊 V
+    this.mats.blurV = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform vec2 uDir;
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb * 0.227027;
+        c += texture2D(tDiffuse, vUv + uDir * 1.3846).rgb * 0.316216;
+        c += texture2D(tDiffuse, vUv - uDir * 1.3846).rgb * 0.316216;
+        c += texture2D(tDiffuse, vUv + uDir * 3.2308).rgb * 0.070270;
+        c += texture2D(tDiffuse, vUv - uDir * 3.2308).rgb * 0.070270;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+      { tDiffuse: U(null), uDir: U(new THREE.Vector2()) });
+
+    // 4. 合成：tone-map + Bayer + CRT桶形 + 色差 + 静电
+    this.mats.comp = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse, tBloom;
+      uniform float uTime, uDither, uBarrel, uChromatic;
+      uniform float uSaturation, uBrightness, uVignette, uStaticI, uBloom;
+      ${GLSL_BAYER}
+      vec2 barrel(vec2 uv, float k) {
+        vec2 c = uv * 2.0 - 1.0;
+        c *= 1.0 + k * dot(c, c);
+        return c * 0.5 + 0.5;
+      }
+      void main() {
+        vec2 uv = barrel(vUv, uBarrel);
+        if (uStaticI > 0.01) {
+          float band = floor(uv.y * 52.0);
+          float n = hash12(vec2(band, floor(uTime * 10.0)));
+          uv.x += (n - 0.5) * uStaticI * 0.022;
+        }
+        float ca = uChromatic * 0.013;
+        vec2 rUv = clamp(uv + vec2(ca, 0.0), 0.0, 1.0);
+        vec2 bUv = clamp(uv - vec2(ca, 0.0), 0.0, 1.0);
+        vec3 col;
+        col.r = texture2D(tDiffuse, rUv).r;
+        col.g = texture2D(tDiffuse, uv).g;
+        col.b = texture2D(tDiffuse, bUv).b;
+        col += texture2D(tBloom, uv).rgb * uBloom;
+        // 胶片色调映射
+        col = col / (col + vec3(0.55)) * 1.55;
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(lum), col, uSaturation) * uBrightness;
+        // 暗角
+        vec2 vg = vUv * 2.0 - 1.0;
+        col *= 1.0 - dot(vg, vg) * uVignette * 0.4;
+        // 8-bit Bayer色阶量化（90s预渲染质感核心）
+        float bay = (bayer4(gl_FragCoord.xy) - 0.5) * uDither * 0.07;
+        col = floor((col + bay) * 32.0 + 0.5) / 32.0;
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }`,
+      { tDiffuse: U(null), tBloom: U(null), uTime: U(0), uDither: U(0.35),
+        uBarrel: U(0.045), uChromatic: U(0), uSaturation: U(1.05),
+        uBrightness: U(1.0), uVignette: U(0.55), uStaticI: U(0), uBloom: U(0.5) });
+
+    // 5. 放大到屏幕 + 胶片颗粒
+    this.mats.up = this.fsMat(`
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform float uTime, uGrain;
+      ${GLSL_BAYER}
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        float g = hash12(vUv * 1920.0 + fract(uTime * 73.1)) - 0.5;
+        c += g * uGrain * 0.05;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+      { tDiffuse: U(null), uTime: U(0), uGrain: U(0.35) });
   }
 
+  private allocate() {
+    const size = this.renderer.getSize(new THREE.Vector2());
+    this.W = Math.max(2, Math.floor(size.width * 0.5));
+    this.H = Math.max(2, Math.floor(size.height * 0.5));
+    const mk = (w: number, h: number, depth = false) => new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat, depthBuffer: depth,
+    });
+    this.rtScene?.dispose(); this.rtMist?.dispose(); this.rtBloomA?.dispose();
+    this.rtBloomB?.dispose(); this.rtComp?.dispose();
+    this.rtScene  = mk(this.W, this.H, true);
+    this.rtMist   = mk(this.W, this.H);
+    this.rtBloomA = mk(Math.floor(this.W / 2), Math.floor(this.H / 2));
+    this.rtBloomB = mk(Math.floor(this.W / 2), Math.floor(this.H / 2));
+    this.rtComp   = mk(this.W, this.H);
+  }
+
+  set(p: Partial<PostParams>) { Object.assign(this.params, p); }
+
+  triggerAlert(intensity = 1) {
+    this.params.staticI   = intensity;
+    this.params.chromatic = intensity * 0.5;
+    this.params.saturation = 1.05 - intensity * 0.35;
+    this.params.vignette   = 0.55 + intensity * 0.25;
+  }
   clearAlert() {
-    this.params.staticStrength       = 0;
-    this.params.chromaticAberration  = 0;
-    this.params.saturation           = 1.0;
-    this.params.vignette              = 0.55;
-    this.params.dither                = 0.35;
+    this.params.staticI = 0; this.params.chromatic = 0;
+    this.params.saturation = 1.05; this.params.vignette = 0.55;
+  }
+  setLucidity(v: number) {
+    this.params.chromatic  = v * 0.8;
+    this.params.saturation = 1.05 - v * 0.5;
+    this.params.grain      = 0.3 + v * 0.4;
   }
 
-  setLucidity(value: number) {
-    this.params.chromaticAberration  = value * 0.8;
-    this.params.saturation           = 1.0 - value * 0.6;
-    this.params.grainStrength        = 0.3 + value * 0.5;
-    this.params.vignette              = 0.5 + value * 0.4;
-    this.params.dither                = 0.35 + value * 0.4;
+  private fsPass(mat: THREE.ShaderMaterial, rt: THREE.WebGLRenderTarget | null) {
+    const mesh = new THREE.Mesh(this.quadGeo, mat);
+    mesh.frustumCulled = false;
+    this.quadScene.add(mesh);
+    this.renderer.setRenderTarget(rt);
+    this.renderer.clear();
+    this.renderer.render(this.quadScene, this.quadCam);
+    this.quadScene.remove(mesh);
   }
 
   render() {
-    const dt      = this.clock.getDelta();
-    const elapsed = this.clock.getElapsedTime();
-    const u       = this.material.uniforms;
-    const factor  = Math.min(1, dt * 4); // smooth 4/s approach
-    const lerp    = (a: number, b: number) => a + (b - a) * factor;
+    const t  = this.clock.getElapsedTime();
+    const P  = this.params;
+    const u  = (m: THREE.ShaderMaterial) => m.uniforms;
 
-    u.uTime.value       = elapsed;
-    u.uDither.value     = lerp(u.uDither.value,     this.params.dither);
-    u.uBarrel.value     = lerp(u.uBarrel.value,      this.params.barrel);
-    u.uScanline.value   = lerp(u.uScanline.value,    this.params.scanlineStrength);
-    u.uChromatic.value  = lerp(u.uChromatic.value,   this.params.chromaticAberration);
-    u.uGrain.value      = lerp(u.uGrain.value,       this.params.grainStrength);
-    u.uSaturation.value = lerp(u.uSaturation.value,  this.params.saturation);
-    u.uBrightness.value = lerp(u.uBrightness.value,  this.params.brightness);
-    u.uStatic.value     = lerp(u.uStatic.value,      this.params.staticStrength);
-    u.uVignette.value   = lerp(u.uVignette.value,    this.params.vignette);
-
-    this.renderer.setRenderTarget(this.target);
+    // 1. 场景 → 半分辨率 RT
+    this.renderer.setRenderTarget(this.rtScene);
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.quadScene, this.quadCamera);
-  }
 
-  private _onResize() {
-    const sz = this.renderer.getSize(new THREE.Vector2());
-    this.target.setSize(sz.x, sz.y);
-    this.material.uniforms.uResolution.value.set(sz.x, sz.y);
+    // 2. SSAO-lite + 体积雾
+    u(this.mats.mist).tDiffuse.value = this.rtScene.texture;
+    (u(this.mats.mist).uRes.value as THREE.Vector2).set(this.W, this.H);
+    u(this.mats.mist).uTime.value  = t;
+    u(this.mats.mist).uMist.value  = P.mist;
+    this.fsPass(this.mats.mist, this.rtMist);
+
+    // 3. 泛光提取
+    u(this.mats.bright).tDiffuse.value = this.rtMist.texture;
+    this.fsPass(this.mats.bright, this.rtBloomA);
+
+    // 4a. 模糊 H
+    const bw = this.rtBloomA.width, bh = this.rtBloomA.height;
+    u(this.mats.blurH).tDiffuse.value = this.rtBloomA.texture;
+    (u(this.mats.blurH).uDir.value as THREE.Vector2).set(1.5 / bw, 0);
+    this.fsPass(this.mats.blurH, this.rtBloomB);
+
+    // 4b. 模糊 V
+    u(this.mats.blurV).tDiffuse.value = this.rtBloomB.texture;
+    (u(this.mats.blurV).uDir.value as THREE.Vector2).set(0, 1.5 / bh);
+    this.fsPass(this.mats.blurV, this.rtBloomA);
+
+    // 5. 最终合成
+    const cu = u(this.mats.comp);
+    cu.tDiffuse.value    = this.rtMist.texture;
+    cu.tBloom.value      = this.rtBloomA.texture;
+    cu.uTime.value       = t;
+    cu.uDither.value     = P.dither;
+    cu.uBarrel.value     = P.barrel;
+    cu.uChromatic.value  = P.chromatic;
+    cu.uSaturation.value = P.saturation;
+    cu.uBrightness.value = P.brightness;
+    cu.uVignette.value   = P.vignette;
+    cu.uStaticI.value    = P.staticI;
+    cu.uBloom.value      = P.bloom;
+    this.fsPass(this.mats.comp, this.rtComp);
+
+    // 6. 放大 + 颗粒 → 屏幕
+    u(this.mats.up).tDiffuse.value = this.rtComp.texture;
+    u(this.mats.up).uTime.value    = t;
+    u(this.mats.up).uGrain.value   = P.grain;
+    this.fsPass(this.mats.up, null);
   }
 
   dispose() {
-    this.target.dispose();
-    this.material.dispose();
-    window.removeEventListener('resize', () => this._onResize());
+    [this.rtScene, this.rtMist, this.rtBloomA, this.rtBloomB, this.rtComp]
+      .forEach(rt => rt?.dispose());
+    Object.values(this.mats).forEach(m => m.dispose());
+    this.quadGeo.dispose();
+    window.removeEventListener('resize', () => this.allocate());
   }
 }

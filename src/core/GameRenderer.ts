@@ -65,7 +65,7 @@ export class GameRenderer {
     this.lighting.applyTheme('industrial_night', true);
 
     this.post = new PostProcessor(this.renderer, this.scene, this.rig.camera);
-    this.post.set({ scanlineStrength: 0.25, grainStrength: 0.35, saturation: 0.9, vignette: 0.55 });
+    this.post.set({ grain: 0.35, saturation: 0.9, vignette: 0.55, mist: 0.6, bloom: 0.5 });
 
     // 地图
     buildVillageMap(this.scene);
