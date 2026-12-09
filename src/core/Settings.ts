@@ -1,0 +1,49 @@
+/**
+ * Settings.ts — 画质与无障碍设置（localStorage 持久化）
+ * 设定集 §8.6 / §9.2：所有特效分档可关闭，闪烁与强烈畸变允许关闭。
+ */
+export type Quality = 'low' | 'medium' | 'high';
+
+export interface Settings {
+  quality: Quality;      // 渲染比例 / 雨量 / 阴影
+  dither: boolean;       // 有序抖动 + 色阶量化
+  crt: boolean;          // 桶形畸变 + 扫描线
+  grain: boolean;        // 胶片颗粒
+  flashes: boolean;      // 受击闪白、静电画面抖动（关闭后只保留 HUD 边框与图标提示）
+  shake: boolean;        // 镜头震动
+  volume: number;        // 0–1
+  muted: boolean;
+  showHints: boolean;    // 交互提示文字
+}
+
+const KEY = 'eev.settings.v1';
+
+function detectQuality(): Quality {
+  if (typeof navigator === 'undefined') return 'medium';
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const cores = navigator.hardwareConcurrency ?? 4;
+  if (mobile) return cores >= 8 ? 'medium' : 'low';
+  return 'high';
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  quality: detectQuality(), dither: true, crt: true, grain: true,
+  flashes: true, shake: true, volume: 0.8, muted: false, showHints: true,
+};
+
+let current: Settings = (() => {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
+    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+  } catch { return { ...DEFAULT_SETTINGS }; }
+})();
+
+const subs = new Set<(s: Settings) => void>();
+
+export function getSettings(): Settings { return current; }
+export function updateSettings(patch: Partial<Settings>) {
+  current = { ...current, ...patch };
+  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* 隐私模式 */ }
+  subs.forEach(f => f(current));
+}
+export function subscribeSettings(f: (s: Settings) => void): () => void { subs.add(f); return () => { subs.delete(f); }; }

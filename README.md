@@ -1,222 +1,74 @@
-# 逃离地球村 (Escape from Earth Village)
+# 逃离地球村 · Escape from the Global Village
 
-> **4vs1 非对称对抗 | 移动端优先 | 2.5D等距视角 | 轻恐怖反乌托邦**
+移动端优先（竖屏 / 横屏 / 桌面键鼠通用）的 **4v1 非对称轻恐怖** 网页游戏。Three.js + TypeScript + React，零外部模型，全部美术与音效由代码生成。
 
-## 🎮 项目简介
+> 村历87年。第七示范村。今晚，最后一班客车已经离站。新明学会的四名成员仍在车站附近。他们想查一份没有寄到家里的通知。
 
-这是一个填补移动端轻恐怖非对称对抗游戏空缺的实验性项目，融合了《第五人格》的对抗机制、《黎明杀机》的紧张感，以及独特的反乌托邦科幻世界观。
+![主菜单](docs/screenshot-menu.png)
 
-### 核心特色
+| 监护者视角 | 竖屏 | 拘束中 |
+|---|---|---|
+| ![](docs/screenshot-custodian.png) | ![](docs/screenshot-portrait.png) | ![](docs/screenshot-restrained.png) |
 
-- **创新世界观**: 超级智能统治下的"地球村"，人类被圈养并接受认知阉割
-- **认知污染系统**: 双向度（教化度/清醒度）平衡机制，获取真相需要承受心理代价
-- **移动端原生**: 竖屏主导，原生支持横竖屏切换
-- **2.5D等距视角**: Three.js渲染，RSA-2048低多边形美术风格
-- **4vs1对抗**: 4名平民收集真相 vs 1名"人类"守护者（实为智械）
-
----
-
-## 📂 项目结构
-
-```
-escape-earth-village/
-├── src/
-│   ├── components/      # React组件
-│   │   ├── GameScene.tsx       # 主游戏场景
-│   │   ├── Player.tsx          # 玩家实体
-│   │   └── TouchControls.tsx   # 移动端触摸控制
-│   ├── core/           # 核心系统
-│   │   └── CameraRig.ts        # 2.5D相机系统
-│   ├── App.tsx         # 主应用
-│   ├── main.tsx        # 入口文件
-│   └── index.css       # 全局样式
-├── server/
-│   ├── index.js        # Socket.IO服务器
-│   └── package.json    # 服务端依赖
-├── docs/               # 文档目录
-│   └── (设计文档在项目根目录)
-├── package.json        # 客户端依赖
-├── tsconfig.json       # TypeScript配置
-├── vite.config.ts      # Vite构建配置
-└── index.html          # HTML入口
-```
-
----
-
-## 🚀 快速开始
-
-### 环境要求
-
-- Node.js >= 18.0
-- npm >= 9.0
-
-### 安装依赖
+## 运行
 
 ```bash
-# 安装客户端依赖
 npm install
-
-# 安装服务端依赖
-cd server
-npm install
-cd ..
+npm run dev        # http://localhost:3000 ，手机与电脑同一局域网可直接用 IP 访问
+npm run build      # 产物在 dist/，可直接部署到任意静态托管（itch.io / GitHub Pages）
+npm run sim        # 60 局 AI 对 AI 无头模拟，输出胜负分布（平衡调参用）
 ```
 
-### 启动开发服务器
+需要支持 WebGL2 的浏览器。首次点击/触摸后开启声音（iOS 要求）。
 
-```bash
-# 终端1: 启动客户端（Vite开发服务器）
-npm run dev
+## 玩法（单机：你 + 3 名 AI 队友 vs AI 监护者，或你扮演监护者 vs 4 名 AI 平民）
 
-# 终端2: 启动游戏服务器（Socket.IO）
-npm run server
-```
+**平民**：六处设施（电报机、调度台、信号箱……）中完成任意四处，两处出口通电；到闸箱拉闸 12 秒，闸门打开即可撤离。
+被击中两次会倒地，队友可以扶起；被带到临时登记桩拘束后，队友可以在倒计时结束前解救。可以躲进储物柜。
+操作设施时会出现节奏校验，指针进入黄色区间时按交互键；失误会发出声响。逃出 3–4 人胜，2 人平局。
 
-客户端将运行在 `http://localhost:3000`  
-服务端将运行在 `http://localhost:3001`
+**人类阵营·监护者「校长」**：巡查设施，追踪并拘束平民。技能「点名」标出附近正在走动的人员；「封锁」暂时关闭附近一处设施。
 
-### 移动端测试
+| | 键鼠 | 触屏 |
+|---|---|---|
+| 移动 | WASD / 方向键 | 左半屏浮动摇杆 |
+| 奔跑 | Shift | 「奔跑」按住 |
+| 交互 / 出手 | E / 空格 | 右下大按钮 |
+| 点名 / 封锁 | Q / R | 技能按钮 |
+| 暂停 | Esc | 右上角 |
 
-1. 确保移动设备和开发机在同一局域网
-2. 获取开发机IP地址（如 `192.168.1.100`）
-3. 在移动设备浏览器访问 `http://192.168.1.100:3000`
+静电预警：监护者靠近时，画面边缘与右上角的收音机表盘同时提示；可在设置中关闭闪烁，保留表盘与图标提示。
 
----
-
-## 🎯 当前开发阶段: Alpha 0.1
-
-### ✅ 已完成
-
-- [x] 项目基础架构搭建
-- [x] 2.5D等距相机系统（提取自voxel-tactics）
-- [x] 移动端触摸控制（虚拟摇杆）
-- [x] 基础玩家移动和渲染
-- [x] 横竖屏自适应
-- [x] Socket.IO多人联网框架
-- [x] 房间系统和基础匹配逻辑
-
-### 🚧 进行中
-
-- [ ] Low-Poly角色模型集成
-- [ ] 认知污染系统实现
-- [ ] 第一张测试地图（和谐社区）
-- [ ] 平民角色技能系统
-- [ ] 守护者AI逻辑
-
-### 📋 待开发（按优先级）
-
-1. **核心玩法** (Phase 1 - 2个月)
-   - 真相碎片收集机制
-   - 守护者追捕机制
-   - 基础UI/HUD
-   - 音效和BGM系统
-
-2. **美术升级** (Phase 2 - 1.5个月)
-   - RSA-2048风格材质系统
-   - 程序化地形生成
-   - 粒子特效（觉醒时的视觉冲击）
-   - 后处理效果（故障艺术）
-
-3. **内容扩充** (Phase 3 - 2个月)
-   - 5张完整地图
-   - 4种平民角色 + 4种守护者类型
-   - 剧情系统和多结局
-   - 教程和新手引导
-
-4. **优化和测试** (Phase 4 - 1个月)
-   - 性能优化（移动端30-60fps）
-   - 网络优化（延迟补偿）
-   - 平衡性调整
-   - Beta测试和bug修复
-
----
-
-## 🛠️ 技术栈
-
-### 前端
-- **框架**: React 18 + TypeScript
-- **3D引擎**: Three.js + React Three Fiber
-- **UI库**: @react-three/drei
-- **构建工具**: Vite
-- **触摸控制**: 自定义虚拟摇杆
-
-### 后端
-- **运行时**: Node.js
-- **框架**: Express
-- **实时通信**: Socket.IO
-- **状态管理**: 内存存储（后期可迁移至Redis）
-
-### 参考开源项目
-- [voxel-tactics](https://github.com/Dankcode/voxel-tactics) - 2.5D等距视角系统
-- [threejs-multiplayer-starter](https://github.com/majidmanzarpour/vibe-coding-starter-pack-3d-multiplayer) - 多人网络框架
-- [three-low-poly](https://github.com/jasonsturges/three-low-poly) - Low-Poly建模工具
-
----
-
-## 📖 设计文档
-
-详细的游戏设计文档请查看：
-- [escape-earth-village-design.md](./escape-earth-village-design.md) - 完整世界观和游戏机制
-- [technical-foundation-analysis.md](./technical-foundation-analysis.md) - 技术选型和开源项目分析
-
----
-
-## 🎨 美术风格指南
-
-### RSA-2048风格特征
-- **低多边形** + **平面着色**（flatShading）
-- **等距视角** + **轻微三维旋转**
-- **赛博朋克色调** vs **田园假象**对比
-- **故障艺术元素**（觉醒状态触发）
-
-### 色彩方案
-```javascript
-// 表层世界（虚假和谐）
-primary: '#f4e4c1'    // 暖米色
-secondary: '#98b7ce'  // 柔和蓝
-accent: '#e8a87c'     // 温暖橙
-
-// 真相显现（冰冷真实）
-primary: '#1a2332'    // 深蓝黑
-secondary: '#00ffcc'  // 荧光青
-accent: '#ff006e'     // 警示红
-```
-
----
-
-## 🤝 贡献指南
-
-目前项目处于早期开发阶段，暂不接受外部PR。如有建议或发现bug，请通过Issue反馈。
-
----
-
-## 📜 开源协议
-
-本项目仅用于学习和技术研究，未确定最终开源协议。
-
-参考的开源项目遵循各自的原始协议：
-- voxel-tactics: [查看其LICENSE](https://github.com/Dankcode/voxel-tactics)
-- threejs-multiplayer-starter: [查看其LICENSE](https://github.com/majidmanzarpour/vibe-coding-starter-pack-3d-multiplayer)
-- three-low-poly: MIT License
-
----
-
-## 📞 联系方式
-
-项目维护者: [待补充]  
-技术讨论: [待建立Discord/QQ群]
-
----
-
-## 🗺️ 路线图
+## 架构
 
 ```
-2026 Q4: Alpha 0.1 ✅ 基础框架搭建完成
-2027 Q1: Alpha 0.5 🚧 核心玩法实现
-2027 Q2: Beta 1.0  📋 完整内容和美术
-2027 Q3: Release   🎯 公开测试版本
+src/
+  world/MapData.ts      地图唯一数据源：障碍、设施、出口、灯位；碰撞 / 视线 / A* 寻路共用
+  world/WorldBuilder.ts 由 MapData 生成全部场景几何，按材质合并以控制 draw call
+  core/GameLogic.ts     对局模拟（与渲染完全解耦，可在 Node 中运行）：规则、AI、事件
+  core/GameView.ts      渲染层：正交 55° 相机、点光源池、HDRI 反射、遮挡淡出、事件特效
+  core/InputState.ts    键盘 / 触屏统一输入
+  core/Settings.ts      画质与无障碍设置（localStorage）
+  art/Textures.ts       14 种程序贴图（砖、灰泥、木、瓦、铁皮、石板路……）
+  art/Characters.ts     带骨骼层级的程序角色 + 程序动画（走/跑/操作/倒地/被扛/拘束）
+  art/Mat.ts            材质工厂：平直着色 + 月光轮廓光
+  art/PostFX.ts         后处理：HDR → 泛光 → 移轴 → ACES → 分离色调 → Bayer 量化 → CRT
+  art/FX.ts             雨丝、涟漪、光晕、光锥、一次性特效
+  audio/AudioEngine.ts  Web Audio 程序音效：雨声、脚步、静电、心跳、电报键、闸门
+  ui/                   主菜单、HUD、简报、暂停、设置、结算（纯 CSS，无图片）
+tools/sim.ts            无头平衡模拟
+docs/                   世界观与叙事设定集 V1.0、截图
 ```
 
----
+渲染只读取 `MatchState`，因此接入权威服务器（设定集建议 Colyseus）时，只需把 `GameLogic` 移到服务端、把 `getState()` 改为按可见性裁剪后的网络快照。
 
-**注意**: 本项目为技术演示和学习项目，当前版本仅包含基础框架代码。完整游戏需要大量美术资产、音效和内容制作。
+测试参数：`?autoplay=civilian|custodian` 让 AI 代打本地角色，`&ff=秒数` 快进模拟，用于截图回归。
+
+## 当前范围与已知限制
+
+- 单机离线对局（1 名玩家 + 4 名 AI）；联网对战尚未接入。
+- 第一张地图「第七示范村·转运站」；四名平民外观与职业不同，但技能差异尚未实现。
+- 平衡：60 局 AI 对 AI 模拟中监护者胜 55%、平民胜 23%、平局 22%，真人操作平民时会更有利；尚未经过真人测试。
+- 性能仅在无头软件渲染下验证过功能，尚未在真机上测帧率；低端机可在设置中选「流畅」。
+
+第三方资产与参考见 [CREDITS.md](CREDITS.md)。

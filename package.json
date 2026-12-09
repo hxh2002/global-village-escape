@@ -1,22 +1,19 @@
 {
   "name": "escape-earth-village",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "逃离地球村 - 4vs1非对称对抗游戏",
+  "description": "逃离地球村 Escape from the Global Village — 移动端优先的 4v1 非对称轻恐怖游戏（Three.js）",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "server": "node server/index.js"
+    "typecheck": "tsc --noEmit",
+    "sim": "esbuild tools/sim.ts --bundle --platform=node --outfile=.sim/sim.cjs --log-level=warning && node .sim/sim.cjs 60"
   },
   "dependencies": {
-    "@react-three/drei": "^9.105.0",
-    "@react-three/fiber": "^8.16.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "socket.io-client": "^4.7.0",
-    "three": "^0.163.0",
-    "nipplejs": "^0.10.1"
+    "three": "^0.163.0"
   },
   "devDependencies": {
     "@types/react": "^18.2.0",

@@ -1,32 +1,14 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* 标题字体：Noto Serif SC（SIL OFL 1.1），仅包含游戏标题/按钮用字的子集，离线可用 */
+@font-face {
+  font-family: 'Noto Serif SC';
+  src: url('/assets/fonts/NotoSerifSC-title-subset.woff2') format('woff2');
+  font-weight: 700 900;
+  font-display: swap;
 }
-
+html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1016; }
 body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overflow: hidden;
-  background: #000;
-  touch-action: none; /* 禁用移动端默认手势 */
-  user-select: none; /* 禁用文本选择 */
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; color: #E8DFC8;
 }
-
-#root {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-}
-
-/* 确保canvas充满整个屏幕 */
-canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-  touch-action: none;
-}
+canvas { image-rendering: pixelated; }

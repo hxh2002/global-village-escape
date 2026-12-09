@@ -1,0 +1,668 @@
+/**
+ * GameHUD.tsx — 对局内 HUD（DOM 覆盖层）
+ * 父组件约每秒重渲染 ~15 次：所有子块都只接收原始值并用 memo 隔离；
+ * 摇杆直接操作 DOM 与 input，不经过 React state。
+ *
+ * 根节点 pointer-events: none，只有按钮 / 摇杆区 / 校验仪表可点。
+ */
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
+import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
+import { input } from '../core/InputState';
+import { C, FONT, alpha, fmtClock, hudPanel, enamelPlaque, injectGlobalUIStyles, useSettings } from './theme';
+import { useOrientation, type SafeInsets } from './useOrientation';
+
+// ── 常量 ─────────────────────────────────────────────────────────────
+const STATE_LABEL: Record<CivState, string> = {
+  healthy: '健康', injured: '受伤', down: '倒地', carried: '被带走',
+  restrained: '拘束中', removed: '已转运', escaped: '已撤离',
+};
+const STATE_COLOR: Record<CivState, string> = {
+  healthy: C.cream, injured: C.warn, down: '#D98A6E', carried: '#D98A6E',
+  restrained: C.cyan, removed: '#8C8A84', escaped: '#AFC08F',
+};
+const ACTION_LABEL: Partial<Record<Action, string>> = { work: '操作设施', rescue: '解救', heal: '包扎', lever: '拉闸' };
+const DEADZONE = 0.12;
+const JOY_R = 56;
+
+const q = (v: number, step: number) => Math.round(v / step) * step;
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** 点按：指针按下即触发；键盘激活（click detail=0）也触发，避免鼠标双触发 */
+function tapHandlers(fire: () => void) {
+  return {
+    onPointerDown: (e: RPointerEvent<HTMLElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      fire();
+    },
+    onClick: (e: RMouseEvent<HTMLElement>) => { if (e.detail === 0) fire(); },
+    onContextMenu: (e: RMouseEvent<HTMLElement>) => e.preventDefault(),
+  };
+}
+
+// ── 小图标 ──────────────────────────────────────────────────────────
+const StateIcon = memo(function StateIcon({ s, size = 16, color }: { s: CivState | 'unknown'; size?: number; color: string }) {
+  const sw = 1.8;
+  let body: JSX.Element;
+  switch (s) {
+    case 'healthy': body = <><circle cx="10" cy="10" r="7" fill="none" stroke={color} strokeWidth={sw} /><circle cx="10" cy="10" r="2.6" fill={color} /></>; break;
+    case 'injured': body = <><circle cx="10" cy="10" r="7" fill="none" stroke={color} strokeWidth={sw} /><path d="M10 3 A7 7 0 0 1 10 17 Z" fill={color} /></>; break;
+    case 'down': body = <><path d="M3 14 H17" stroke={color} strokeWidth={2.4} strokeLinecap="round" /><circle cx="5" cy="10" r="2.4" fill={color} /><path d="M9 10 H16" stroke={color} strokeWidth={sw} strokeLinecap="round" /></>; break;
+    case 'carried': body = <path d="M4 5 L10 10 L4 15 M10 5 L16 10 L10 15" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />; break;
+    case 'restrained': body = <><rect x="4" y="4" width="12" height="12" fill="none" stroke={color} strokeWidth={sw} /><path d="M8 4 V16 M12 4 V16" stroke={color} strokeWidth={1.4} /></>; break;
+    case 'removed': body = <><rect x="3.5" y="3.5" width="13" height="13" fill="none" stroke={color} strokeWidth={1.4} /><path d="M6.5 6.5 L13.5 13.5 M13.5 6.5 L6.5 13.5" stroke={color} strokeWidth={sw} strokeLinecap="round" /></>; break;
+    case 'escaped': body = <><path d="M9 3.5 H4 V16.5 H9" fill="none" stroke={color} strokeWidth={1.4} /><path d="M8 10 H17 M13.5 6.5 L17 10 L13.5 13.5" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" /></>; break;
+    default: body = <path d="M5 10 H15" stroke={color} strokeWidth={sw} strokeLinecap="round" />;
+  }
+  return <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" style={{ flex: 'none', display: 'block' }}>{body}</svg>;
+});
+
+/** 圆形倒计时环（拘束剩余） */
+const Ring = memo(function Ring({ frac, size, color, children }: { frac: number; size: number; color: string; children?: React.ReactNode }) {
+  const r = size / 2 - 2.5, circ = 2 * Math.PI * r;
+  return (
+    <span style={{ position: 'relative', width: size, height: size, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+      <svg width={size} height={size} style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={alpha(color, 0.25)} strokeWidth={3} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={3} strokeDasharray={circ} strokeDashoffset={circ * (1 - clamp01(frac))} />
+      </svg>
+      {children}
+    </span>
+  );
+});
+
+// ── 顶部：时钟 + 设施灯 ──────────────────────────────────────────────
+const Clock = memo(function Clock({ sec, compact }: { sec: number; compact: boolean }) {
+  const urgent = sec <= 60;
+  return (
+    <div style={enamelPlaque({ padding: compact ? '2px 12px' : '3px 16px', display: 'flex', alignItems: 'baseline', gap: 8 })} role="timer" aria-label={`剩余时间 ${fmtClock(sec)}`}>
+      <span style={{ fontFamily: FONT.mono, fontSize: 9, letterSpacing: '0.15em', color: alpha(C.cream, 0.6) }}>No.7</span>
+      <span style={{ fontFamily: FONT.mono, fontSize: compact ? 19 : 22, fontWeight: 700, letterSpacing: '0.06em', color: urgent ? C.warn : C.cream, fontVariantNumeric: 'tabular-nums' }}>
+        {fmtClock(sec)}
+      </span>
+    </div>
+  );
+});
+
+const Lamp = memo(function Lamp({ p, done, locked }: { p: number; done: boolean; locked: boolean }) {
+  const pct = Math.round(p * 100);
+  return (
+    <span style={{
+      width: 13, height: 13, borderRadius: '50%', flex: 'none', position: 'relative',
+      border: locked ? `1.5px dashed ${C.cyan}` : `1.5px solid ${alpha(C.cream, done ? 0.95 : 0.7)}`,
+      background: done
+        ? `radial-gradient(circle at 40% 35%, #FFF1C8 0%, ${C.warn} 55%, #B8892F 100%)`
+        : `linear-gradient(to top, ${alpha(C.warn, 0.85)} 0 ${pct}%, ${alpha(C.shadow, 0.6)} ${pct}% 100%)`,
+      boxShadow: done ? `0 0 8px ${alpha(C.warn, 0.8)}` : 'inset 0 1px 2px rgba(0,0,0,0.6)',
+    }} />
+  );
+});
+
+function TaskLamps({ tasks, done, needed }: { tasks: TaskPoint[]; done: number; needed: number }) {
+  return (
+    <div style={hudPanel({ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 10 })}
+      aria-label={`设施 ${Math.min(done, needed)} / ${needed}`}>
+      {tasks.map(t => <Lamp key={t.id} p={q(t.progress, 0.05)} done={t.done} locked={t.lockedFor > 0} />)}
+      <span style={{ fontSize: 12, marginLeft: 4, fontWeight: 600, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
+        设施 <span style={{ fontFamily: FONT.mono }}>{Math.min(done, needed)}/{needed}</span>
+      </span>
+    </div>
+  );
+}
+
+const ExitRow = memo(function ExitRow({ label, p, open }: { label: string; p: number; open: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+      <span style={{ whiteSpace: 'nowrap', minWidth: 64 }}>{label}</span>
+      {open
+        ? <span style={{ color: '#AFC08F', fontWeight: 700, letterSpacing: '0.1em' }}>▲ 已开启</span>
+        : <>
+          <span style={{ flex: 1, minWidth: 50, height: 5, background: alpha(C.shadow, 0.7), border: `1px solid ${alpha(C.cream, 0.35)}` }}>
+            <span style={{ display: 'block', height: '100%', width: `${Math.round(p * 100)}%`, background: C.warn }} />
+          </span>
+          <span style={{ fontFamily: FONT.mono, width: 30, textAlign: 'right' }}>{Math.round(p * 100)}%</span>
+        </>}
+    </div>
+  );
+});
+
+function ExitStatus({ exits }: { exits: ExitPoint[] }) {
+  return (
+    <div style={hudPanel({ padding: '4px 8px', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 170 })}>
+      {exits.map(e => <ExitRow key={e.id} label={e.label} p={q(e.progress, 0.02)} open={e.open} />)}
+    </div>
+  );
+}
+
+const PoweredBanner = memo(function PoweredBanner() {
+  return (
+    <div className="eev-anim-slide" role="status" style={{
+      ...enamelPlaque({ padding: '8px 22px', borderColor: C.warn }),
+      fontFamily: FONT.title, fontSize: 20, fontWeight: 900, letterSpacing: '0.35em', textIndent: '0.35em',
+      color: C.warn, whiteSpace: 'nowrap',
+    }}>
+      出口已通电
+      <div style={{ fontFamily: FONT.body, fontSize: 11, fontWeight: 400, letterSpacing: '0.12em', textIndent: 0, color: C.cream, textAlign: 'center', marginTop: 2 }}>
+        前往出口拉闸 · 约12秒开启
+      </div>
+    </div>
+  );
+});
+
+// ── 队伍名单 ─────────────────────────────────────────────────────────
+interface RosterEntry { id: string; name: string; s: CivState | 'unknown'; local: boolean; rFrac: number; rLeft: number; marked: boolean }
+
+const RosterCard = memo(function RosterCard({ e, compact, stamina }: { e: RosterEntry; compact: boolean; stamina: number }) {
+  const col = e.s === 'unknown' ? alpha(C.cream, 0.55) : STATE_COLOR[e.s];
+  const label = e.s === 'unknown' ? '—' : STATE_LABEL[e.s];
+  const dim = e.s === 'removed';
+  const icon = e.s === 'restrained'
+    ? <Ring frac={e.rFrac} size={compact ? 18 : 20} color={C.cyan} />
+    : <StateIcon s={e.s} size={compact ? 15 : 17} color={col} />;
+  return (
+    <div style={hudPanel({
+      padding: compact ? '3px 5px' : '4px 8px',
+      borderLeft: e.local ? `3px solid ${C.warn}` : `3px solid ${alpha(C.paper, 0.2)}`,
+      opacity: dim ? 0.62 : 1,
+      minWidth: 0, flex: compact ? 1 : undefined,
+    })}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 4 : 7, minWidth: 0 }}>
+        {icon}
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: compact ? 12 : 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 4 }}>
+            {e.name}
+            {e.local && <span style={{ fontSize: 9, padding: '0 3px', border: `1px solid ${C.warn}`, color: C.warn, borderRadius: 2, fontWeight: 400 }}>你</span>}
+            {e.marked && <span style={{ fontSize: 9, padding: '0 3px', border: `1px solid ${C.cyan}`, color: C.cyan, borderRadius: 2, fontWeight: 400 }}>点名</span>}
+          </div>
+          <div style={{ fontSize: 11, color: col, whiteSpace: 'nowrap', lineHeight: 1.25 }}>
+            {label}{e.s === 'restrained' && <span style={{ fontFamily: FONT.mono }}> {Math.ceil(e.rLeft)}s</span>}
+          </div>
+        </div>
+      </div>
+      {e.local && stamina >= 0 && (
+        <div aria-label="体力" style={{ marginTop: 3, height: 4, background: alpha(C.shadow, 0.8), border: `1px solid ${alpha(C.cream, 0.25)}` }}>
+          <div style={{ height: '100%', width: `${Math.round(stamina * 100)}%`, background: stamina < 0.2 ? C.rust : C.paper }} />
+        </div>
+      )}
+    </div>
+  );
+});
+
+function buildRoster(units: Unit[], role: Role): RosterEntry[] {
+  const out: RosterEntry[] = [];
+  for (const u of units) {
+    if (u.role !== 'civilian') continue;
+    let s: CivState | 'unknown' = u.state;
+    if (role === 'custodian') {
+      const known = u.visible || u.revealed > 0 || u.state === 'restrained' || u.state === 'removed' || u.state === 'escaped' || u.state === 'carried';
+      if (!known) s = 'unknown';
+    }
+    out.push({
+      id: u.id, name: u.name, s, local: u.isLocal,
+      rFrac: u.restraintMax > 0 ? q(u.restraintLeft / u.restraintMax, 0.02) : 0,
+      rLeft: Math.ceil(u.restraintLeft), marked: role === 'custodian' && u.revealed > 0,
+    });
+  }
+  return out;
+}
+
+function Roster({ entries, role, portrait, stamina }: { entries: RosterEntry[]; role: Role; portrait: boolean; stamina: number }) {
+  const title = role === 'custodian' ? '行动人员' : '队员';
+  return (
+    <div style={{ display: 'flex', flexDirection: portrait ? 'row' : 'column', gap: portrait ? 5 : 4, width: portrait ? '100%' : 158 }}>
+      {!portrait && <div style={{ fontSize: 10, letterSpacing: '0.25em', color: alpha(C.cream, 0.75), textShadow: '0 1px 2px #000', paddingLeft: 2 }}>{title}</div>}
+      {entries.map(e => <RosterCard key={e.id} e={e} compact={portrait} stamina={e.local ? q(stamina, 0.02) : -1} />)}
+    </div>
+  );
+}
+
+// ── 静电预警 ─────────────────────────────────────────────────────────
+const ThreatVignette = memo(function ThreatVignette({ t, flashes }: { t: number; flashes: boolean }) {
+  if (t < 0.03) return null;
+  const dur = (1.5 - 1.15 * t).toFixed(2);
+  return (
+    <div aria-hidden="true" className={flashes ? 'eev-motion' : undefined} style={{
+      position: 'absolute', inset: 0, pointerEvents: 'none',
+      boxShadow: `inset 0 0 ${50 + 90 * t}px ${8 + 26 * t}px ${alpha(C.cyan, 0.18 + 0.42 * t)}`,
+      border: `${Math.round(1 + 3 * t)}px solid ${alpha(C.cyan, 0.15 + 0.4 * t)}`,
+      animation: flashes ? `eev-pulse ${dur}s ease-in-out infinite` : undefined,
+      opacity: flashes ? undefined : 0.85,
+    }} />
+  );
+});
+
+const StaticDial = memo(function StaticDial({ t }: { t: number }) {
+  const bars = Math.ceil(t * 5 - 0.001);
+  const word = t < 0.03 ? '平稳' : t < 0.35 ? '微弱' : t < 0.7 ? '增强' : '强烈';
+  const a = (-70 + 140 * t) * Math.PI / 180;
+  const nx = 22 + Math.sin(a) * 15, ny = 24 - Math.cos(a) * 15;
+  return (
+    <div role="meter" aria-label={`静电预警 ${word}`} aria-valuemin={0} aria-valuemax={5} aria-valuenow={bars}
+      style={hudPanel({ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 8px 3px 5px', borderColor: t > 0.03 ? alpha(C.cyan, 0.4 + 0.5 * t) : alpha(C.paper, 0.35) })}>
+      <svg width="44" height="28" viewBox="0 0 44 28" aria-hidden="true">
+        <rect x="1" y="1" width="42" height="26" rx="3" fill={C.paperLight} stroke={C.ink} strokeWidth="1" />
+        <path d="M8.5 19 A15 15 0 0 1 35.5 19" fill="none" stroke={C.ink} strokeWidth="0.8" />
+        {[0, 0.25, 0.5, 0.75, 1].map(k => {
+          const aa = (-70 + 140 * k) * Math.PI / 180;
+          return <line key={k} x1={22 + Math.sin(aa) * 13} y1={24 - Math.cos(aa) * 13} x2={22 + Math.sin(aa) * 16} y2={24 - Math.cos(aa) * 16} stroke={C.ink} strokeWidth="1" />;
+        })}
+        <path d="M27 8 A15 15 0 0 1 35.5 19" fill="none" stroke={C.rust} strokeWidth="2" />
+        <line x1="22" y1="24" x2={nx} y2={ny} stroke={C.rustDark} strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="22" cy="24" r="2" fill={C.ink} />
+      </svg>
+      <div style={{ lineHeight: 1.1 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.15em' }}>静电 <span style={{ fontWeight: 400, fontSize: 11, color: t > 0.03 ? C.cyan : alpha(C.cream, 0.6) }}>{word}</span></div>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 11, marginTop: 2 }}>
+          {[0, 1, 2, 3, 4].map(i => (
+            <span key={i} style={{ width: 4, height: 3 + i * 2, background: i < bars ? C.cream : 'transparent', border: `1px solid ${alpha(C.cream, 0.6)}` }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// ── 动作进度 / 技能校验 ───────────────────────────────────────────────
+const ActionBar = memo(function ActionBar({ label, p }: { label: string; p: number }) {
+  return (
+    <div className="eev-anim-fade" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}
+      style={hudPanel({ padding: '5px 10px', width: 220, maxWidth: '70vw' })}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
+        <span style={{ letterSpacing: '0.12em', fontWeight: 600 }}>{label}</span>
+        <span style={{ fontFamily: FONT.mono }}>{Math.round(p * 100)}%</span>
+      </div>
+      <div style={{ height: 7, background: alpha(C.shadow, 0.85), border: `1px solid ${alpha(C.cream, 0.35)}`, position: 'relative' }}>
+        <div style={{ height: '100%', width: `${Math.round(p * 100)}%`, background: `repeating-linear-gradient(90deg, ${C.paper} 0 9px, ${C.paperDark} 9px 10px)` }} />
+      </div>
+    </div>
+  );
+});
+
+const G = { cx: 100, cy: 100, r: 72, a0: -125, a1: 125 };
+const gAng = (t: number) => (G.a0 + (G.a1 - G.a0) * clamp01(t)) * Math.PI / 180;
+const gPt = (r: number, a: number): [number, number] => [G.cx + r * Math.sin(a), G.cy - r * Math.cos(a)];
+function gArc(r: number, t0: number, t1: number): string {
+  const a0 = gAng(t0), a1 = gAng(t1);
+  const [x0, y0] = gPt(r, a0), [x1, y1] = gPt(r, a1);
+  const large = (a1 - a0) > Math.PI ? 1 : 0;
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+const TICKS = Array.from({ length: 21 }, (_, i) => i / 20);
+
+const GaugeFace = memo(function GaugeFace({ z0, z1 }: { z0: number; z1: number }) {
+  return (
+    <>
+      <circle cx={G.cx} cy={G.cy} r={95} fill={C.coalDark} stroke={alpha(C.cream, 0.85)} strokeWidth={3} />
+      <circle cx={G.cx} cy={G.cy} r={88} fill={C.paperLight} stroke={C.ink} strokeWidth={1} />
+      <path d={gArc(G.r, 0, 1)} fill="none" stroke={alpha(C.ink, 0.25)} strokeWidth={10} />
+      <path d={gArc(G.r, z0, z1)} fill="none" stroke={C.warn} strokeWidth={16} />
+      {[z0, z1].map((z, i) => {
+        const a = gAng(z); const [x0, y0] = gPt(G.r - 12, a); const [x1, y1] = gPt(G.r + 12, a);
+        return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.ink} strokeWidth={2.5} />;
+      })}
+      {TICKS.map(k => {
+        const a = gAng(k), major = Math.round(k * 20) % 5 === 0;
+        const [x0, y0] = gPt(major ? 50 : 55, a); const [x1, y1] = gPt(62, a);
+        return <line key={k} x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.ink} strokeWidth={major ? 2 : 1} />;
+      })}
+      <text x={G.cx} y={G.cy + 34} textAnchor="middle" fontSize="11" fill={C.inkDim} style={{ fontFamily: FONT.mono, letterSpacing: '0.2em' }}>RHYTHM</text>
+      <text x={G.cx} y={G.cy + 52} textAnchor="middle" fontSize="13" fill={C.ink} style={{ fontFamily: FONT.body, letterSpacing: '0.2em' }}>节奏校验</text>
+    </>
+  );
+});
+
+function SkillGauge({ t, z0, z1, size, touch }: { t: number; z0: number; z1: number; size: number; touch: boolean }) {
+  const a = gAng(t);
+  const [nx, ny] = gPt(G.r + 4, a);
+  const [tx, ty] = gPt(-14, a);
+  const fire = () => { input.interactQueued = true; };
+  return (
+    <button type="button" className="eev-btn eev-touch eev-anim-fade" aria-label="节奏校验：指针进入黄色区域时按下"
+      {...tapHandlers(fire)}
+      style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: touch ? 10 : 4, borderRadius: 12 }}>
+      <svg width={size} height={size * 0.92} viewBox="0 0 200 184" style={{ display: 'block', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }} aria-hidden="true">
+        <GaugeFace z0={z0} z1={z1} />
+        <line x1={tx} y1={ty} x2={nx} y2={ny} stroke={C.rust} strokeWidth={4} strokeLinecap="round" />
+        <circle cx={G.cx} cy={G.cy} r={8} fill={C.coal} stroke={C.cream} strokeWidth={1.5} />
+      </svg>
+      <span style={{ ...hudPanel({ padding: '2px 12px', borderRadius: 12 }), fontSize: 12, letterSpacing: '0.12em', marginTop: -6 }}>
+        按下 <b style={{ fontFamily: FONT.mono }}>E</b> / 点击
+      </span>
+    </button>
+  );
+}
+
+// ── 本地状态覆盖 ──────────────────────────────────────────────────────
+function LocalOverlay({ me, portrait }: { me: Unit; portrait: boolean }) {
+  const s = me.state;
+  const top = portrait ? '33%' : '24%';
+  const msgBox = (title: string, sub: string | null, extra?: JSX.Element) => (
+    <div className="eev-anim-slide" role="status" style={{ position: 'absolute', left: '50%', top, transform: 'translateX(-50%)', textAlign: 'center', width: 'min(86vw, 360px)' }}>
+      <div style={{ ...hudPanel({ padding: '10px 16px' }), fontSize: 17, fontWeight: 700, letterSpacing: '0.18em' }}>
+        {title}
+        {sub && <div style={{ fontSize: 12, fontWeight: 400, letterSpacing: '0.08em', color: alpha(C.cream, 0.78), marginTop: 4 }}>{sub}</div>}
+        {extra}
+      </div>
+    </div>
+  );
+
+  if (me.hidden) return (
+    <>
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse at 50% 50%, transparent 30%, ${alpha(C.shadow, 0.75)} 100%)` }} />
+      {msgBox('藏匿中', '储物柜 · 移动或交互即可离开')}
+    </>
+  );
+
+  if (s === 'down') return (
+    <>
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: '#808080', mixBlendMode: 'saturation', opacity: 0.75 }} />
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse at 50% 50%, transparent 25%, ${alpha(C.shadow, 0.82)} 100%)` }} />
+      {msgBox('你倒下了 · 等待队友', '可缓慢爬行，靠近队友更易被扶起')}
+    </>
+  );
+
+  if (s === 'carried') return (
+    <>
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse at 50% 50%, transparent 30%, ${alpha(C.shadow, 0.7)} 100%)` }} />
+      {msgBox('正在被带走 · 挣脱中', null,
+        <div style={{ marginTop: 8, height: 8, background: alpha(C.shadow, 0.85), border: `1px solid ${alpha(C.cream, 0.4)}` }}>
+          <div style={{ height: '100%', width: `${Math.round(clamp01(me.actionProgress) * 100)}%`, background: C.warn }} />
+        </div>)}
+    </>
+  );
+
+  if (s === 'restrained') return (
+    <>
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse at 50% 50%, transparent 35%, ${alpha(C.coalDark, 0.75)} 100%)` }} />
+      {msgBox('拘束中 · 等待解救', '转运倒计时结束前，队友可前来解救',
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
+          <Ring frac={me.restraintMax > 0 ? q(me.restraintLeft / me.restraintMax, 0.01) : 0} size={56} color={C.cyan}>
+            <span style={{ fontFamily: FONT.mono, fontSize: 18, fontWeight: 700 }}>{Math.ceil(me.restraintLeft)}</span>
+          </Ring>
+        </div>)}
+    </>
+  );
+
+  if (s === 'removed') return (
+    <>
+      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: '#808080', mixBlendMode: 'saturation', opacity: 0.6 }} />
+      {msgBox('你已被转运 · 观察队友', '本局失去行动资格')}
+    </>
+  );
+
+  if (s === 'escaped') return msgBox('你已撤离', '等待其余队员结算');
+  return null;
+}
+
+// ── 触屏控件 ─────────────────────────────────────────────────────────
+const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean; safe: SafeInsets }) {
+  const baseRef = useRef<HTMLDivElement>(null);
+  const knobRef = useRef<HTMLDivElement>(null);
+  const active = useRef<{ id: number; ox: number; oy: number } | null>(null);
+  const homeLeft = safe.left + 28, homeBottom = safe.bottom + (portrait ? 40 : 28);
+
+  const placeBase = (x: number | null, y: number | null) => {
+    const b = baseRef.current; if (!b) return;
+    if (x === null || y === null) {
+      b.style.left = `${homeLeft}px`; b.style.top = ''; b.style.bottom = `${homeBottom}px`; b.style.opacity = '0.45';
+    } else {
+      b.style.left = `${x - JOY_R}px`; b.style.top = `${y - JOY_R}px`; b.style.bottom = ''; b.style.opacity = '1';
+    }
+  };
+  const setKnob = (dx: number, dy: number) => { if (knobRef.current) knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`; };
+  const release = () => {
+    active.current = null; input.mx = 0; input.mz = 0; setKnob(0, 0); placeBase(null, null);
+  };
+
+  useEffect(() => () => { input.mx = 0; input.mz = 0; }, []);
+
+  const onDown = (e: RPointerEvent<HTMLDivElement>) => {
+    if (active.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 部分浏览器在合成事件中不支持 */ }
+    active.current = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+    placeBase(e.clientX, e.clientY); setKnob(0, 0);
+  };
+  const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const a = active.current; if (!a || a.id !== e.pointerId) return;
+    let dx = e.clientX - a.ox, dy = e.clientY - a.oy;
+    const len = Math.hypot(dx, dy);
+    if (len > JOY_R) { dx = dx / len * JOY_R; dy = dy / len * JOY_R; }
+    setKnob(dx, dy);
+    const mag = Math.min(1, len / JOY_R);
+    if (mag < DEADZONE || len === 0) { input.mx = 0; input.mz = 0; return; }
+    const m = (mag - DEADZONE) / (1 - DEADZONE);
+    // dx/dy 已截断到半径内，方向单位化后乘以去死区幅度 m（≤ 1）
+    const dl = Math.hypot(dx, dy);
+    input.mx = (dx / dl) * m;
+    input.mz = (dy / dl) * m;
+  };
+  const onUp = (e: RPointerEvent<HTMLDivElement>) => { if (active.current?.id === e.pointerId) release(); };
+
+  return (
+    <>
+      <div className="eev-touch" aria-hidden="true"
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp}
+        onContextMenu={e => e.preventDefault()}
+        style={{ position: 'absolute', left: 0, bottom: 0, width: '50%', top: portrait ? '30%' : '22%', pointerEvents: 'auto' }} />
+      <div ref={baseRef} aria-hidden="true" style={{
+        position: 'absolute', left: homeLeft, bottom: homeBottom, width: JOY_R * 2, height: JOY_R * 2, borderRadius: '50%', opacity: 0.45,
+        border: `2px solid ${alpha(C.cream, 0.55)}`, background: `radial-gradient(circle, ${alpha(C.coal, 0.35)} 0%, ${alpha(C.shadow, 0.55)} 100%)`,
+        boxShadow: `inset 0 0 0 6px ${alpha(C.cream, 0.06)}`, pointerEvents: 'none',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <div ref={knobRef} style={{
+          width: 50, height: 50, borderRadius: '50%',
+          background: `radial-gradient(circle at 38% 32%, #F4ECD8 0%, ${C.paper} 55%, ${C.paperDark} 100%)`,
+          border: `2px solid ${C.ink}`, boxShadow: '0 3px 8px rgba(0,0,0,0.5)',
+        }} />
+      </div>
+    </>
+  );
+});
+
+function CircleButton({ size, label, sub, face, ink, border, children, ...rest }: {
+  size: number; label: string; sub?: string; face: string; ink: string; border: string; children?: React.ReactNode;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className="eev-btn eev-touch" {...rest} style={{
+      width: size, height: size, borderRadius: '50%', position: 'relative', overflow: 'hidden', pointerEvents: 'auto',
+      background: face, color: ink, border: `2px solid ${border}`,
+      boxShadow: `inset 0 0 0 3px ${alpha('#000000', 0.18)}, inset 0 2px 0 rgba(255,255,255,0.25), 0 4px 12px rgba(0,0,0,0.5)`,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      fontFamily: FONT.body, ...rest.style,
+    }}>
+      {children}
+      <span style={{ position: 'relative', fontSize: size > 80 ? 18 : 15, fontWeight: 800, letterSpacing: '0.12em', textIndent: '0.12em', lineHeight: 1 }}>{label}</span>
+      {sub && <span style={{ position: 'relative', fontSize: 10, marginTop: 3, fontFamily: FONT.mono, opacity: 0.75 }}>{sub}</span>}
+    </button>
+  );
+}
+
+const SkillButton = memo(function SkillButton({ label, keyHint, cd, max, size, which }: {
+  label: string; keyHint: string; cd: number; max: number; size: number; which: 1 | 2;
+}) {
+  const f = max > 0 ? clamp01(cd / max) : 0;
+  const ready = cd <= 0;
+  const fire = () => { if (which === 1) input.skill1Queued = true; else input.skill2Queued = true; };
+  return (
+    <CircleButton size={size} label={label} sub={ready ? `${keyHint} · 就绪` : `${Math.ceil(cd)}s`}
+      aria-label={`${label}（${keyHint}）${ready ? '就绪' : `冷却 ${Math.ceil(cd)} 秒`}`}
+      face={`radial-gradient(circle at 40% 30%, #3E4B55 0%, ${C.coal} 60%, ${C.coalDark} 100%)`}
+      ink={C.cream} border={ready ? C.cyan : alpha(C.cream, 0.5)}
+      {...tapHandlers(fire)}>
+      {!ready && <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: `conic-gradient(${alpha(C.shadow, 0.78)} 0 ${(f * 360).toFixed(1)}deg, transparent ${(f * 360).toFixed(1)}deg 360deg)` }} />}
+      {ready && <span aria-hidden="true" style={{ position: 'absolute', inset: 4, borderRadius: '50%', border: `1px solid ${alpha(C.cyan, 0.6)}` }} />}
+    </CircleButton>
+  );
+});
+
+function SprintButton({ size, stamina }: { size: number; stamina: number }) {
+  const set = (v: boolean) => { input.sprint = v; };
+  useEffect(() => () => { input.sprint = false; }, []);
+  const pct = Math.round(stamina * 100);
+  return (
+    <CircleButton size={size} label="奔跑" sub="Shift" aria-label="奔跑（按住）"
+      face={`linear-gradient(to top, ${alpha(C.olive, 0.95)} 0 ${pct}%, ${C.oliveDark} ${pct}% 100%)`}
+      ink={C.cream} border={alpha(C.cream, 0.7)}
+      onPointerDown={e => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ } set(true); }}
+      onPointerUp={() => set(false)} onPointerCancel={() => set(false)} onLostPointerCapture={() => set(false)}
+      onKeyDown={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(true); } }}
+      onKeyUp={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') set(false); }}
+      onBlur={() => set(false)}
+      onContextMenu={e => e.preventDefault()} />
+  );
+}
+
+function TouchControls({ role, portrait, safe, stamina, cd, prompt }: {
+  role: Role; portrait: boolean; safe: SafeInsets; stamina: number;
+  cd: MatchState['cd']; prompt: string | null;
+}) {
+  const R = safe.right + 18, B = safe.bottom + (portrait ? 34 : 20);
+  const big = portrait ? 92 : 86, small = portrait ? 68 : 64, gap = 14;
+  const abs = (right: number, bottom: number): CSSProperties => ({ position: 'absolute', right, bottom });
+  const fireInteract = () => { input.interactQueued = true; };
+  const promptBottom = role === 'custodian' ? B + big + gap + small + 10 : B + big + 12;
+
+  return (
+    <>
+      <Joystick portrait={portrait} safe={safe} />
+      {prompt && (
+        <div className="eev-anim-fade" style={{ position: 'absolute', right: R - 4, bottom: promptBottom, maxWidth: '62vw', ...hudPanel({ padding: '5px 12px', borderRadius: 14, borderColor: alpha(C.warn, 0.6) }), fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {prompt}
+        </div>
+      )}
+      <div style={abs(R, B)}>
+        {role === 'civilian'
+          ? <CircleButton size={big} label="交互" aria-label="交互（E）"
+            face={`radial-gradient(circle at 40% 30%, #F4ECD8 0%, ${C.paper} 55%, ${C.paperDark} 100%)`} ink={C.ink} border={C.ink}
+            {...tapHandlers(fireInteract)} />
+          : <CircleButton size={big} label="出手" aria-label="出手（E）"
+            face={`radial-gradient(circle at 40% 30%, #C27760 0%, ${C.rust} 55%, ${C.rustDark} 100%)`} ink={C.cream} border={alpha(C.cream, 0.85)}
+            {...tapHandlers(fireInteract)} />}
+      </div>
+      {role === 'civilian' && (
+        <div style={abs(R + big + gap, B - 4)}><SprintButton size={small} stamina={q(stamina, 0.05)} /></div>
+      )}
+      {role === 'custodian' && (<>
+        <div style={abs(R + big + gap, B - 4)}><SkillButton label="点名" keyHint="Q" cd={q(cd.scan, 0.1)} max={cd.scanMax} size={small} which={1} /></div>
+        <div style={abs(R + (big - small) / 2, B + big + gap)}><SkillButton label="封锁" keyHint="R" cd={q(cd.lock, 0.1)} max={cd.lockMax} size={small} which={2} /></div>
+      </>)}
+    </>
+  );
+}
+
+function PauseButton({ onPause }: { onPause: () => void }) {
+  return (
+    <button type="button" className="eev-btn" onClick={onPause} aria-label="暂停" title="暂停（Esc）"
+      style={{ ...hudPanel({ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }), pointerEvents: 'auto' }}>
+      <span style={{ width: 5, height: 16, background: C.cream }} /><span style={{ width: 5, height: 16, background: C.cream }} />
+    </button>
+  );
+}
+
+// ── 主组件 ───────────────────────────────────────────────────────────
+export function GameHUD(props: { state: MatchState; onPause: () => void; forceTouch?: boolean }): JSX.Element {
+  injectGlobalUIStyles();
+  const { state, onPause } = props;
+  const o = useOrientation();
+  const settings = useSettings();
+  const me = state.units.find(u => u.isLocal);
+  const role: Role = me?.role ?? 'civilian';
+  const [hasTouch] = useState(() => typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+  const touch = !!props.forceTouch || hasTouch || o.w < 760;
+  const portrait = o.portrait;
+  const { safe } = o;
+
+  // 「出口已通电」横幅只显示一次
+  const powered = state.exits.some(e => e.powered) || state.tasksDone >= state.tasksNeeded;
+  const [banner, setBanner] = useState(false);
+  const bannerShown = useRef(false);
+  useEffect(() => {
+    if (!powered || bannerShown.current) return;
+    bannerShown.current = true; setBanner(true);
+    const id = window.setTimeout(() => setBanner(false), 4500);
+    return () => window.clearTimeout(id);
+  }, [powered]);
+
+  const roster = buildRoster(state.units, role);
+  const isCiv = role === 'civilian';
+  const active = me && me.state !== 'removed' && me.state !== 'escaped';
+  const threat = isCiv ? q(state.threat, 0.05) : 0;
+  const actLabel = me && me.actionProgress > 0 ? ACTION_LABEL[me.action] : undefined;
+  const prompt = settings.showHints ? state.prompt : null;
+  const top = safe.top + 8, L = safe.left + 10, R = safe.right + 10, B = safe.bottom + 12;
+  const sc = state.skillCheck;
+
+  const topCenter = (
+    <div style={{ position: 'absolute', top, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+      <Clock sec={Math.ceil(state.timeLeft)} compact={portrait} />
+      <TaskLamps tasks={state.tasks} done={state.tasksDone} needed={state.tasksNeeded} />
+      {powered && !portrait && <ExitStatus exits={state.exits} />}
+    </div>
+  );
+
+  // 底部中轴：动作进度 + 校验仪表 + （桌面）情境提示
+  const centerBottom = touch ? (portrait ? B + 200 : B + 6) : B + 8;
+  const gaugeSize = touch ? (portrait ? 160 : 140) : 150;
+
+  return (
+    <div className="eev-root" style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 10, fontFamily: FONT.body, color: C.cream, overflow: 'hidden' }}>
+      {isCiv && <ThreatVignette t={threat} flashes={settings.flashes} />}
+      {me && isCiv && <LocalOverlay me={me} portrait={portrait} />}
+
+      {topCenter}
+
+      {/* 名单 */}
+      {portrait ? (
+        <div style={{ position: 'absolute', left: L, right: R, top: top + 78 }}>
+          <Roster entries={roster} role={role} portrait stamina={me?.stamina ?? 1} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 6, gap: 6 }}>
+            {isCiv && active ? <StaticDial t={threat} /> : <span />}
+            {powered && <ExitStatus exits={state.exits} />}
+          </div>
+        </div>
+      ) : (
+        <div style={{ position: 'absolute', left: L, top }}>
+          <Roster entries={roster} role={role} portrait={false} stamina={me?.stamina ?? 1} />
+        </div>
+      )}
+
+      {/* 右上：暂停 + 静电（横屏） */}
+      <div style={{ position: 'absolute', top, right: R, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+        <PauseButton onPause={onPause} />
+        {!portrait && isCiv && active && <StaticDial t={threat} />}
+      </div>
+
+      {banner && (
+        <div style={{ position: 'absolute', left: '50%', top: portrait ? '40%' : '30%', transform: 'translateX(-50%)' }}>
+          <PoweredBanner />
+        </div>
+      )}
+
+      <div style={{ position: 'absolute', left: '50%', bottom: centerBottom, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+        {actLabel && <ActionBar label={actLabel} p={q(clamp01(me!.actionProgress), 0.01)} />}
+        {sc && isCiv && <SkillGauge t={sc.t} z0={sc.z0} z1={sc.z1} size={gaugeSize} touch={touch} />}
+        {!touch && prompt && (
+          <div className="eev-anim-fade" style={{ ...hudPanel({ padding: '6px 16px', borderRadius: 16, borderColor: alpha(C.warn, 0.6) }), fontSize: 14, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
+            <b style={{ fontFamily: FONT.mono, color: C.warn, padding: '0 6px', border: `1px solid ${alpha(C.warn, 0.7)}`, borderRadius: 3, marginRight: 8 }}>E</b>
+            {prompt}
+          </div>
+        )}
+      </div>
+
+      {/* 桌面监护者技能 */}
+      {!touch && role === 'custodian' && (
+        <div style={{ position: 'absolute', right: R + 6, bottom: B + 6, display: 'flex', gap: 12 }}>
+          <SkillButton label="点名" keyHint="Q" cd={q(state.cd.scan, 0.1)} max={state.cd.scanMax} size={70} which={1} />
+          <SkillButton label="封锁" keyHint="R" cd={q(state.cd.lock, 0.1)} max={state.cd.lockMax} size={70} which={2} />
+        </div>
+      )}
+
+      {touch && (active || role === 'custodian') && (
+        <TouchControls role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} prompt={prompt} />
+      )}
+    </div>
+  );
+}

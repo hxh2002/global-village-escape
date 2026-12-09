@@ -1,382 +1,952 @@
 /**
- * GameLogic.ts — 完整4v1对局循环
- * 单机模式：本地玩家 + AI队友/对手
- * 对局规则严格对应设定集§8.1-8.5
+ * GameLogic.ts v2 — 4v1 对局模拟（与渲染完全解耦）
+ *
+ * 规则对应设定集 §8：
+ *  平民：正常 → 受伤 → 失能(倒地) → 被搬运 → 拘束 → 获救 / 转运(出局)
+ *  6 处设施完成任意 4 处 → 两处出口通电 → 拉闸 12s → 闸门开启 → 撤离
+ *  逃出 3–4 人平民胜，2 人平局，0–1 人监护者胜
+ *  监护者技能：「点名」区域扫描 / 「封锁」关闭一处设施
+ *
+ * 所有坐标读取 world/MapData.ts（碰撞、视线、寻路共用一份数据）。
  */
+import {
+  TASKS, EXITS, LOCKERS, RESTRAINTS, CIV_SPAWNS, CUSTODIAN_SPAWN, LAMPS,
+  resolveCollision, findPath, hasLineOfSight, PLATFORM,
+} from '../world/MapData';
 
 export type Role = 'civilian' | 'custodian';
-export type UnitState = 'ok' | 'down' | 'captured' | 'escaped';
+export type CivState = 'healthy' | 'injured' | 'down' | 'carried' | 'restrained' | 'removed' | 'escaped';
+export type Action =
+  | 'idle' | 'walk' | 'run' | 'crawl' | 'work' | 'rescue' | 'heal' | 'lever' | 'hide'
+  | 'carry' | 'swing' | 'wipe' | 'pickup' | 'place' | 'search' | 'struggle';
+export type Surface = 'gravel' | 'wood' | 'metal';
 
 export interface Unit {
   id: string;
   role: Role;
-  x: number;
-  z: number;
-  rot: number;
-  state: UnitState;
-  speed: number;
-  sprintSpeed: number;
-  sprinting: boolean;
+  name: string;
+  charIndex: number;      // 0–3 平民外观，4 = 校长
+  x: number; z: number; rot: number;
+  state: CivState;
+  action: Action;
+  speedNow: number;       // 当前实际速度（动画用）
+  hidden: boolean;        // 藏在储物柜
+  lockerId: string | null;
+  carriedBy: string | null;
+  carrying: string | null;
+  postId: string | null;
+  restraintLeft: number;  // 秒
+  restraintMax: number;
+  restraintCount: number;
+  actionProgress: number; // 0–1（救援/治疗/拉闸等）
+  stamina: number;        // 0–1
+  revealed: number;       // 被「点名」标记剩余秒
+  visible: boolean;       // 对本地玩家是否可见（服务器可见性规则的单机版）
+  isLocal: boolean;
 }
 
 export interface TaskPoint {
-  id: string;
-  x: number;
-  z: number;
-  done: boolean;
-  workerCount: number;
-  progress: number;
+  id: string; label: string; x: number; z: number; rot: number;
+  progress: number; done: boolean; workers: number; lockedFor: number;
 }
-
 export interface ExitPoint {
-  id: string;
-  x: number;
-  z: number;
-  active: boolean;
-  activating: boolean;
-  activateProgress: number;
+  id: string; label: string; x: number; z: number;
+  powered: boolean; progress: number; open: boolean;
 }
+export interface Post { id: string; x: number; z: number; occupant: string | null }
 
-export type MatchPhase = 'playing' | 'civilian_win' | 'custodian_win' | 'draw';
+export type MatchPhase = 'playing' | 'ended';
+export type Outcome = 'civilian_win' | 'draw' | 'custodian_win';
+
+export interface SkillCheck { t: number; dur: number; z0: number; z1: number }
+
+export type GameEvent =
+  | { type: 'step'; id: string; x: number; z: number; heavy: boolean; surface: Surface }
+  | { type: 'taskTick'; id: string }
+  | { type: 'taskDone'; taskId: string; x: number; z: number }
+  | { type: 'exitsPowered' }
+  | { type: 'gateOpen'; exitId: string }
+  | { type: 'swing'; id: string }
+  | { type: 'hit'; id: string; x: number; z: number }
+  | { type: 'down'; id: string }
+  | { type: 'pickup'; id: string }
+  | { type: 'restrained'; id: string; postId: string }
+  | { type: 'removed'; id: string }
+  | { type: 'rescued'; id: string }
+  | { type: 'healed'; id: string }
+  | { type: 'escaped'; id: string }
+  | { type: 'freed'; id: string }
+  | { type: 'noise'; x: number; z: number; strength: number }
+  | { type: 'scan'; x: number; z: number; r: number }
+  | { type: 'lock'; taskId: string }
+  | { type: 'skillCheck' }
+  | { type: 'skillResult'; ok: boolean }
+  | { type: 'hideIn'; id: string; lockerId: string }
+  | { type: 'lockerOpen'; lockerId: string };
+
+export interface Input {
+  mx: number; mz: number;      // 归一化移动向量（屏幕上方 = -z）
+  sprint: boolean;
+  interact: boolean;           // 本帧按下
+  skill1: boolean;             // 监护者：点名
+  skill2: boolean;             // 监护者：封锁
+}
 
 export interface MatchState {
   phase: MatchPhase;
-  timeLeft: number;
-  tasksDone: number;
-  tasksTotal: number;
-  tasks: TaskPoint[];
-  exits: ExitPoint[];
+  outcome: Outcome | null;
+  time: number; timeLeft: number;
+  tasksDone: number; tasksNeeded: number;
+  tasks: TaskPoint[]; exits: ExitPoint[]; posts: Post[];
   units: Unit[];
-  staticWarning: number;
-  custodianAlert: boolean;
+  threat: number;              // 本地平民感受的静电预警 0–1
+  skillCheck: SkillCheck | null;
+  prompt: string | null;       // 情境交互提示
+  cd: { scan: number; lock: number; scanMax: number; lockMax: number };
+  stats: { escaped: number; removed: number; hits: number; rescues: number };
 }
 
-// Internal mutable state
-interface InternalUnit extends Unit {
-  downTimer: number;    // seconds until captured after going down
-  rescueTimer: number;  // seconds of rescue progress
-  aiTarget: string | null; // taskId or 'flee'
-  patrolIndex: number;
+// ── 常量（设定集 §8.5 测试基准）──────────────────────────────────────
+const MATCH_TIME = 480;
+const TASKS_NEEDED = 4;
+const TASK_SOLO_TIME = 32;
+const GATE_TIME = 12;
+const CIV_SPEED = 3.6, CIV_SPRINT = 4.8, INJ_BURST = 5.4, CRAWL = 0.55;
+const CUST_SPEED = 4.2, CUST_CARRY = 3.7, CUST_WIPE = 1.4;
+const INTERACT_R = 1.5;
+const SWING_RANGE = 1.75, SWING_WIND = 0.32;
+const RESTRAIN_FIRST = 35, RESTRAIN_SECOND = 18;
+const RESCUE_TIME = 3.2, HEAL_TIME = 4.5, PICKUP_TIME = 0.9, PLACE_TIME = 1.2;
+const CARRY_STRUGGLE = 15;
+const SCAN_CD = 26, SCAN_R = 10, SCAN_REVEAL = 5;
+const LOCK_CD = 32, LOCK_TIME = 15, LOCK_R = 12;
+const THREAT_R = 15;
+const VIEW_R = 12;
+
+const NAMES = ['林秋', '玛拉', '陈守时', '伊莱亚斯'];
+
+interface Internal extends Unit {
+  path: [number, number][];
+  pathTarget: [number, number] | null;
+  repath: number;
+  stepAcc: number;
+  timer: number;          // 通用动作计时
+  swingCd: number;
+  burst: number;          // 受击后加速剩余
+  protect: number;        // 获救后保护
+  carryTime: number;
+  // AI
+  think: number;
+  goal: string;
+  lastSeen: { id: string; x: number; z: number; t: number } | null;
+  investigate: [number, number] | null;
+  patrolIdx: number;
+  linger: number;
+  aiFailAcc: number;
+  hideFor: number;
 }
 
-const TASK_POSITIONS: [number, number][] = [
-  [-2, -18], [-10, -12], [-4, -6], [8, -16], [4, 2], [-18, -4],
-];
+const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+const angTo = (ax: number, az: number, bx: number, bz: number) => Math.atan2(bx - ax, bz - az);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-const EXIT_POSITIONS: [string, number, number][] = [
-  ['exit_a', -2, -28],
-  ['exit_b', 14, -4],
-];
-
-const CIVILIAN_SPAWNS: [number, number][] = [[0, 0], [4, 2], [-3, 3], [2, -3]];
-const CUSTODIAN_SPAWN: [number, number] = [0, -20];
-
-function dist(ax: number, az: number, bx: number, bz: number): number {
-  return Math.sqrt((ax - bx) ** 2 + (az - bz) ** 2);
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
+function surfaceAt(x: number, z: number): Surface {
+  if (x > PLATFORM.x0 && x < PLATFORM.x1 && z > PLATFORM.z0 && z < PLATFORM.z1) return 'wood';
+  if (z < -24) return 'metal';
+  return 'gravel';
 }
 
 export class GameLogic {
-  private localId: string;
-  private units: InternalUnit[] = [];
-  private tasks: TaskPoint[] = [];
-  private exits: ExitPoint[] = [];
-  private timeLeft = 480;
+  readonly localId: string;
+  readonly localRole: Role;
+  private units: Internal[] = [];
+  private tasks: TaskPoint[];
+  private exits: ExitPoint[];
+  private posts: Post[];
+  private lockers = LOCKERS.map(l => ({ ...l, occupant: null as string | null }));
+  private time = 0;
   private phase: MatchPhase = 'playing';
-  private taskRate = 1 / 40; // ~40s per task solo
+  private outcome: Outcome | null = null;
+  private events: GameEvent[] = [];
+  private powered = false;
+  private skillCheck: SkillCheck | null = null;
+  private nextCheck = 5;
+  private scanCd = 6;
+  private lockCd = 10;
+  private prompt: string | null = null;
+  private stats = { escaped: 0, removed: 0, hits: 0, rescues: 0 };
+  private rng: () => number;
 
-  constructor(localId: string, localRole: Role) {
-    this.localId = localId;
-    void localRole; // role used only to determine which unit gets localId
+  /** autopilot=true 时本地单位也交给 AI（主菜单背景演示 / 自动测试） */
+  autopilot = false;
 
-    // Tasks
-    TASK_POSITIONS.forEach(([x, z], i) => {
-      this.tasks.push({ id: `task_${i}`, x, z, done: false, workerCount: 0, progress: 0 });
-    });
+  constructor(localRole: Role, seed = Date.now() % 100000, autopilot = false) {
+    this.autopilot = autopilot;
+    this.localRole = localRole;
+    this.localId = localRole === 'civilian' ? 'civ_0' : 'custodian';
+    let s = seed | 0;
+    this.rng = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-    // Exits
-    EXIT_POSITIONS.forEach(([id, x, z]) => {
-      this.exits.push({ id, x, z, active: false, activating: false, activateProgress: 0 });
-    });
+    this.tasks = TASKS.map(t => ({ id: t.id, label: t.label ?? '', x: t.x, z: t.z, rot: t.rot ?? 0, progress: 0, done: false, workers: 0, lockedFor: 0 }));
+    this.exits = EXITS.map(e => ({ id: e.id, label: e.label ?? '', x: e.x, z: e.z, powered: false, progress: 0, open: false }));
+    this.posts = RESTRAINTS.map(p => ({ id: p.id, x: p.x, z: p.z, occupant: null }));
 
-    // Spawn civilians
-    CIVILIAN_SPAWNS.forEach(([x, z], i) => {
-      const isLocal = localRole === 'civilian' && i === 0;
-      this.units.push({
-        id: isLocal ? localId : `civ_${i}`,
-        role: 'civilian',
-        x, z, rot: 0,
-        state: 'ok',
-        speed: 3.6,
-        sprintSpeed: 4.8,
-        sprinting: false,
-        downTimer: 0,
-        rescueTimer: 0,
-        aiTarget: null,
-        patrolIndex: i % TASK_POSITIONS.length,
-      });
-    });
-
-    // Spawn custodian
-    const isLocalCust = localRole === 'custodian';
-    this.units.push({
-      id: isLocalCust ? localId : 'custodian_0',
-      role: 'custodian',
-      x: CUSTODIAN_SPAWN[0], z: CUSTODIAN_SPAWN[1], rot: 0,
-      state: 'ok',
-      speed: 4.2,
-      sprintSpeed: 4.2,
-      sprinting: false,
-      downTimer: 0,
-      rescueTimer: 0,
-      aiTarget: null,
-      patrolIndex: 0,
-    });
+    CIV_SPAWNS.forEach(([x, z], i) => this.units.push(this.mkUnit(`civ_${i}`, 'civilian', NAMES[i], i, x, z)));
+    this.units.push(this.mkUnit('custodian', 'custodian', '校长', 4, CUSTODIAN_SPAWN[0], CUSTODIAN_SPAWN[1]));
+    for (const u of this.units) u.isLocal = u.id === this.localId;
   }
 
-  update(dt: number, localInput: { x: number; z: number; sprint?: boolean; interact?: boolean }) {
-    if (this.phase !== 'playing') return;
-
-    // ── Timer ──────────────────────────────────────────────────
-    this.timeLeft = Math.max(0, this.timeLeft - dt);
-
-    // ── Move local unit ────────────────────────────────────────
-    const local = this.units.find(u => u.id === this.localId)!;
-    if (local && local.state === 'ok') {
-      const len = Math.sqrt(localInput.x ** 2 + localInput.z ** 2);
-      if (len > 0.01) {
-        const nx = localInput.x / len;
-        const nz = localInput.z / len;
-        const spd = localInput.sprint ? local.sprintSpeed : local.speed;
-        local.sprinting = !!localInput.sprint;
-        local.x = clamp(local.x + nx * spd * dt, -29, 29);
-        local.z = clamp(local.z + nz * spd * dt, -29, 29);
-        local.rot = Math.atan2(nx, nz);
-      } else {
-        local.sprinting = false;
-      }
-    }
-
-    // ── AI movement ───────────────────────────────────────────
-    const custodian = this.units.find(u => u.role === 'custodian')!;
-    this._updateAICivilians(dt, custodian);
-    if (custodian.id !== this.localId) this._updateAICustodian(dt, custodian);
-
-    // ── Task progress ─────────────────────────────────────────
-    this.tasks.forEach(task => { task.workerCount = 0; });
-    for (const unit of this.units) {
-      if (unit.role !== 'civilian' || unit.state !== 'ok') continue;
-      for (const task of this.tasks) {
-        if (task.done) continue;
-        if (dist(unit.x, unit.z, task.x, task.z) < 1.5) {
-          task.workerCount++;
-        }
-      }
-    }
-    for (const task of this.tasks) {
-      if (task.done) continue;
-      if (task.workerCount > 0) {
-        const bonus = task.workerCount >= 2 ? 1.4 : 1.0;
-        task.progress = Math.min(1, task.progress + this.taskRate * bonus * dt);
-        if (task.progress >= 1) task.done = true;
-      }
-    }
-    const doneTasks = this.tasks.filter(t => t.done).length;
-    if (doneTasks >= 4) {
-      this.exits.forEach(e => { if (!e.active) e.activating = true; });
-    }
-
-    // ── Exit activation ───────────────────────────────────────
-    for (const exit of this.exits) {
-      if (!exit.activating || exit.active) continue;
-      let hasWorker = false;
-      for (const unit of this.units) {
-        if (unit.role !== 'civilian' || unit.state !== 'ok') continue;
-        if (dist(unit.x, unit.z, exit.x, exit.z) < 1.5) {
-          hasWorker = true;
-          break;
-        }
-      }
-      if (hasWorker) {
-        exit.activateProgress = Math.min(1, exit.activateProgress + (1 / 12) * dt);
-        if (exit.activateProgress >= 1) exit.active = true;
-      }
-    }
-
-    // Any civilian on an active exit escapes
-    for (const unit of this.units) {
-      if (unit.role !== 'civilian' || unit.state !== 'ok') continue;
-      for (const exit of this.exits) {
-        if (exit.active && dist(unit.x, unit.z, exit.x, exit.z) < 1.5) {
-          unit.state = 'escaped';
-        }
-      }
-    }
-
-    // ── Down / capture timers ─────────────────────────────────
-    for (const unit of this.units) {
-      if (unit.state === 'down') {
-        unit.downTimer -= dt;
-        if (unit.downTimer <= 0) {
-          unit.state = 'captured';
-          unit.downTimer = 0;
-        }
-      }
-    }
-
-    // ── Rescue ────────────────────────────────────────────────
-    for (const downed of this.units) {
-      if (downed.state !== 'down') continue;
-      let rescuer = false;
-      for (const helper of this.units) {
-        if (helper.role !== 'civilian' || helper.state !== 'ok') continue;
-        if (helper.id === downed.id) continue;
-        if (dist(helper.x, helper.z, downed.x, downed.z) < 1.5) {
-          rescuer = true;
-          break;
-        }
-      }
-      if (rescuer) {
-        downed.rescueTimer += dt;
-        if (downed.rescueTimer >= 3) {
-          downed.state = 'ok';
-          downed.rescueTimer = 0;
-          downed.downTimer = 0;
-        }
-      } else {
-        downed.rescueTimer = 0;
-      }
-    }
-
-    // ── Static warning ────────────────────────────────────────
-    // (computed in getState)
-
-    // ── Win / Lose check ──────────────────────────────────────
-    const escaped  = this.units.filter(u => u.role === 'civilian' && u.state === 'escaped').length;
-    const captured = this.units.filter(u => u.role === 'civilian' && u.state === 'captured').length;
-    const active   = this.units.filter(u => u.role === 'civilian' && (u.state === 'ok' || u.state === 'down')).length;
-
-    if (escaped >= 3) { this.phase = 'civilian_win'; return; }
-    if (captured >= 3) { this.phase = 'custodian_win'; return; }
-    if (active === 0 && escaped < 3) { this.phase = 'custodian_win'; return; }
-    if (this.timeLeft <= 0) {
-      this.phase = escaped >= 3 ? 'civilian_win' : captured >= 3 ? 'custodian_win' : 'draw';
-    }
-  }
-
-  private _updateAICivilians(dt: number, custodian: InternalUnit) {
-    for (const unit of this.units) {
-      if (unit.role !== 'civilian' || unit.id === this.localId) continue;
-      if (unit.state !== 'ok') continue;
-
-      const custDist = dist(unit.x, unit.z, custodian.x, custodian.z);
-
-      if (custDist < 8) {
-        // Flee away from custodian
-        const dx = unit.x - custodian.x;
-        const dz = unit.z - custodian.z;
-        const len = Math.sqrt(dx * dx + dz * dz) || 1;
-        unit.x = clamp(unit.x + (dx / len) * unit.sprintSpeed * dt, -29, 29);
-        unit.z = clamp(unit.z + (dz / len) * unit.sprintSpeed * dt, -29, 29);
-        unit.rot = Math.atan2(dx / len, dz / len);
-        unit.sprinting = true;
-        continue;
-      }
-      unit.sprinting = false;
-
-      // Walk to nearest undone task
-      const target = this.tasks.filter(t => !t.done).reduce((best: TaskPoint | null, t) => {
-        if (!best) return t;
-        return dist(unit.x, unit.z, t.x, t.z) < dist(unit.x, unit.z, best.x, best.z) ? t : best;
-      }, null);
-
-      if (!target) continue;
-      const tdx = target.x - unit.x;
-      const tdz = target.z - unit.z;
-      const tlen = Math.sqrt(tdx * tdx + tdz * tdz);
-      if (tlen > 1.0) {
-        unit.x += (tdx / tlen) * unit.speed * dt;
-        unit.z += (tdz / tlen) * unit.speed * dt;
-        unit.rot = Math.atan2(tdx / tlen, tdz / tlen);
-      }
-    }
-  }
-
-  private _updateAICustodian(dt: number, custodian: InternalUnit) {
-    if (custodian.state !== 'ok') return;
-
-    // Find closest active civilian
-    let closest: InternalUnit | null = null;
-    let closestDist = Infinity;
-    for (const u of this.units) {
-      if (u.role !== 'civilian' || u.state !== 'ok') continue;
-      const d = dist(custodian.x, custodian.z, u.x, u.z);
-      if (d < closestDist) { closestDist = d; closest = u; }
-    }
-
-    if (closest && closestDist < 10) {
-      // Chase
-      const dx = closest.x - custodian.x;
-      const dz = closest.z - custodian.z;
-      const len = Math.sqrt(dx * dx + dz * dz) || 1;
-      custodian.x += (dx / len) * custodian.speed * dt;
-      custodian.z += (dz / len) * custodian.speed * dt;
-      custodian.rot = Math.atan2(dx / len, dz / len);
-
-      // Catch
-      if (closestDist < 1.2) {
-        closest.state = 'down';
-        closest.downTimer = 35; // 35s to rescue
-        closest.rescueTimer = 0;
-      }
-    } else {
-      // Patrol between task points
-      const ptIdx = custodian.patrolIndex % TASK_POSITIONS.length;
-      const [px, pz] = TASK_POSITIONS[ptIdx];
-      const dx = px - custodian.x;
-      const dz = pz - custodian.z;
-      const len = Math.sqrt(dx * dx + dz * dz) || 1;
-      custodian.x += (dx / len) * custodian.speed * dt;
-      custodian.z += (dz / len) * custodian.speed * dt;
-      custodian.rot = Math.atan2(dx / len, dz / len);
-      if (len < 2) custodian.patrolIndex++;
-    }
-  }
-
-  getState(): MatchState {
-    const custodian = this.units.find(u => u.role === 'custodian')!;
-    const local     = this.units.find(u => u.id === this.localId)!;
-    let staticWarning = 0;
-    if (custodian && local) {
-      const d = dist(local.x, local.z, custodian.x, custodian.z);
-      staticWarning = d >= 12 ? 0 : 1 - (d - 2) / 10;
-      staticWarning = clamp(staticWarning, 0, 1);
-    }
-
+  private mkUnit(id: string, role: Role, name: string, charIndex: number, x: number, z: number): Internal {
     return {
-      phase:         this.phase,
-      timeLeft:      this.timeLeft,
-      tasksDone:     this.tasks.filter(t => t.done).length,
-      tasksTotal:    6,
-      tasks:         this.tasks.map(t => ({ ...t })),
-      exits:         this.exits.map(e => ({ ...e })),
-      units:         this.units.map(u => ({
-        id: u.id, role: u.role, x: u.x, z: u.z, rot: u.rot,
-        state: u.state, speed: u.speed, sprintSpeed: u.sprintSpeed, sprinting: u.sprinting,
-      })),
-      staticWarning,
-      custodianAlert: staticWarning > 0.3,
+      id, role, name, charIndex, x, z, rot: Math.PI, state: 'healthy', action: 'idle', speedNow: 0,
+      hidden: false, lockerId: null, carriedBy: null, carrying: null, postId: null,
+      restraintLeft: 0, restraintMax: 1, restraintCount: 0, actionProgress: 0, stamina: 1,
+      revealed: 0, visible: true, isLocal: false,
+      path: [], pathTarget: null, repath: 0, stepAcc: 0, timer: 0, swingCd: 0, burst: 0, protect: 0,
+      carryTime: 0, think: this.rngSafe() * 0.3, goal: '', lastSeen: null, investigate: null,
+      patrolIdx: Math.floor(this.rngSafe() * TASKS.length), linger: 0, aiFailAcc: 0, hideFor: 0,
     };
   }
+  private rngSafe() { return this.rng ? this.rng() : Math.random(); }
 
-  localUnit(): Unit {
-    const u = this.units.find(u => u.id === this.localId)!;
+  // ── 公共接口 ──────────────────────────────────────────────────────
+  drainEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
+
+  get custodian(): Internal { return this.units[this.units.length - 1]; }
+  private get civs(): Internal[] { return this.units.slice(0, 4); }
+  private unit(id: string | null) { return id ? this.units.find(u => u.id === id) ?? null : null; }
+  private emit(e: GameEvent) { this.events.push(e); }
+
+  update(dt: number, input: Input) {
+    if (this.phase !== 'playing') return;
+    dt = Math.min(dt, 0.05);
+    this.time += dt;
+    this.prompt = null;
+
+    const cust = this.custodian;
+    // 计时器
+    for (const t of this.tasks) if (t.lockedFor > 0) t.lockedFor = Math.max(0, t.lockedFor - dt);
+    this.scanCd = Math.max(0, this.scanCd - dt);
+    this.lockCd = Math.max(0, this.lockCd - dt);
+    for (const u of this.units) {
+      u.revealed = Math.max(0, u.revealed - dt);
+      u.swingCd = Math.max(0, u.swingCd - dt);
+      u.burst = Math.max(0, u.burst - dt);
+      u.protect = Math.max(0, u.protect - dt);
+    }
+
+    // 本地 / AI 控制
+    for (const u of this.units) {
+      if (u.isLocal && !this.autopilot) this.controlLocal(u, input, dt);
+      else if (u.role === 'civilian') this.aiCivilian(u, dt);
+      else this.aiCustodian(u, dt);
+    }
+
+    this.updateCustodianSwing(cust, dt);
+    this.updateCarry(cust, dt);
+    this.updateTasks(dt);
+    this.updateRestraints(dt);
+    this.updateFootsteps(dt);
+    this.updateVisibility();
+    this.checkEnd();
+  }
+
+  // ── 本地玩家 ──────────────────────────────────────────────────────
+  private controlLocal(u: Internal, inp: Input, dt: number) {
+    const moving = Math.hypot(inp.mx, inp.mz) > 0.1;
+    if (u.role === 'civilian') {
+      if (u.state === 'removed' || u.state === 'escaped' || u.state === 'restrained' || u.state === 'carried') { u.speedNow = 0; return; }
+      if (u.hidden) {
+        this.prompt = '离开储物柜';
+        if (moving || inp.interact) this.leaveLocker(u);
+        return;
+      }
+      // 技能校验
+      if (this.skillCheck) {
+        this.skillCheck.t += dt / this.skillCheck.dur;
+        if (inp.interact) { this.resolveCheck(u, this.skillCheck.t >= this.skillCheck.z0 && this.skillCheck.t <= this.skillCheck.z1); return; }
+        if (this.skillCheck.t > 1) { this.resolveCheck(u, false); }
+      }
+      if (moving) {
+        if (u.action === 'work' || u.action === 'rescue' || u.action === 'heal' || u.action === 'lever') { u.action = 'idle'; u.actionProgress = 0; this.skillCheck = null; }
+        const sprint = inp.sprint && u.stamina > 0.02 && u.state !== 'down';
+        this.moveDir(u, inp.mx, inp.mz, this.civSpeed(u, sprint), dt);
+        if (sprint) u.stamina = Math.max(0, u.stamina - dt * 0.22);
+        else u.stamina = Math.min(1, u.stamina + dt * 0.12);
+        return;
+      }
+      u.stamina = Math.min(1, u.stamina + dt * 0.15);
+      u.speedNow = 0;
+      if (u.state === 'down') { u.action = 'crawl'; this.prompt = '等待队友扶起（可缓慢爬行）'; return; }
+      const ctx = this.civContext(u);
+      if (ctx) this.prompt = ctx.label;
+      if (inp.interact && ctx && !this.isBusy(u)) ctx.start();
+      this.continueCivAction(u, dt);
+      if (!this.isBusy(u)) u.action = 'idle';
+    } else {
+      // 本地监护者
+      if (inp.skill1) this.doScan(u);
+      if (inp.skill2) this.doLock(u);
+      if (u.action === 'swing' || u.action === 'wipe' || u.action === 'pickup' || u.action === 'place' || u.action === 'search') {
+        if (u.action === 'wipe') this.moveDir(u, inp.mx, inp.mz, CUST_WIPE, dt);
+        this.continueCustAction(u, dt);
+        return;
+      }
+      const ctx = this.custContext(u);
+      if (ctx) this.prompt = ctx.label;
+      if (inp.interact) {
+        if (ctx) ctx.start(); else this.startSwing(u);
+        if ((u.action as Action) !== 'idle' && (u.action as Action) !== 'walk' && (u.action as Action) !== 'carry') { u.speedNow = 0; return; }
+      }
+      if (moving) this.moveDir(u, inp.mx, inp.mz, u.carrying ? CUST_CARRY : CUST_SPEED, dt);
+      else u.speedNow = 0;
+      u.action = u.carrying ? 'carry' : moving ? 'walk' : 'idle';
+    }
+  }
+
+  private civSpeed(u: Internal, sprint: boolean) {
+    if (u.state === 'down') return CRAWL;
+    if (u.burst > 0) return INJ_BURST;
+    return sprint ? CIV_SPRINT : CIV_SPEED;
+  }
+
+  private isBusy(u: Internal) { return u.action === 'work' || u.action === 'rescue' || u.action === 'heal' || u.action === 'lever'; }
+
+  // ── 平民情境交互 ──────────────────────────────────────────────────
+  private civContext(u: Internal): { label: string; start: () => void } | null {
+    // 救援拘束中的队友
+    for (const o of this.civs) {
+      if (o === u || o.state !== 'restrained') continue;
+      if (dist(u.x, u.z, o.x, o.z) < INTERACT_R + 0.4) return { label: `解救 ${o.name}`, start: () => this.beginAction(u, 'rescue', o.id) };
+    }
+    for (const o of this.civs) {
+      if (o === u || (o.state !== 'down' && o.state !== 'injured')) continue;
+      if (dist(u.x, u.z, o.x, o.z) < INTERACT_R) return { label: o.state === 'down' ? `扶起 ${o.name}` : `包扎 ${o.name}`, start: () => this.beginAction(u, 'heal', o.id) };
+    }
+    if (this.powered) for (const e of this.exits) {
+      if (!e.open && dist(u.x, u.z, e.x, e.z) < INTERACT_R + 0.5) return { label: `拉闸 · ${e.label}`, start: () => this.beginAction(u, 'lever', e.id) };
+    }
+    for (const t of this.tasks) {
+      if (t.done || dist(u.x, u.z, t.x, t.z) > INTERACT_R) continue;
+      if (t.lockedFor > 0) return { label: `${t.label}（已被封锁）`, start: () => {} };
+      return { label: `操作 · ${t.label}`, start: () => this.beginAction(u, 'work', t.id) };
+    }
+    for (const l of this.lockers) {
+      if (!l.occupant && dist(u.x, u.z, l.x, l.z) < 1.2) return { label: '躲进储物柜', start: () => this.enterLocker(u, l.id) };
+    }
+    return null;
+  }
+
+  private actionTarget = new Map<string, string>();
+  private beginAction(u: Internal, a: Action, target: string) {
+    u.action = a; u.actionProgress = 0; this.actionTarget.set(u.id, target);
+    if (a === 'work') { const t = this.tasks.find(t => t.id === target); if (t) u.rot = angTo(u.x, u.z, t.x, t.z); }
+  }
+
+  private continueCivAction(u: Internal, dt: number) {
+    const target = this.actionTarget.get(u.id);
+    if (!this.isBusy(u) || !target) return;
+    if (u.action === 'work') {
+      const t = this.tasks.find(t => t.id === target);
+      if (!t || t.done || t.lockedFor > 0 || dist(u.x, u.z, t.x, t.z) > INTERACT_R + 0.3) { u.action = 'idle'; this.skillCheck = null; return; }
+      t.workers++;
+      u.actionProgress = t.progress;
+      // 节奏校验（仅本地玩家）
+      if (u.isLocal && !this.autopilot) {
+        this.nextCheck -= dt;
+        if (this.nextCheck <= 0 && !this.skillCheck) {
+          const z0 = 0.55 + this.rng() * 0.25;
+          this.skillCheck = { t: 0, dur: 1.15, z0, z1: z0 + 0.14 };
+          this.nextCheck = 5 + this.rng() * 5;
+          this.emit({ type: 'skillCheck' });
+        }
+      } else {
+        u.aiFailAcc += dt;
+        if (u.aiFailAcc > 7) { u.aiFailAcc = 0; if (this.rng() < 0.12) this.noise(t.x, t.z, 18); }
+      }
+      return;
+    }
+    const o = this.unit(target);
+    if (u.action === 'rescue') {
+      if (!o || o.state !== 'restrained' || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.7) { u.action = 'idle'; return; }
+      u.actionProgress += dt / RESCUE_TIME;
+      if (u.actionProgress >= 1) { this.freeFromPost(o); o.state = 'injured'; o.protect = 4; o.burst = 2; this.stats.rescues++; this.emit({ type: 'rescued', id: o.id }); u.action = 'idle'; }
+    } else if (u.action === 'heal') {
+      if (!o || (o.state !== 'down' && o.state !== 'injured') || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.4) { u.action = 'idle'; return; }
+      u.actionProgress += dt / (o.state === 'down' ? HEAL_TIME : HEAL_TIME * 1.4);
+      o.actionProgress = u.actionProgress;
+      if (u.actionProgress >= 1) { o.state = o.state === 'down' ? 'injured' : 'healthy'; o.action = 'idle'; o.actionProgress = 0; this.emit({ type: 'healed', id: o.id }); u.action = 'idle'; }
+    } else if (u.action === 'lever') {
+      const e = this.exits.find(e => e.id === target);
+      if (!e || e.open || dist(u.x, u.z, e.x, e.z) > INTERACT_R + 0.8) { u.action = 'idle'; return; }
+      e.progress = Math.min(1, e.progress + dt / GATE_TIME);
+      u.actionProgress = e.progress;
+      if (e.progress >= 1) { e.open = true; this.emit({ type: 'gateOpen', exitId: e.id }); this.noise(e.x, e.z, 30); u.action = 'idle'; }
+    }
+  }
+
+  private resolveCheck(u: Internal, ok: boolean) {
+    this.skillCheck = null;
+    this.emit({ type: 'skillResult', ok });
+    const target = this.actionTarget.get(u.id);
+    const t = this.tasks.find(t => t.id === target);
+    if (!t) return;
+    if (ok) t.progress = Math.min(0.999, t.progress + 0.03);
+    else { t.progress = Math.max(0, t.progress - 0.06); this.noise(t.x, t.z, 24); }
+  }
+
+  private noise(x: number, z: number, strength: number) { this.emit({ type: 'noise', x, z, strength }); this.pendingNoise.push({ x, z, strength }); }
+  private pendingNoise: { x: number; z: number; strength: number }[] = [];
+
+  private enterLocker(u: Internal, lockerId: string) {
+    const l = this.lockers.find(l => l.id === lockerId)!;
+    l.occupant = u.id; u.hidden = true; u.lockerId = l.id; u.action = 'hide';
+    u.x = l.x; u.z = l.z; u.speedNow = 0;
+    this.emit({ type: 'hideIn', id: u.id, lockerId });
+  }
+  private leaveLocker(u: Internal) {
+    const l = this.lockers.find(l => l.id === u.lockerId);
+    if (l) { l.occupant = null; const r = l.rot ?? 0; [u.x, u.z] = resolveCollision(l.x + Math.sin(r) * 0.9, l.z + Math.cos(r) * 0.9); }
+    u.hidden = false; u.lockerId = null; u.action = 'idle';
+  }
+
+  // ── 监护者动作 ────────────────────────────────────────────────────
+  private custContext(u: Internal): { label: string; start: () => void } | null {
+    if (u.carrying) {
+      for (const p of this.posts) if (!p.occupant && dist(u.x, u.z, p.x, p.z) < 2.0)
+        return { label: '登记拘束', start: () => { u.action = 'place'; u.timer = PLACE_TIME; this.actionTarget.set(u.id, p.id); } };
+      return null;
+    }
+    for (const c of this.civs) if (c.state === 'down' && dist(u.x, u.z, c.x, c.z) < 1.5)
+      return { label: `带走 ${c.name}`, start: () => { u.action = 'pickup'; u.timer = PICKUP_TIME; this.actionTarget.set(u.id, c.id); } };
+    for (const l of this.lockers) if (dist(u.x, u.z, l.x, l.z) < 1.4)
+      return { label: '检查储物柜', start: () => { u.action = 'search'; u.timer = 0.9; this.actionTarget.set(u.id, l.id); u.rot = angTo(u.x, u.z, l.x, l.z); } };
+    return null;
+  }
+
+  private startSwing(u: Internal) {
+    if (u.swingCd > 0 || u.carrying) return;
+    u.action = 'swing'; u.timer = SWING_WIND; u.speedNow = 0;
+    this.emit({ type: 'swing', id: u.id });
+  }
+
+  private updateCustodianSwing(u: Internal, dt: number) {
+    if (u.action !== 'swing') return;
+    // 前冲
+    const fx = Math.sin(u.rot), fz = Math.cos(u.rot);
+    [u.x, u.z] = resolveCollision(u.x + fx * 2.2 * dt, u.z + fz * 2.2 * dt);
+    u.timer -= dt;
+    if (u.timer > 0) return;
+    let hit: Internal | null = null;
+    for (const c of this.civs) {
+      if ((c.state !== 'healthy' && c.state !== 'injured') || c.hidden || c.protect > 0) continue;
+      const d = dist(u.x, u.z, c.x, c.z);
+      if (d > SWING_RANGE) continue;
+      const da = Math.abs(wrap(angTo(u.x, u.z, c.x, c.z) - u.rot));
+      if (da < 1.0 || d < 0.7) { hit = c; break; }
+    }
+    if (hit) {
+      this.stats.hits++;
+      this.emit({ type: 'hit', id: hit.id, x: hit.x, z: hit.z });
+      if (hit.state === 'healthy') { hit.state = 'injured'; hit.burst = 1.8; }
+      else { hit.state = 'down'; hit.action = 'crawl'; this.emit({ type: 'down', id: hit.id }); }
+      if (hit.isLocal) this.skillCheck = null;
+      hit.action = hit.state === 'down' ? 'crawl' : 'idle';
+      u.action = 'wipe'; u.timer = 2.7; u.swingCd = 2.9;
+    } else {
+      u.action = 'wipe'; u.timer = 0.75; u.swingCd = 0.9;
+    }
+  }
+
+  private continueCustAction(u: Internal, dt: number) {
+    if (u.action === 'swing') return;
+    u.timer -= dt;
+    if (u.timer > 0) return;
+    const target = this.actionTarget.get(u.id) ?? null;
+    if (u.action === 'pickup') {
+      const c = this.unit(target);
+      if (c && c.state === 'down' && dist(u.x, u.z, c.x, c.z) < 2) {
+        c.state = 'carried'; c.carriedBy = u.id; u.carrying = c.id; c.action = 'struggle'; c.actionProgress = 0; u.carryTime = 0;
+        this.emit({ type: 'pickup', id: c.id });
+      }
+    } else if (u.action === 'place') {
+      const p = this.posts.find(p => p.id === target);
+      const c = this.unit(u.carrying);
+      if (p && c && !p.occupant) {
+        p.occupant = c.id; c.postId = p.id; c.state = 'restrained'; c.carriedBy = null; u.carrying = null;
+        c.restraintCount++;
+        c.restraintMax = c.restraintLeft = c.restraintCount >= 2 ? RESTRAIN_SECOND : RESTRAIN_FIRST;
+        c.x = p.x; c.z = p.z + 0.35; c.rot = 0; c.action = 'idle';
+        this.emit({ type: 'restrained', id: c.id, postId: p.id });
+        if (c.restraintCount >= 3) this.removeCiv(c);
+      }
+    } else if (u.action === 'search') {
+      const l = this.lockers.find(l => l.id === target);
+      if (l) {
+        this.emit({ type: 'lockerOpen', lockerId: l.id });
+        const c = this.unit(l.occupant);
+        if (c) {
+          this.leaveLocker(c);
+          c.state = 'carried'; c.carriedBy = u.id; u.carrying = c.id; c.action = 'struggle'; u.carryTime = 0;
+          this.emit({ type: 'pickup', id: c.id });
+        }
+      }
+    }
+    u.action = u.carrying ? 'carry' : 'idle';
+  }
+
+  private updateCarry(u: Internal, dt: number) {
+    const c = this.unit(u.carrying);
+    if (!c) return;
+    c.x = u.x; c.z = u.z; c.rot = u.rot;
+    u.carryTime += dt;
+    c.actionProgress = u.carryTime / CARRY_STRUGGLE;
+    if (u.carryTime >= CARRY_STRUGGLE) {
+      // 挣脱
+      u.carrying = null; c.carriedBy = null; c.state = 'injured'; c.burst = 2.5; c.protect = 2; c.action = 'idle';
+      [c.x, c.z] = resolveCollision(u.x + Math.sin(u.rot + 1.6) * 0.9, u.z + Math.cos(u.rot + 1.6) * 0.9);
+      u.action = 'wipe'; u.timer = 2.5;
+      this.emit({ type: 'freed', id: c.id });
+    }
+  }
+
+  private doScan(u: Internal) {
+    if (this.scanCd > 0) return;
+    this.scanCd = SCAN_CD;
+    this.emit({ type: 'scan', x: u.x, z: u.z, r: SCAN_R });
+    for (const c of this.civs) {
+      if (c.hidden || (c.state !== 'healthy' && c.state !== 'injured')) continue;
+      // 只标出奔跑或行走中的人（设定集：标出触发传感器的奔跑者）
+      if (dist(u.x, u.z, c.x, c.z) < SCAN_R && c.speedNow > 0.5) {
+        c.revealed = SCAN_REVEAL;
+        if (!u.isLocal || this.autopilot) u.lastSeen = { id: c.id, x: c.x, z: c.z, t: this.time };
+      }
+    }
+  }
+
+  private doLock(u: Internal) {
+    if (this.lockCd > 0) return;
+    let best: TaskPoint | null = null, bd = LOCK_R;
+    for (const t of this.tasks) {
+      if (t.done) continue;
+      const d = dist(u.x, u.z, t.x, t.z);
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (!best) return;
+    best.lockedFor = LOCK_TIME;
+    best.progress = Math.max(0, best.progress - 0.08);
+    this.lockCd = LOCK_CD;
+    this.emit({ type: 'lock', taskId: best.id });
+  }
+
+  // ── 共用移动 ──────────────────────────────────────────────────────
+  private moveDir(u: Internal, mx: number, mz: number, speed: number, dt: number) {
+    const len = Math.hypot(mx, mz);
+    if (len < 0.05) { u.speedNow = 0; return; }
+    const nx = mx / len, nz = mz / len;
+    const ox = u.x, oz = u.z;
+    [u.x, u.z] = resolveCollision(u.x + nx * speed * dt, u.z + nz * speed * dt);
+    const targetRot = Math.atan2(nx, nz);
+    u.rot += wrap(targetRot - u.rot) * Math.min(1, dt * 14);
+    u.speedNow = Math.hypot(u.x - ox, u.z - oz) / dt;
+    if (u.role === 'civilian' && u.state !== 'down') u.action = speed > CIV_SPEED + 0.1 ? 'run' : 'walk';
+    else if (u.state === 'down') u.action = 'crawl';
+  }
+
+  /** 沿寻路前进，返回是否已到达 */
+  private moveTo(u: Internal, tx: number, tz: number, speed: number, dt: number, arrive = 0.4): boolean {
+    if (dist(u.x, u.z, tx, tz) < arrive) { u.speedNow = 0; return true; }
+    u.repath -= dt;
+    if (!u.pathTarget || dist(u.pathTarget[0], u.pathTarget[1], tx, tz) > 1.0 || u.repath <= 0 || !u.path.length) {
+      u.path = findPath(u.x, u.z, tx, tz);
+      u.pathTarget = [tx, tz];
+      u.repath = 0.6 + this.rng() * 0.3;
+      if (!u.path.length) u.path = [[tx, tz]];
+    }
+    let [px, pz] = u.path[0];
+    while (u.path.length > 1 && dist(u.x, u.z, px, pz) < 0.35) { u.path.shift(); [px, pz] = u.path[0]; }
+    this.moveDir(u, px - u.x, pz - u.z, speed, dt);
+    return false;
+  }
+
+  // ── 平民 AI ───────────────────────────────────────────────────────
+  private aiCivilian(u: Internal, dt: number) {
+    if (u.state === 'removed' || u.state === 'escaped' || u.state === 'restrained' || u.state === 'carried') { u.speedNow = 0; return; }
+    const cust = this.custodian;
+    const cd = dist(u.x, u.z, cust.x, cust.z);
+    const sees = cd < 13 && hasLineOfSight(u.x, u.z, cust.x, cust.z);
+
+    if (u.hidden) {
+      u.hideFor -= dt;
+      if (u.hideFor <= 0 && (cd > 10 || !sees)) this.leaveLocker(u);
+      return;
+    }
+    if (u.state === 'down') {
+      // 朝最近的队友爬
+      let best: Internal | null = null, bd = 99;
+      for (const o of this.civs) if (o !== u && (o.state === 'healthy' || o.state === 'injured')) { const d = dist(u.x, u.z, o.x, o.z); if (d < bd) { bd = d; best = o; } }
+      if (best && bd > 1.2) this.moveTo(u, best.x, best.z, CRAWL, dt, 1.0);
+      else { u.speedNow = 0; u.action = 'crawl'; }
+      return;
+    }
+
+    u.think -= dt;
+    const threatened = sees && (cd < 9 || (cd < 12 && (cust.action === 'walk' || cust.action === 'swing')));
+    if (threatened && u.goal !== 'flee') { u.goal = 'flee'; u.think = 0; if (this.isBusy(u)) { u.action = 'idle'; } }
+
+    if (u.think <= 0) {
+      u.think = 0.35 + this.rng() * 0.25;
+      if (threatened) {
+        // 受伤且附近有柜子 → 有时躲起来
+        if (u.state === 'injured' && cd > 4.5 && this.rng() < 0.25) {
+          const l = this.lockers.filter(l => !l.occupant).sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+          if (l && dist(u.x, u.z, l.x, l.z) < 4) { u.goal = 'hide:' + l.id; }
+        }
+        if (!u.goal.startsWith('hide')) {
+          u.goal = 'flee';
+          // 选逃跑点：远离监护者又不太远
+          const cands: [number, number][] = [...LAMPS.map(l => [l.x, l.z] as [number, number]), ...TASKS.map(t => [t.x, t.z] as [number, number])];
+          let best = cands[0], bs = -1e9;
+          for (const c of cands) {
+            const s = dist(c[0], c[1], cust.x, cust.z) * 1.0 - dist(c[0], c[1], u.x, u.z) * 0.45
+              + (Math.sign(c[0] - u.x) === Math.sign(u.x - cust.x) ? 2 : 0);
+            if (s > bs) { bs = s; best = c; }
+          }
+          u.investigate = best;
+        }
+      } else {
+        u.goal = this.chooseCivGoal(u);
+      }
+    }
+
+    const g = u.goal;
+    if (g === 'flee' && u.investigate) {
+      const sprint = u.stamina > 0.05;
+      this.moveTo(u, u.investigate[0], u.investigate[1], this.civSpeed(u, sprint), dt, 1.2);
+      if (sprint) u.stamina = Math.max(0, u.stamina - dt * 0.22);
+      if (!threatened && cd > 12) { u.goal = ''; u.think = 0; }
+      return;
+    }
+    u.stamina = Math.min(1, u.stamina + dt * 0.12);
+    if (g.startsWith('hide:')) {
+      const l = this.lockers.find(l => 'hide:' + l.id === g);
+      if (!l || l.occupant) { u.goal = ''; return; }
+      if (this.moveTo(u, l.x, l.z, this.civSpeed(u, true), dt, 1.0)) { this.enterLocker(u, l.id); u.hideFor = 5 + this.rng() * 6; u.goal = ''; }
+      return;
+    }
+    const [kind, id] = g.split(':');
+    if (kind === 'task') {
+      const t = this.tasks.find(t => t.id === id);
+      if (!t || t.done || t.lockedFor > 0) { u.goal = ''; u.think = 0; return; }
+      const ax = t.x + Math.sin(t.rot) * 0.85, az = t.z + Math.cos(t.rot) * 0.85;
+      if (dist(u.x, u.z, ax, az) > 1.1) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, ax, az, CIV_SPEED, dt, 1.0); return; }
+      u.speedNow = 0;
+      if (u.action !== 'work') this.beginAction(u, 'work', t.id);
+      this.continueCivAction(u, dt);
+    } else if (kind === 'rescue' || kind === 'heal') {
+      const o = this.unit(id);
+      if (!o) { u.goal = ''; return; }
+      if (dist(u.x, u.z, o.x, o.z) > 1.2) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, o.x, o.z, CIV_SPEED + 0.4, dt, 1.0); return; }
+      u.speedNow = 0;
+      if (u.action !== kind) this.beginAction(u, kind as Action, o.id);
+      this.continueCivAction(u, dt);
+      if (u.action === 'idle') { u.goal = ''; u.think = 0; }
+    } else if (kind === 'lever') {
+      const e = this.exits.find(e => e.id === id)!;
+      if (e.open) { u.goal = 'escape:' + e.id; return; }
+      if (dist(u.x, u.z, e.x, e.z) > 1.4) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, e.x, e.z, CIV_SPEED, dt, 1.2); return; }
+      u.speedNow = 0;
+      if (u.action !== 'lever') this.beginAction(u, 'lever', e.id);
+      this.continueCivAction(u, dt);
+    } else if (kind === 'escape') {
+      const e = this.exits.find(e => e.id === id)!;
+      this.moveTo(u, e.x, e.z, CIV_SPEED, dt, 0.5);
+    } else {
+      u.speedNow = 0; u.action = 'idle';
+    }
+  }
+
+  private chooseCivGoal(u: Internal): string {
+    const cust = this.custodian;
+    const open = this.exits.filter(e => e.open);
+    if (open.length) {
+      const e = open.sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+      // 有队友被拘束且监护者离得远 → 先救人
+      const r = this.civs.find(o => o.state === 'restrained' && dist(cust.x, cust.z, o.x, o.z) > 8);
+      if (r && this.closestHelper(r) === u) return 'rescue:' + r.id;
+      return 'escape:' + e.id;
+    }
+    const restrained = this.civs.filter(o => o.state === 'restrained');
+    for (const r of restrained) {
+      if (dist(cust.x, cust.z, r.x, r.z) > 9 && this.closestHelper(r) === u) return 'rescue:' + r.id;
+    }
+    const downs = this.civs.filter(o => o !== u && o.state === 'down');
+    for (const d of downs) if (dist(cust.x, cust.z, d.x, d.z) > 9 && dist(u.x, u.z, d.x, d.z) < 16) return 'heal:' + d.id;
+    if (u.state === 'healthy') {
+      const hurt = this.civs.find(o => o !== u && o.state === 'injured' && !o.hidden && dist(u.x, u.z, o.x, o.z) < 7 && dist(cust.x, cust.z, o.x, o.z) > 13);
+      if (hurt && this.rng() < 0.5) return 'heal:' + hurt.id;
+    }
+    if (this.powered) {
+      const e = this.exits.filter(e => !e.open).sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+      if (e) return 'lever:' + e.id;
+    }
+    // 任务：优先进度高、离自己近、别人没在做的
+    const taken = new Set(this.civs.filter(o => o !== u && o.goal.startsWith('task:')).map(o => o.goal));
+    let best: TaskPoint | null = null, bs = -1e9;
+    for (const t of this.tasks) {
+      if (t.done || t.lockedFor > 0) continue;
+      let s = dist(cust.x, cust.z, t.x, t.z) < 6 ? -20 : 0;
+      s += -dist(u.x, u.z, t.x, t.z) + t.progress * 25;
+      if (taken.has('task:' + t.id)) s -= 14;
+      if (s > bs) { bs = s; best = t; }
+    }
+    return best ? 'task:' + best.id : '';
+  }
+
+  private closestHelper(target: Internal): Internal | null {
+    let best: Internal | null = null, bd = 1e9;
+    for (const o of this.civs) {
+      if (o === target || (o.isLocal && !this.autopilot) || (o.state !== 'healthy' && o.state !== 'injured') || o.hidden) continue;
+      const d = dist(o.x, o.z, target.x, target.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  // ── 监护者 AI ─────────────────────────────────────────────────────
+  private aiCustodian(u: Internal, dt: number) {
+    // 技能/动作进行中
+    if (u.action === 'swing') return;
+    if (u.action === 'wipe' || u.action === 'pickup' || u.action === 'place' || u.action === 'search') { u.speedNow = 0; this.continueCustAction(u, dt); return; }
+
+    // 感知
+    u.think -= dt;
+    if (u.think <= 0) {
+      u.think = 0.15;
+      let best: Internal | null = null, bd = 1e9;
+      for (const c of this.civs) {
+        if (c.hidden || (c.state !== 'healthy' && c.state !== 'injured' && c.state !== 'down')) continue;
+        const d = dist(u.x, u.z, c.x, c.z);
+        if (d > VIEW_R && c.revealed <= 0) continue;
+        const inFov = Math.abs(wrap(angTo(u.x, u.z, c.x, c.z) - u.rot)) < 1.0 || d < 3.5 || c.revealed > 0;
+        if (!inFov) continue;
+        if (c.revealed <= 0 && !hasLineOfSight(u.x, u.z, c.x, c.z)) continue;
+        const score = d + (c.state === 'down' ? 3 : 0) - (c.state === 'injured' ? 2 : 0);
+        if (score < bd) { bd = score; best = c; }
+      }
+      if (best) u.lastSeen = { id: best.id, x: best.x, z: best.z, t: this.time };
+      for (const n of this.pendingNoise) {
+        if (dist(u.x, u.z, n.x, n.z) < n.strength && (!u.lastSeen || this.time - u.lastSeen.t > 2)) u.investigate = [n.x, n.z];
+      }
+      this.pendingNoise.length = 0;
+    }
+
+    // 搬运中 → 去最近的空拘束站
+    if (u.carrying) {
+      const p = this.posts.filter(p => !p.occupant).sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+      if (!p) return;
+      if (this.moveTo(u, p.x, p.z, CUST_CARRY, dt, 1.4)) { u.action = 'place'; u.timer = PLACE_TIME; this.actionTarget.set(u.id, p.id); }
+      else u.action = 'carry';
+      return;
+    }
+
+    // 有倒地的人在附近 → 带走（若正在追的人还健康且很近则先追）
+    const downed = this.civs.filter(c => c.state === 'down').sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
+    const chase = u.lastSeen && this.time - u.lastSeen.t < 4 ? this.unit(u.lastSeen.id) : null;
+    const chaseOk = chase && (chase.state === 'healthy' || chase.state === 'injured') && !chase.hidden;
+    if (downed && (!chaseOk || dist(u.x, u.z, downed.x, downed.z) < 6)) {
+      if (this.moveTo(u, downed.x, downed.z, CUST_SPEED, dt, 1.1)) { u.action = 'pickup'; u.timer = PICKUP_TIME; this.actionTarget.set(u.id, downed.id); }
+      else u.action = 'walk';
+      return;
+    }
+
+    if (chaseOk && chase) {
+      const fresh = this.time - u.lastSeen!.t < 0.4;
+      const tx = fresh ? chase.x : u.lastSeen!.x, tz = fresh ? chase.z : u.lastSeen!.z;
+      const d = dist(u.x, u.z, chase.x, chase.z);
+      if (fresh && d < SWING_RANGE + 0.6 && u.swingCd <= 0 && chase.protect <= 0) {
+        u.rot = angTo(u.x, u.z, chase.x, chase.z);
+        this.startSwing(u); return;
+      }
+      if (this.moveTo(u, tx, tz, CUST_SPEED, dt, 0.6) && !fresh) {
+        // 跟丢了：检查附近储物柜或点名
+        const l = this.lockers.find(l => dist(l.x, l.z, u.x, u.z) < 3.5 && l.occupant && this.rng() < 0.7);
+        if (l) { if (this.moveTo(u, l.x, l.z, CUST_SPEED, dt, 1.2)) { u.action = 'search'; u.timer = 0.9; this.actionTarget.set(u.id, l.id); } }
+        else if (this.scanCd <= 0) this.doScan(u);
+        u.lastSeen = null;
+      }
+      u.action = 'walk';
+      return;
+    }
+
+    // 调查噪声
+    if (u.investigate) {
+      if (this.moveTo(u, u.investigate[0], u.investigate[1], CUST_SPEED, dt, 1.2)) {
+        u.investigate = null; u.linger = 1.5;
+        if (this.scanCd <= 0 && this.rng() < 0.6) this.doScan(u);
+      }
+      u.action = 'walk';
+      return;
+    }
+
+    // 封锁进度最高的设施
+    if (this.lockCd <= 0) {
+      const t = this.tasks.filter(t => !t.done && t.progress > 0.35).sort((a, b) => b.progress - a.progress)[0];
+      if (t && dist(u.x, u.z, t.x, t.z) < LOCK_R) this.doLock(u);
+    }
+
+    // 巡逻：进度最高的设施 / 通电后守出口 / 守拘束站附近
+    if (u.linger > 0) { u.linger -= dt; u.speedNow = 0; u.action = 'idle'; u.rot += dt * 0.9; return; }
+    let target: [number, number];
+    if (this.powered) {
+      const e = this.exits.slice().sort((a, b) => b.progress - a.progress)[u.patrolIdx % 2];
+      target = [e.x + 2, e.z];
+    } else {
+      const order = this.tasks.filter(t => !t.done).sort((a, b) => b.progress - a.progress);
+      const t = order[u.patrolIdx % Math.max(1, Math.min(3, order.length))] ?? this.tasks[0];
+      target = [t.x, t.z + 1.5];
+    }
+    if (this.moveTo(u, target[0], target[1], CUST_SPEED * 0.85, dt, 1.5)) { u.patrolIdx++; u.linger = 1.2 + this.rng() * 1.5; }
+    u.action = 'walk';
+  }
+
+  // ── 任务 / 出口 ───────────────────────────────────────────────────
+  private updateTasks(dt: number) {
+    for (const t of this.tasks) {
+      if (t.done || t.workers === 0) { t.workers = 0; continue; }
+      const bonus = 1 + Math.min(t.workers - 1, 2) * 0.35;
+      const before = t.progress;
+      t.progress = Math.min(1, t.progress + dt / TASK_SOLO_TIME * bonus);
+      if (Math.floor(before * 40) !== Math.floor(t.progress * 40)) this.emit({ type: 'taskTick', id: t.id });
+      if (t.progress >= 1) {
+        t.done = true;
+        this.emit({ type: 'taskDone', taskId: t.id, x: t.x, z: t.z });
+        this.noise(t.x, t.z, 12);
+        for (const c of this.civs) if (this.actionTarget.get(c.id) === t.id && c.action === 'work') { c.action = 'idle'; c.goal = ''; }
+        if (this.skillCheck && this.actionTarget.get(this.localId) === t.id) this.skillCheck = null;
+      }
+      t.workers = 0;
+    }
+    if (!this.powered && this.tasks.filter(t => t.done).length >= TASKS_NEEDED) {
+      this.powered = true;
+      for (const e of this.exits) e.powered = true;
+      this.emit({ type: 'exitsPowered' });
+      for (const c of this.civs) c.goal = '';
+    }
+    // 撤离
+    for (const c of this.civs) {
+      if (c.state !== 'healthy' && c.state !== 'injured') continue;
+      for (const e of this.exits) {
+        if (e.open && dist(c.x, c.z, e.x, e.z) < 1.3) {
+          c.state = 'escaped'; c.action = 'idle'; c.speedNow = 0; this.stats.escaped++;
+          this.emit({ type: 'escaped', id: c.id });
+        }
+      }
+    }
+  }
+
+  private updateRestraints(dt: number) {
+    for (const c of this.civs) {
+      if (c.state !== 'restrained') continue;
+      // 监护者守在旁边时计时减慢（防守站惩罚，设定集 §8.5 守拘束站测试项）
+      const camp = dist(this.custodian.x, this.custodian.z, c.x, c.z) < 5 ? 0.5 : 1;
+      c.restraintLeft -= dt * camp;
+      if (c.restraintLeft <= 0) this.removeCiv(c);
+    }
+  }
+
+  private freeFromPost(c: Internal) {
+    const p = this.posts.find(p => p.occupant === c.id);
+    if (p) { p.occupant = null; [c.x, c.z] = resolveCollision(p.x, p.z + 1.0); }
+    c.postId = null;
+  }
+
+  private removeCiv(c: Internal) {
+    this.freeFromPost(c);
+    c.state = 'removed'; c.action = 'idle';
+    this.stats.removed++;
+    this.emit({ type: 'removed', id: c.id });
+  }
+
+  private updateFootsteps(dt: number) {
+    for (const u of this.units) {
+      if (u.speedNow < 0.3 || u.hidden) { u.stepAcc = 0; continue; }
+      u.stepAcc += u.speedNow * dt;
+      const stride = u.role === 'custodian' ? 0.95 : u.action === 'run' ? 0.85 : 0.7;
+      if (u.stepAcc >= stride) {
+        u.stepAcc -= stride;
+        this.emit({ type: 'step', id: u.id, x: u.x, z: u.z, heavy: u.role === 'custodian', surface: surfaceAt(u.x, u.z) });
+        if (u.role === 'civilian' && u.action === 'run') this.pendingNoise.push({ x: u.x, z: u.z, strength: 9 });
+      }
+    }
+  }
+
+  // 可见性：本地平民看得见所有队友；监护者只在视线内或很近时可见
+  // 本地监护者只能看到视线内的平民、被点名者、倒地/拘束者
+  private updateVisibility() {
+    const me = this.unit(this.localId)!;
+    for (const u of this.units) {
+      if (u === me) { u.visible = true; continue; }
+      if (u.state === 'removed' || u.state === 'escaped') { u.visible = false; continue; }
+      if (me.role === 'civilian') {
+        if (u.role === 'civilian') u.visible = !u.hidden;
+        else u.visible = dist(me.x, me.z, u.x, u.z) < 7 || (dist(me.x, me.z, u.x, u.z) < 24 && hasLineOfSight(me.x, me.z, u.x, u.z));
+      } else {
+        const d = dist(me.x, me.z, u.x, u.z);
+        u.visible = !u.hidden && (u.revealed > 0 || u.state === 'restrained' || u.state === 'carried' || d < 5 ||
+          (d < 20 && hasLineOfSight(me.x, me.z, u.x, u.z)));
+      }
+    }
+  }
+
+  private checkEnd() {
+    const civs = this.civs;
+    const done = civs.every(c => c.state === 'escaped' || c.state === 'removed');
+    // 最后一人无法独自完成：若剩余可行动者被拘束/搬运且无人可救，按出局计
+    const free = civs.filter(c => c.state === 'healthy' || c.state === 'injured' || c.state === 'down');
+    if (!done && free.length === 0 && civs.some(c => c.state === 'restrained' || c.state === 'carried')) {
+      for (const c of civs) if (c.state === 'restrained' || c.state === 'carried') {
+        if (c.state === 'carried') { const k = this.unit(c.carriedBy); if (k) k.carrying = null; c.carriedBy = null; }
+        this.removeCiv(c);
+      }
+    }
+    const timeUp = this.time >= MATCH_TIME;
+    if (!(civs.every(c => c.state === 'escaped' || c.state === 'removed') || timeUp)) return;
+    if (timeUp) for (const c of civs) if (c.state !== 'escaped' && c.state !== 'removed') { c.state = 'removed'; this.stats.removed++; }
+    const esc = civs.filter(c => c.state === 'escaped').length;
+    this.outcome = esc >= 3 ? 'civilian_win' : esc === 2 ? 'draw' : 'custodian_win';
+    this.phase = 'ended';
+  }
+
+  // ── 快照 ──────────────────────────────────────────────────────────
+  getState(): MatchState {
+    const me = this.unit(this.localId)!;
+    const cust = this.custodian;
+    let threat = 0;
+    if (me.role === 'civilian' && me.state !== 'escaped' && me.state !== 'removed') {
+      const d = dist(me.x, me.z, cust.x, cust.z);
+      threat = Math.max(0, Math.min(1, 1 - (d - 2) / (THREAT_R - 2)));
+    }
+    const strip = (u: Internal): Unit => ({
+      id: u.id, role: u.role, name: u.name, charIndex: u.charIndex, x: u.x, z: u.z, rot: u.rot,
+      state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
+      carriedBy: u.carriedBy, carrying: u.carrying, postId: u.postId, restraintLeft: u.restraintLeft,
+      restraintMax: u.restraintMax, restraintCount: u.restraintCount, actionProgress: u.actionProgress,
+      stamina: u.stamina, revealed: u.revealed, visible: u.visible, isLocal: u.isLocal,
+    });
     return {
-      id: u.id, role: u.role, x: u.x, z: u.z, rot: u.rot,
-      state: u.state, speed: u.speed, sprintSpeed: u.sprintSpeed, sprinting: u.sprinting,
+      phase: this.phase, outcome: this.outcome,
+      time: this.time, timeLeft: Math.max(0, MATCH_TIME - this.time),
+      tasksDone: this.tasks.filter(t => t.done).length, tasksNeeded: TASKS_NEEDED,
+      tasks: this.tasks.map(t => ({ ...t })),
+      exits: this.exits.map(e => ({ ...e })),
+      posts: this.posts.map(p => ({ ...p })),
+      units: this.units.map(strip),
+      threat,
+      skillCheck: this.skillCheck ? { ...this.skillCheck } : null,
+      prompt: this.prompt,
+      cd: { scan: this.scanCd, lock: this.lockCd, scanMax: SCAN_CD, lockMax: LOCK_CD },
+      stats: { ...this.stats },
     };
   }
 }
