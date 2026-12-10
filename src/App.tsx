@@ -76,7 +76,7 @@ export default function App() {
     let last = performance.now(), hudAcc = 0, raf = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
       const g = logicRef.current; if (!g) return;
       const sc = screenRef.current;
 
@@ -115,9 +115,9 @@ export default function App() {
   }, []);
 
   // ── 流程控制 ──────────────────────────────────────────────────────
-  const startMatch = useCallback((r: Role, auto = false) => {
+  const startMatch = useCallback((r: Role, auto = false, seed?: number) => {
     const view = viewRef.current; if (!view) return;
-    const g = new GameLogic(r, undefined, auto);
+    const g = new GameLogic(r, seed, auto);
     logicRef.current = g;
     view.setMode('play'); view.newMatch(g.getState()); view.resize();
     input.mx = 0; input.mz = 0; input.sprint = false; consumeInput();
@@ -132,12 +132,15 @@ export default function App() {
   }, []);
 
   // 自动化测试：?autoplay=civilian|custodian 直接进入由 AI 代打的对局（用于截图验证）
+  //   &seed=123 固定随机种子（两次运行可比）；&ff=秒 先把对局快进若干秒
   useEffect(() => {
-    const q = new URLSearchParams(location.search).get('autoplay');
-    const ff = Number(new URLSearchParams(location.search).get('ff') ?? 0);
+    const qs = new URLSearchParams(location.search);
+    const q = qs.get('autoplay');
+    const ff = Number(qs.get('ff') ?? 0);
+    const seed = qs.has('seed') ? Number(qs.get('seed')) : undefined;
     if (q === 'civilian' || q === 'custodian') {
       const t = window.setTimeout(() => {
-        startMatch(q, true);
+        startMatch(q, true, seed);
         const g = logicRef.current;
         if (g && ff > 0) { for (let i = 0; i < ff * 30 && g.getState().phase === 'playing'; i++) g.update(1 / 30, NO_INPUT); g.drainEvents(); }
       }, 50);

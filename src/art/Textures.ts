@@ -20,7 +20,11 @@ export type TexName =
   | 'concrete'
   | 'metalPanel'
   | 'poster'
-  | 'sign';
+  | 'sign'
+  | 'rust'
+  | 'leaves'
+  | 'fabric'
+  | 'shingle';
 
 // ---------------------------------------------------------------------------
 // Small math / colour helpers
@@ -205,6 +209,27 @@ function line(x0: number, y0: number, x1: number, y1: number, fn: (x: number, y:
   }
 }
 
+/**
+ * 大尺度风化层：按噪声阈值向指定颜色混合。
+ * 细节提升一律走这个函数，阈值取低频（4–8 格），保证低分辨率像素化后仍是"块面"而不是噪点。
+ */
+function weather(b: Buf, n: Field, lo: number, hi: number, col: RGB, amt: number): void {
+  const W = b.w;
+  const H = b.h;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const v = n(x / W, y / H);
+      if (v > lo) b.blend(x, y, col, amt * smooth(lo, hi, v));
+    }
+  }
+}
+
+/** 铆钉 / 钉头：右下投影 + 左上受光，靠 2–3 个像素读出"凸起" */
+function rivet(b: Buf, cx: number, cy: number, col: RGB, shadow = 0.55): void {
+  disc(cx + 1, cy + 1, 2.4, (x, y) => b.blend(x, y, P.shadow, shadow));
+  disc(cx, cy, 2.2, (x, y, _t, dx, dy) => b.set(x, y, mulC(col, 1 + (-dx - dy) * 0.35)));
+}
+
 /** Wandering hairline crack (random walk), wraps across edges. */
 function crack(b: Buf, r: Rand, len: number, col: RGB, a: number, dir: number): void {
   let x = r() * b.w;
@@ -281,6 +306,14 @@ function genBrick(): Buf {
     }
     return mulC(c, 0.72 + 0.42 * g);
   });
+  // 细节提升：泛碱白霜（亮）与烟熏竖痕（暗）成对出现，平均明度不变；再加几条贯穿砖缝的裂缝
+  const salt = fbm(r, 4, 4, 3);
+  const sootN = fbm(r, 8, 2, 3);
+  const saltC = hex('#C6BCA4');
+  weather(b, salt, 0.64, 0.82, saltC, 0.3);
+  weather(b, sootN, 0.62, 0.84, P.shadow, 0.26);
+  const crackC = hex('#3A2C26');
+  for (let k = 0; k < 4; k++) crack(b, r, 26 + r() * 34, crackC, 0.55, r() * Math.PI * 2);
   return b;
 }
 
@@ -338,6 +371,11 @@ function genPlaster(): Buf {
   });
   const crackC = hex('#5A5244');
   for (let k = 0; k < 6; k++) crack(b, r, 30 + r() * 50, crackC, 0.65, Math.PI / 2);
+  // 细节提升：背阴处返潮长出的青苔（暗）与日晒泛白（亮）成对，墙面上出现大块可读的明暗分区
+  const algae = fbm(r, 4, 4, 3);
+  const bleach = fbm(r, 3, 3, 3);
+  weather(b, algae, 0.66, 0.86, hex('#6E765C'), 0.3);
+  weather(b, bleach, 0.66, 0.88, hex('#EFE6CE'), 0.26);
   return b;
 }
 
@@ -348,7 +386,8 @@ function genWoodPlank(): Buf {
   const pw = 16;
   const n = W / pw;
   const grain = fbm(r, 64, 4, 3);
-  const weather = fbm(r, 4, 4, 4);
+  // 注意：不能叫 weather，会遮蔽同文件顶部的 weather(b, field, lo, hi, col, amt) 工具函数
+  const weatherN = fbm(r, 4, 4, 4);
   const tone: number[] = [];
   const joint: number[] = [];
   for (let p = 0; p < n; p++) {
@@ -364,7 +403,7 @@ function genWoodPlank(): Buf {
     const u = x / W;
     const v = y / W;
     const g = grain(u + p * 0.13, v);
-    const w = weather(u, v);
+    const w = weatherN(u, v);
     let c = mix(dark, light, 0.42 + 0.35 * (tone[p] - 0.5) + 0.2 * Math.sin(g * 40 + p * 2.1) + (w - 0.5) * 0.45);
     c = mix(c, grey, 0.3 + 0.3 * w);
     if (lx === 0) c = mix(c, P.shadow, 0.85);
@@ -399,6 +438,16 @@ function genWoodPlank(): Buf {
       if (e < 1) b.blend(x, y, hex('#2F2822'), 0.75 * (1 - e * 0.4));
       else if (e < 2.2) b.mul(x, y, 0.9 + 0.1 * Math.cos(e * 7));
     });
+  }
+  // 细节提升：顺纹的雨水黑痕与板缝返青、端头磨损发白，三者互相抵消，保持平均明度
+  const dripN = fbm(r, 16, 2, 3);
+  const wearN = fbm(r, 8, 4, 3);
+  weather(b, dripN, 0.6, 0.8, hex('#3A3A34'), 0.34);
+  weather(b, wearN, 0.64, 0.84, hex('#B5AE9C'), 0.24);
+  for (let y = 0; y < W; y++) {
+    for (let x = 0; x < W; x += pw) {
+      if (hash2(x, y >> 3, 71) < 0.3) b.blend(x, y, hex('#5E6B4E'), 0.5);
+    }
   }
   return b;
 }
@@ -466,6 +515,16 @@ function genWoodCrate(): Buf {
   }
   nail(F + 3, W - F - 6);
   nail(W - F - 6, F + 3);
+  // 细节提升：受潮黑斑与搬运磨白成对出现；箱角再压一道旧货号色带（不引入文字，避免像真实文字）
+  const damp = fbm(r, 4, 4, 3);
+  const scuff = fbm(r, 6, 6, 3);
+  weather(b, damp, 0.62, 0.82, hex('#5A4634'), 0.36);
+  weather(b, scuff, 0.64, 0.84, hex('#E2D2AE'), 0.28);
+  for (let y = W - F - 12; y < W - F - 5; y++) {
+    for (let x = F + 8; x < W - F - 8; x++) {
+      if (hash2(x >> 2, y, 73) < 0.72) b.blend(x, y, hex('#3E3A34'), 0.42);
+    }
+  }
   return b;
 }
 
@@ -504,6 +563,21 @@ function genRoofTile(): Buf {
     if (m > 0.68) c = mix(c, P.olive, 0.35 * smooth(0.68, 0.8, m)); // lichen
     return mulC(c, 0.93 + 0.1 * fine(u, v) + 0.05 * hash2(x, y, 13));
   });
+  // 细节提升：瓦垄里的积灰水痕（暗）与瓦面风化褪色（亮）成对；再压两道顺坡的雨痕
+  const dustN = fbm(r, 8, 4, 3);
+  const fadeN = fbm(r, 4, 4, 3);
+  weather(b, dustN, 0.62, 0.84, hex('#3A302A'), 0.34);
+  weather(b, fadeN, 0.66, 0.86, hex('#C39A80'), 0.26);
+  const mossC = hex('#5C6A4A');
+  for (let k = 0; k < 10; k++) {
+    const mx = ((r() * 8) | 0) * 16 + 2;
+    const my = ((r() * 8) | 0) * 16;
+    for (let dy = 0; dy < 5; dy++) {
+      for (let dx = 0; dx < 4; dx++) {
+        if (hash2(mx + dx, my + dy, 79) < 0.7 - dy * 0.1) b.blend(mx + dx, my + dy, mossC, 0.5);
+      }
+    }
+  }
   return b;
 }
 
@@ -553,6 +627,19 @@ function genTin(): Buf {
     b.set(x + 1, 5, hex('#3A3F42'));
     b.blend(x, 6, P.rust, 0.6);
     b.blend(x, 7, P.rust, 0.35);
+  }
+  // 细节提升：波谷里的藻痕（暗）与镀锌层白锈（亮）成对；再补几处从钉头往下淌的锈水
+  const algaeN = fbm(r, 8, 2, 3);
+  const zincN = fbm(r, 4, 4, 3);
+  weather(b, algaeN, 0.63, 0.85, hex('#3F4A3C'), 0.32);
+  weather(b, zincN, 0.66, 0.88, hex('#C2C8C4'), 0.26);
+  for (let k = 0; k < 7; k++) {
+    const x0 = ((r() * 16) | 0) * 8 + 2;
+    const y0 = r() * W;
+    const len = 10 + r() * 26;
+    for (let dy = 0; dy < len; dy++) {
+      b.blend(x0, wrapI(y0 + dy, W), P.rust, 0.5 * (1 - dy / len));
+    }
   }
   return b;
 }
@@ -635,6 +722,13 @@ function genCobble(): Buf {
     c = mix(c, mix(P.cyan, P.paper, 0.4), spec * 0.45);
     return mulC(c, 0.95 + 0.1 * hash2(x, y, 19));
   });
+  // 细节提升：石缝里的苔（暗绿）与被踩亮的石面（亮）成对；再加几道贯穿石板的车辙裂纹
+  const mossN = fbm(r, 4, 4, 3);
+  const wornN = fbm(r, 3, 3, 3);
+  weather(b, mossN, 0.64, 0.86, hex('#46543E'), 0.34);
+  weather(b, wornN, 0.66, 0.88, hex('#A9A79A'), 0.22);
+  const crackC = hex('#171C1E');
+  for (let k = 0; k < 3; k++) crack(b, r, 30 + r() * 40, crackC, 0.6, r() * Math.PI * 2);
   return b;
 }
 
@@ -663,6 +757,19 @@ function genGravel(): Buf {
       const s = 1 + (-dx - dy) * 0.22 - t * t * 0.18;
       b.set(x, y, mulC(col, s));
     });
+  }
+  // 细节提升：压实的湿泥洼（暗）与被车轮带起的浮石（亮）成对；再压几块大石打破均匀感
+  const wetN = fbm(r, 4, 4, 3);
+  const dryN = fbm(r, 3, 3, 3);
+  weather(b, wetN, 0.64, 0.86, hex('#3C3A33'), 0.36);
+  weather(b, dryN, 0.66, 0.88, hex('#B0A893'), 0.24);
+  for (let k = 0; k < 14; k++) {
+    const px = r() * W;
+    const py = r() * W;
+    const rad = 3 + r() * 2.5;
+    const col = mulC(cols[(r() * cols.length) | 0], 0.8 + r() * 0.2);
+    disc(px + 1.2, py + 1.4, rad, (x, y) => b.blend(x, y, P.shadow, 0.45));
+    disc(px, py, rad, (x, y, t, dx, dy) => b.set(x, y, mulC(col, 1 + (-dx - dy) * 0.25 - t * t * 0.2)));
   }
   return b;
 }
@@ -696,6 +803,20 @@ function genDirt(): Buf {
     c = mix(c, P.cyan, pm * 0.1 * smooth(0.6, 0.8, pud(u, v)));
     return mulC(c, 0.93 + 0.14 * hash2(x, y, 29));
   });
+  // 细节提升：车辙两侧的积泥（暗）与被踩实发白的干土（亮）成对；再撒几颗小石子
+  const mudN = fbm(r, 4, 4, 3);
+  const dryN = fbm(r, 3, 3, 3);
+  weather(b, mudN, 0.64, 0.86, hex('#3A3229'), 0.34);
+  weather(b, dryN, 0.66, 0.88, hex('#A8977A'), 0.24);
+  const peb = [hex('#8C877A'), hex('#6F6C64'), hex('#A29A86')];
+  for (let k = 0; k < 26; k++) {
+    const px = r() * W;
+    const py = r() * W;
+    const rad = 1 + r() * 1.4;
+    const col = peb[(r() * peb.length) | 0];
+    disc(px + 0.8, py + 0.9, rad, (x, y) => b.blend(x, y, P.shadow, 0.4));
+    disc(px, py, rad, (x, y, t, dx, dy) => b.set(x, y, mulC(col, 1 + (-dx - dy) * 0.2 - t * t * 0.15)));
+  }
   return b;
 }
 
@@ -729,6 +850,20 @@ function genGrass(): Buf {
       const t = i / len;
       b.blend(x + lean * i * 0.5, y - i, mulC(col, 0.72 + 0.4 * t), 0.9);
     }
+  }
+  // 细节提升：三叶草/杂草丛（成团的大块面）与踩秃露土（暗）成对出现，低分辨率下读成"草里有东西"
+  const cloverN = fbm(r, 4, 4, 3);
+  const bareN = fbm(r, 3, 3, 3);
+  const cloverC = hex('#5E7248');
+  const bareC = hex('#3E362C');
+  weather(b, cloverN, 0.62, 0.8, cloverC, 0.42);
+  weather(b, bareN, 0.66, 0.86, bareC, 0.34);
+  for (let k = 0; k < 26; k++) {
+    const px = r() * W;
+    const py = r() * W;
+    if (cloverN(px / W, py / W) < 0.6) continue;
+    const c = mix(cloverC, hex('#93A070'), r());
+    disc(px, py, 1.9, (x, y, t, dx, dy) => b.set(x, y, mulC(c, 1.1 - 0.3 * t + (-dx - dy) * 0.2)));
   }
   return b;
 }
@@ -766,6 +901,23 @@ function genConcrete(): Buf {
     return mulC(c, 0.95 + 0.08 * fine(u, v));
   });
   for (let k = 0; k < 3; k++) crack(b, r, 20 + r() * 30, hex('#454642'), 0.6, r() * Math.PI * 2);
+  // 细节提升：板缝返潮的苔（暗绿）与骨料外露发白（亮）成对；再加几道钢筋锈水与轮胎擦痕
+  const mossN = fbm(r, 4, 4, 3);
+  const chalkN = fbm(r, 3, 3, 3);
+  weather(b, mossN, 0.64, 0.86, hex('#5C6650'), 0.32);
+  weather(b, chalkN, 0.66, 0.88, hex('#C6C2B2'), 0.26);
+  for (let k = 0; k < 5; k++) {
+    const x0 = 6 + r() * (W - 12);
+    const y0 = r() * W;
+    const len = 8 + r() * 22;
+    for (let dy = 0; dy < len; dy++) b.blend(x0, wrapI(y0 + dy, W), P.rust, 0.42 * (1 - dy / len));
+  }
+  for (let k = 0; k < 3; k++) {
+    const y0 = r() * W;
+    const x0 = r() * W;
+    const len = 20 + r() * 40;
+    line(x0, y0, x0 + len, y0 + (r() - 0.5) * 6, (x, y, t) => b.blend(x, y, hex('#3C3D3A'), 0.4 * Math.sin(Math.PI * t)));
+  }
   return b;
 }
 
@@ -833,6 +985,20 @@ function genMetalPanel(): Buf {
       rivet(7, a);
       rivet(W - 8, a);
     }
+  }
+  // 细节提升：中腰一道焊接折边 + 凹坑（暗）与其边缘的磨损高光（亮）成对；再补几处锈点
+  for (let x = 3; x < W - 3; x++) {
+    b.blend(x, 64, P.shadow, 0.6);
+    b.blend(x, 65, scratchC, 0.5);
+  }
+  const dentN = fbm(r, 4, 4, 3);
+  const wornN = fbm(r, 3, 3, 3);
+  weather(b, dentN, 0.66, 0.86, P.shadow, 0.3);
+  weather(b, wornN, 0.66, 0.88, hex('#9AA6AC'), 0.24);
+  for (let k = 0; k < 5; k++) {
+    const sx = 10 + r() * (W - 20);
+    const sy = 10 + r() * (W - 20);
+    disc(sx, sy, 1.6 + r() * 1.6, (x, y, t) => b.blend(x, y, mix(rustD, P.rust, 1 - t), 0.75));
   }
   return b;
 }
@@ -948,6 +1114,20 @@ function genPoster(): Buf {
     b.set(px, py, P.shadow);
     b.blend(px + 1, py + 1, P.rust, 0.5);
   }
+  // 细节提升：霉斑（暗褐）与褪色（亮）成对；再加一处被雨水泡开的旧水渍
+  const foxN = fbm(r, 4, 5, 3);
+  const sunN = fbm(r, 3, 4, 3);
+  weather(b, foxN, 0.66, 0.86, hex('#7A6240'), 0.3);
+  weather(b, sunN, 0.66, 0.88, hex('#F2E8CC'), 0.26);
+  const sx2 = 92;
+  const sy2 = 30;
+  const m2 = fbm(r, 4, 5, 2);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const e = Math.hypot(x - sx2, y - sy2) / (10 + 8 * (m2(x / W, y / H) - 0.5));
+      if (e < 1) b.blend(x, y, stainC, 0.1 + 0.3 * smooth(0.72, 1, e));
+    }
+  }
   return b;
 }
 
@@ -1020,6 +1200,226 @@ function genSign(): Buf {
   ]) {
     disc(px + 0.5, py + 0.5, 1.5, (x, y) => b.set(x, y, P.shadow));
   }
+  // 细节提升：安装孔往下淌的锈水、搪瓷褪色（亮）与污渍（暗）成对；再加一道横向刮痕
+  for (const [px, py] of [
+    [2, 3],
+    [W - 3, 3],
+  ]) {
+    const len = 26 + r() * 30;
+    for (let dy = 0; dy < len; dy++) {
+      b.blend(px, py + dy, P.rust, 0.55 * (1 - dy / len));
+      b.blend(px + 1, py + dy, P.rust, 0.3 * (1 - dy / len));
+    }
+  }
+  const fadeN = fbm(r, 3, 3, 3);
+  const dirtN = fbm(r, 4, 4, 3);
+  weather(b, fadeN, 0.64, 0.86, hex('#C9D2D4'), 0.2);
+  weather(b, dirtN, 0.64, 0.86, hex('#2B3338'), 0.26);
+  const sy = 40 + r() * 20;
+  line(20, sy, 100, sy + 3, (x, y, t) => b.blend(x, y, hex('#B8C2C4'), 0.4 * Math.sin(Math.PI * t)));
+  return b;
+}
+
+// ---------------------------------------------------------------------------
+// 新增贴图（V2 美术升级）
+// ---------------------------------------------------------------------------
+
+/**
+ * 锈蚀铁皮：整块锈斑 + 顺坡锈流 + 板缝铆钉。
+ * 锈斑用 4 格低频噪声切阈值，保证像素化后仍是"大片锈 / 大片铁"的块面对比。
+ */
+function genRust(): Buf {
+  const W = 128;
+  const b = new Buf(W, W);
+  const r = mulberry32(1515);
+  const mott = fbm(r, 4, 4, 4);
+  const rustN = fbm(r, 4, 4, 5);
+  const fine = fbm(r, 16, 16, 2);
+  const metalL = hex('#8A918E');
+  const metalD = hex('#414C52');
+  const rustD = hex('#55301F');
+  const rustL = hex('#B56A4A');
+  const bloom = hex('#C98A4E');
+  const drip = new Float32Array(W * W);
+  for (let k = 0; k < 18; k++) {
+    const x0 = ((r() * 16) | 0) * 8 + 3;
+    const y0 = r() * W;
+    const len = 14 + r() * 50;
+    const s = 0.45 + r() * 0.55;
+    const wd = r() < 0.45 ? 2 : 1;
+    for (let dy = 0; dy < len; dy++) {
+      for (let dx = 0; dx < wd; dx++) {
+        const i = wrapI(y0 + dy, W) * W + wrapI(x0 + dx, W);
+        drip[i] = Math.max(drip[i], s * Math.pow(1 - dy / len, 0.55));
+      }
+    }
+  }
+  b.each((x, y) => {
+    const u = x / W;
+    const v = y / W;
+    const m = mott(u, v);
+    const f = fine(u, v);
+    let c = mix(metalD, metalL, 0.25 + 0.6 * m);
+    const amt = Math.max(smooth(0.42, 0.62, rustN(u, v) + (f - 0.5) * 0.15), drip[y * W + x]);
+    const rc = mix(mix(rustD, rustL, f), bloom, smooth(0.6, 0.9, rustN(u, v)) * 0.5);
+    c = mix(c, rc, amt);
+    // 板缝：每 64px 一道横缝（搭接）与一道竖缝
+    const sx = x % 64;
+    const sy = y % 64;
+    if (sy < 2) c = mix(c, P.shadow, 0.6);
+    else if (sy === 2) c = mulC(c, 1.12);
+    if (sx < 2) c = mix(c, P.shadow, 0.5);
+    else if (sx === 2) c = mulC(c, 1.08);
+    return mulC(c, 0.95 + 0.1 * hash2(x, y, 59));
+  });
+  const riv = hex('#6E7679');
+  for (let i = 0; i < 8; i++) {
+    const a = 6 + i * 16;
+    rivet(b, a, 5, riv);
+    rivet(b, a, 69, riv);
+  }
+  return b;
+}
+
+/**
+ * 灌木 / 树篱 / 盆栽：三层叶片自暗到亮叠出叶丛。
+ * 叶片尺寸取 4–8px，在低分辨率下仍能读出"一丛叶子"而不是绿色噪点。
+ */
+function genLeaves(): Buf {
+  const W = 128;
+  const b = new Buf(W, W);
+  const r = mulberry32(1616);
+  const shade = fbm(r, 4, 4, 3);
+  const deep = hex('#1E2A20');
+  const mid = hex('#3E5238');
+  const lit = hex('#6E8258');
+  const tip = hex('#93A070');
+  const dry = hex('#8A7A4A');
+  b.each((x, y) => {
+    const s = shade(x / W, y / W);
+    return mulC(mix(deep, mid, 0.25 + 0.6 * s), 0.92 + 0.16 * hash2(x, y, 61));
+  });
+  for (let layer = 0; layer < 3; layer++) {
+    for (let k = 0; k < 90; k++) {
+      const px = r() * W;
+      const py = r() * W;
+      const rx = 2.2 + r() * 2.2;
+      const ry = rx * (0.55 + r() * 0.3);
+      const base = layer === 0 ? mix(deep, mid, 0.5 + r() * 0.4) : layer === 1 ? mix(mid, lit, r()) : mix(lit, tip, r() * 0.7);
+      const col = r() < 0.06 ? mix(base, dry, 0.6) : base;
+      const ang = r() * Math.PI;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      disc(px + 1, py + 1.2, rx, (x, y) => b.blend(x, y, P.shadow, 0.35));
+      const R = Math.ceil(rx);
+      for (let oy = -R; oy <= R; oy++) {
+        for (let ox = -R; ox <= R; ox++) {
+          const lx = ox * ca + oy * sa;
+          const ly = -ox * sa + oy * ca;
+          const e = (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry);
+          if (e > 1) continue;
+          const vein = Math.abs(ly) < 0.6 ? 0.82 : 1;
+          b.set(Math.floor(px) + ox, Math.floor(py) + oy, mulC(col, (1.12 - 0.3 * e) * vein * (1 - 0.18 * (ly / ry))));
+        }
+      }
+    }
+  }
+  return b;
+}
+
+/**
+ * 粗布（晾衣 / 帆布篷 / 遮雨布）：4px 经纬交织 + 大褶皱 + 水渍。
+ * 交织格取 4px（每张 32 格），像素化后读成"格子布"，不会退化成灰噪。
+ */
+function genFabric(): Buf {
+  const W = 128;
+  const b = new Buf(W, W);
+  const r = mulberry32(1717);
+  const mott = fbm(r, 4, 4, 4);
+  const fold = fbm(r, 2, 8, 3);
+  const stainN = fbm(r, 4, 4, 3);
+  const warp = hex('#B9AE93');
+  const weft = hex('#8D8368');
+  const dark = hex('#5E5646');
+  b.each((x, y) => {
+    const u = x / W;
+    const v = y / W;
+    const over = ((x >> 2) & 1) ^ ((y >> 2) & 1);
+    const lx = x & 3;
+    const ly = y & 3;
+    let c = over ? warp : weft;
+    const edge = over ? Math.abs(lx - 1.5) : Math.abs(ly - 1.5);
+    c = mulC(c, 1.08 - 0.14 * edge);
+    if ((over && ly === 0) || (!over && lx === 0)) c = mulC(c, 0.8);
+    c = mulC(c, 0.88 + 0.24 * mott(u, v));
+    c = mulC(c, 0.9 + 0.2 * fold(u, v));
+    c = mix(c, dark, smooth(0.62, 0.78, stainN(u, v)) * 0.45);
+    return mulC(c, 0.96 + 0.08 * hash2(x, y, 67));
+  });
+  for (let k = 0; k < 14; k++) {
+    const x0 = r() * W;
+    const y0 = r() * W;
+    const len = 6 + r() * 14;
+    line(x0, y0, x0 + len, y0, (x, y, t) => b.blend(x, y, P.paper, 0.35 * Math.sin(Math.PI * t)));
+  }
+  return b;
+}
+
+/**
+ * 木瓦 / 碎石瓦屋面：与 roofTile 同尺寸（16px 一片）便于屋面互换，
+ * 但改为方头错缝 + 逐片色差 + 端头裂纹，和圆头陶瓦在轮廓上区分开。
+ */
+function genShingle(): Buf {
+  const W = 128;
+  const b = new Buf(W, W);
+  const r = mulberry32(1818);
+  const tw = 16;
+  const th = 16;
+  const cols = W / tw;
+  const rows = W / th;
+  const mott = fbm(r, 4, 4, 4);
+  const grain = fbm(r, 32, 4, 3);
+  const slate = hex('#6E6A62');
+  const warm = hex('#806C56');
+  const dark = hex('#2A2622');
+  const mossC = hex('#5A6648');
+  const tone = new Float32Array(cols * rows);
+  const lift = new Uint8Array(cols * rows);
+  for (let k = 0; k < tone.length; k++) {
+    tone[k] = r();
+    lift[k] = r() < 0.12 ? 1 : 0;
+  }
+  b.each((x, y) => {
+    const row = (y / th) | 0;
+    const ly = y % th;
+    const off = (row & 1) * (tw / 2);
+    const xx = (x + off) % W;
+    const col = (xx / tw) | 0;
+    const lx = xx % tw;
+    const id = row * cols + col;
+    const u = x / W;
+    const v = y / W;
+    const g = grain(u, v);
+    let c = mix(slate, warm, 0.2 + 0.7 * tone[id] + (mott(u, v) - 0.5) * 0.4);
+    c = mulC(c, 0.9 + 0.2 * Math.sin(g * 30 + id));
+    // 上缘被上一排压住：压暗；下缘是瓦片厚度的受光边
+    if (ly < 3) c = mulC(c, 0.6 + 0.12 * ly);
+    else if (ly === th - 2) c = mulC(c, 1.14);
+    else if (ly >= th - 1) c = mix(c, dark, 0.5);
+    if (lx === 0) c = mix(c, dark, 0.7);
+    else if (lx === 1) c = mulC(c, 1.08);
+    if (lift[id]) c = mulC(c, 0.78);
+    if (mott(u, v) > 0.7 && ly < 8) c = mix(c, mossC, 0.4 * smooth(0.7, 0.85, mott(u, v)));
+    return mulC(c, 0.94 + 0.1 * hash2(x, y, 83));
+  });
+  // 端头裂纹：每片瓦下缘随机一道竖缝
+  for (let k = 0; k < 20; k++) {
+    const row = (r() * rows) | 0;
+    const col = (r() * cols) | 0;
+    const x = (col * tw - ((row & 1) * (tw / 2)) + 3 + ((r() * 10) | 0) + W) % W;
+    const y0 = row * th + 4;
+    for (let dy = 0; dy < 10; dy++) b.blend(x, y0 + dy, dark, 0.6);
+  }
   return b;
 }
 
@@ -1042,11 +1442,16 @@ const GEN: Record<TexName, () => Buf> = {
   metalPanel: genMetalPanel,
   poster: genPoster,
   sign: genSign,
+  rust: genRust,
+  leaves: genLeaves,
+  fabric: genFabric,
+  shingle: genShingle,
 };
 
 const CLAMPED: ReadonlySet<TexName> = new Set<TexName>(['poster', 'sign']);
 
 const cache = new Map<TexName, THREE.CanvasTexture>();
+const ncache = new Map<TexName, THREE.CanvasTexture>();
 const clones: THREE.Texture[] = [];
 
 /** Desaturate slightly + compress value range (no pure black/white), write RGBA bytes. */
@@ -1116,9 +1521,69 @@ export function texRepeat(name: TexName, rx: number, ry: number): THREE.Texture 
   return c;
 }
 
+/**
+ * 由反照率亮度推导切线空间法线贴图（可平铺、环绕 Sobel）。
+ * 让路灯与月光在砖缝、石板、瓦垄、木纹上产生真实的起伏高光。
+ * 强度由材质的 normalScale 控制，这里只负责把高度场转成法线。
+ */
+export function normalTex(name: TexName, strength = 2.4): THREE.CanvasTexture {
+  let t = ncache.get(name);
+  if (t) return t;
+  let out: THREE.CanvasTexture;
+  if (typeof document !== 'undefined') {
+    const b = GEN[name]();
+    const { w, h } = b;
+    const lum = new Float32Array(w * h);
+    for (let p = 0; p < w * h; p++) {
+      const i = p * 3;
+      lum[p] = 0.3 * b.d[i] + 0.59 * b.d[i + 1] + 0.11 * b.d[i + 2];
+    }
+    const H = (x: number, y: number) => lum[wrapI(y, h) * w + wrapI(x, w)];
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const img = ctx.createImageData(w, h);
+      const px = img.data;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          // 画布 y 向下、纹理 v 向上：n = normalize(-dh/du, -dh/dv, 1)
+          const nx = -(H(x + 1, y) - H(x - 1, y)) * strength;
+          const ny = (H(x, y + 1) - H(x, y - 1)) * strength;
+          const inv = 1 / Math.hypot(nx, ny, 1);
+          const o = (y * w + x) * 4;
+          px[o] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+          px[o + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+          px[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+          px[o + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+    out = new THREE.CanvasTexture(canvas);
+  } else {
+    out = new THREE.CanvasTexture(undefined as unknown as HTMLCanvasElement);
+  }
+  out.name = `nrm:${name}`;
+  out.colorSpace = THREE.NoColorSpace;
+  const wrap = CLAMPED.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  out.wrapS = wrap;
+  out.wrapT = wrap;
+  out.magFilter = THREE.NearestFilter;
+  out.minFilter = THREE.LinearMipmapLinearFilter;
+  out.generateMipmaps = true;
+  out.anisotropy = 4;
+  out.needsUpdate = typeof document !== 'undefined';
+  ncache.set(name, out);
+  return out;
+}
+
 export function disposeTextures(): void {
   for (const c of clones) c.dispose();
   clones.length = 0;
   cache.forEach((t) => t.dispose());
   cache.clear();
+  ncache.forEach((t) => t.dispose());
+  ncache.clear();
 }

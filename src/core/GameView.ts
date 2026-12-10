@@ -13,7 +13,9 @@ import type { MatchState, GameEvent, Unit } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
-import { Rain, Ripples, Halos, Effects, blobTexture } from '../art/FX';
+import { Rain, Ripples, Halos, Effects, WindowLight, blobTexture } from '../art/FX';
+import { GroundFog, Lightning, Steam, Arcs, Motes, WeatherUniforms } from '../art/Weather';
+import { Vision } from '../art/Vision';
 import { SharedUniforms, disposeMats } from '../art/Mat';
 import { disposeTextures } from '../art/Textures';
 import type { AudioEngine } from '../audio/AudioEngine';
@@ -30,6 +32,8 @@ interface UnitView {
   alert: THREE.Sprite;        // 透墙提示（队友倒地 / 被点名）
   last: { x: number; z: number };
   fade: number;
+  /** 当前脚底高度：站上站台 / 门廊 / 装卸台时抬高（平滑过渡） */
+  y: number;
 }
 
 export class GameView {
@@ -42,9 +46,26 @@ export class GameView {
   private ripples: Ripples;
   private halos: Halos;
   private fx = new Effects();
+  private fog: GroundFog;
+  private lightning = new Lightning();
+  private steam: Steam;
+  private arcs: Arcs;
+  private motes: Motes;
   private moon: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private pool: THREE.PointLight[] = [];
+  /** 月光阴影相机的两条世界轴（方向恒定），用于把阴影目标对齐到纹素网格 */
+  private readonly lightX = new THREE.Vector3();
+  private readonly lightY = new THREE.Vector3();
+  /** 点光源池的槽位状态：当前灯 / 目标灯 / 淡入淡出系数（换灯时先淡出再淡入，避免光照跳变） */
+  private readonly slotEm: (Emitter | null)[] = new Array(POOL).fill(null);
+  private readonly slotTarget: (Emitter | null)[] = new Array(POOL).fill(null);
+  private readonly slotK = new Float32Array(POOL);
+  private readonly slotWant: Emitter[] = [];
+  private readonly scored: { e: Emitter; s: number }[] = [];
+  private readonly scorePool: { e: Emitter; s: number }[] = [];
+  private winT = 4;
+  private winLast = -1;
   private units = new Map<string, UnitView>();
   private focus = new THREE.Vector3(0, 0, 10);
   private focusVel = new THREE.Vector3();
@@ -59,11 +80,17 @@ export class GameView {
   private lockerAnim = new Map<string, number>();
   private emitterLevel = new Map<Emitter, number>();
   private occA = new THREE.Vector3();
+  private readonly vision = new Vision();   // 有限视野遮罩
+  private winLight: WindowLight;           // 窗光地面光斑
+  private lantern: THREE.PointLight;       // 提灯（常驻场景，强度 0 时不发光）
+  private lanternHalo: THREE.Sprite;
+  private lanternK = 0;
   private disposed = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(1);
+    // 按设备像素比渲染（上限 2）：高分屏上不再被浏览器拉伸成一片糊
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;   // 色调映射在 PostFX 里做
@@ -83,11 +110,25 @@ export class GameView {
     sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 90;
     this.moon.shadow.bias = -0.0006; this.moon.shadow.normalBias = 0.03;
     this.scene.add(this.moon, this.moon.target);
+    // 阴影相机的朝向由 lookAt(目标) 决定，而月光方向恒定为 目标 + (-16, 30, -10)，
+    // 所以它的两条世界轴只需算一次，之后就能把阴影目标对齐到纹素网格
+    const lz = new THREE.Vector3(-16, 30, -10).normalize();
+    this.lightX.crossVectors(new THREE.Vector3(0, 1, 0), lz).normalize();
+    this.lightY.crossVectors(lz, this.lightX);
     for (let i = 0; i < POOL; i++) {
       const l = new THREE.PointLight(0xffb867, 0, 10, 1.7);
       l.position.set(0, -50, 0);
       this.pool.push(l); this.scene.add(l);
     }
+    // 提灯：常驻场景（不用时强度为 0），避免运行中增减光源让全部材质重编译
+    this.lantern = new THREE.PointLight(0xffc27a, 0, 7.5, 1.7);
+    this.lantern.position.set(0, -50, 0);
+    this.lanternHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTexture(), color: 0xffc27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    this.lanternHalo.material.toneMapped = false;
+    this.lanternHalo.scale.setScalar(0.55);
+    this.lanternHalo.renderOrder = 6;
+    this.lanternHalo.visible = false;
+    this.scene.add(this.lantern, this.lanternHalo);
 
     // ── 世界 ──
     this.world = buildWorld();
@@ -96,7 +137,19 @@ export class GameView {
     this.rain = new Rain(5000, lampPos);
     this.ripples = new Ripples(260);
     this.halos = new Halos(this.world.emitters);
-    this.scene.add(this.rain.mesh, this.ripples.mesh, this.halos.group, this.fx.group);
+    // 大气与天气：贴地雨雾、蒸汽烟柱、电弧、水汽微粒
+    const vfx = this.world.vfx;
+    this.fog = new GroundFog();
+    this.steam = new Steam(vfx?.steam ?? []);
+    this.arcs = new Arcs(vfx?.arcs ?? []);
+    this.motes = new Motes(560, lampPos);
+    this.scene.add(
+      this.rain.mesh, this.ripples.mesh, this.halos.group, this.fx.group,
+      this.fog.group, this.steam.group, this.arcs.group, this.motes.points,
+    );
+    // 窗光：亮着的窗在墙脚外投下的暖色光斑
+    this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
+    this.scene.add(this.winLight.mesh);
 
     this.post = new PostFX(this.renderer);
 
@@ -114,7 +167,7 @@ export class GameView {
   }
 
   // ── 外部接口 ──────────────────────────────────────────────────────
-  setMode(m: 'attract' | 'play') { this.mode = m; this.attractT = 0; }
+  setMode(m: 'attract' | 'play') { this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
 
   /** 新对局：清掉旧角色（本地身份可能变了），镜头直接跳到新焦点 */
   newMatch(st: MatchState) {
@@ -133,12 +186,15 @@ export class GameView {
     this.settings = s;
     const P = this.post.state;
     P.dither = s.dither; P.crt = s.crt; P.grain = s.grain; P.flashes = s.flashes;
+    P.pixel = s.pixel; P.outline = s.outline; P.palette = s.palette;
+    SharedUniforms.uCloud.value = s.lights ? 1 : 0;
     this.post.setQuality(s.quality);
     this.moon.castShadow = s.quality !== 'low';
     const ms = s.quality === 'high' ? 2048 : 1024;
     if (this.moon.shadow.mapSize.x !== ms) { this.moon.shadow.mapSize.set(ms, ms); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; }
     this.rain.mesh.geometry.setDrawRange(0, (s.quality === 'low' ? 1800 : s.quality === 'medium' ? 3400 : 5000) * 2);
     this.ripples.mesh.count = s.quality === 'low' ? 90 : 260;
+    this.fog.setDensity(s.quality === 'low' ? 0.7 : 1);
   }
 
   resize() {
@@ -153,6 +209,8 @@ export class GameView {
     this.camera.top = this.viewH / 2; this.camera.bottom = -this.viewH / 2;
     this.camera.updateProjectionMatrix();
     this.post.resize();
+    // 点精灵像素尺寸：正交相机下 1 世界单位 = 内部渲染高度像素 / 视野高度
+    WeatherUniforms.uPxPerUnit.value = this.post.size.h / Math.max(1, this.viewH);
   }
 
   /** 屏幕方向输入 → 世界方向（相机有偏航角） */
@@ -164,6 +222,7 @@ export class GameView {
   // ── 每帧 ──────────────────────────────────────────────────────────
   frame(dt: number, st: MatchState, events: GameEvent[]) {
     this.time += dt;
+    this.flashCd = Math.max(0, this.flashCd - dt);
     SharedUniforms.uTime.value = this.time;
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
@@ -174,10 +233,34 @@ export class GameView {
     this.rain.update(this.time, this.focus);
     this.ripples.update(this.time, this.focus);
     this.fx.update(dt);
+    // 大气与天气：贴地雾、水汽、蒸汽、电弧、偶发闪电
+    this.fog.update(this.time, this.focus);
+    this.motes.update(this.time, this.focus);
+    this.steam.update(this.time, dt);
+    this.arcs.update(this.time, dt);
+    // 环境可动道具：风向袋、钟摆、排风扇、信号臂、阀门、吊灯、排水沟…
+    const anims = this.world.animators;
+    if (anims) for (let i = 0; i < anims.length; i++) anims[i](this.time, dt);
+    const play = this.mode === 'play';
+    const bolt = this.lightning.update(dt);
+    if (bolt.strike && this.audio) this.audio.thunder((play ? 0.7 : 0.35) * (0.6 + Math.random() * 0.4));
+    this.hemi.intensity = 1.15 + bolt.flash * 1.25;
+    // 点精灵像素尺寸随视野变化，保证水汽微粒在任意分辨率下大小一致
+    WeatherUniforms.uPxPerUnit.value = this.post.size.h / Math.max(1, this.viewH);
 
     // 后处理状态
     const P = this.post.state;
     const me = st.units.find(u => u.isLocal);
+    // 有限视野：以"观察者"为圆心做视线遮罩（自己被转运/离场后改为跟随仍在行动的队友）
+    const obs = me && me.state !== 'removed' && me.state !== 'escaped'
+      ? me : (st.units.find(u => u.role === 'civilian' && u.state !== 'removed' && u.state !== 'escaped') ?? me);
+    const visionOn = play && !!obs && (this.settings?.vision ?? true);
+    if (visionOn && obs) this.vision.update(dt, obs.x, obs.z, obs.role === 'civilian' ? 7 : 5, obs.role === 'civilian' ? 24 : 20);
+    const vr = this.vision.rect;
+    this.post.setVision(visionOn ? this.vision.texture : null, vr.minX, vr.minZ, vr.sizeX, vr.sizeZ);
+    // 动态光影：窗光地面光斑 + 提灯（云影由 SharedUniforms.uCloud 在材质里算）
+    this.winLight.update(dt, this.time, this.settings?.lights ?? true ? 1 : 0);
+    this.updateLantern(dt, obs);
     const threat = this.mode === 'play' ? st.threat : 0;
     P.staticI += ((threat > 0.25 ? (threat - 0.25) / 0.75 : 0) - P.staticI) * Math.min(1, dt * 4);
     P.flash = Math.max(0, P.flash - dt * 3.2);
@@ -185,8 +268,12 @@ export class GameView {
     P.desat += ((downed ? 0.7 : 0) - P.desat) * Math.min(1, dt * 3);
     P.vignette = 0.75 + threat * 0.5 + (downed ? 0.4 : 0);
     P.saturation = 0.92 - threat * 0.12;
-    P.tilt = this.mode === 'attract' ? 1.3 : 0.8;
-    P.exposure = 1.18;
+    // 鲜艳度随威胁收紧：被追的时候画面收成冷灰，安静时才有暖色生活气
+    P.vibrance = 0.35 - threat * 0.25;
+    // 移轴景深收在很轻的档位：保留微缩模型感，但不牺牲画面清晰度
+    P.tilt = this.mode === 'attract' ? 0.9 : 0.5;
+    P.exposure = 1.18 + bolt.flash * 0.45;
+    if (bolt.flash > 0.4 && (this.settings?.flashes ?? true)) P.flash = Math.max(P.flash, bolt.flash * 0.32);
     this.post.render(this.scene, this.camera, dt);
   }
 
@@ -210,7 +297,16 @@ export class GameView {
     alert.material.toneMapped = false;
     alert.scale.setScalar(0.9); alert.renderOrder = 20; alert.visible = false;
     this.scene.add(alert);
-    return { rig, ring, alert, last: { x: u.x, z: u.z }, fade: 1 };
+    return { rig, ring, alert, last: { x: u.x, z: u.z }, fade: 1, y: 0 };
+  }
+
+  /** 地面高度：站台、门廊、装卸台不在碰撞数据里，角色走上去时要把脚抬到台面上，否则会陷进台子里 */
+  private groundY(x: number, z: number): number {
+    let h = 0;
+    for (const s of this.world.slabs ?? []) {
+      if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.h > h) h = s.h;
+    }
+    return h;
   }
 
   private syncUnits(dt: number, st: MatchState) {
@@ -223,21 +319,28 @@ export class GameView {
       const seen = this.mode === 'attract' || u.visible;
       const target = gone || !seen ? 0 : 1;
       v.fade += (target - v.fade) * Math.min(1, dt * (target ? 10 : 5));
-      v.rig.root.visible = v.fade > 0.05;
-      if (v.ring) v.ring.visible = v.rig.root.visible && u.state !== 'carried';
+      // 淡入淡出用缩放实现（角色材质是共享的，不能逐个改透明度）：出现/消失不再"啪"地跳一下
+      v.rig.root.visible = v.fade > 0.03;
+      v.rig.root.scale.setScalar(0.6 + 0.4 * v.fade);
+      if (v.ring) {
+        v.ring.visible = v.rig.root.visible && u.state !== 'carried';
+        (v.ring.material as THREE.MeshBasicMaterial).opacity = (u.isLocal ? 0.85 : 0.35) * v.fade;
+      }
 
       // 位置
       let y = 0;
       let x = u.x, z = u.z;
       if (u.state === 'carried' && cust) {
         const r = cust.rot + Math.PI / 2;
-        x = cust.x + Math.sin(r) * 0.28; z = cust.z + Math.cos(r) * 0.28; y = 1.35;
-      }
+        x = cust.x + Math.sin(r) * 0.28; z = cust.z + Math.cos(r) * 0.28;
+        y = this.groundY(cust.x, cust.z) + 1.35;
+      } else y = this.groundY(x, z);
+      v.y += (y - v.y) * Math.min(1, dt * 14);      // 上下台面时平滑过渡，不跳变
       const speed = Math.hypot(x - v.last.x, z - v.last.z) / Math.max(dt, 1e-3);
       v.last.x = x; v.last.z = z;
-      v.rig.root.position.set(x, y, z);
+      v.rig.root.position.set(x, v.y, z);
       v.rig.update(dt, u.state === 'carried' ? 0 : Math.min(speed, 7), u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state);
-      if (v.ring) v.ring.position.set(x, 0.05, z);
+      if (v.ring) v.ring.position.set(x, v.y + 0.05, z);
       if (u.role === 'custodian') v.rig.setFaceAlert(u.action === 'swing' || u.action === 'carry' ? 1 : st.threat > 0.6 ? 0.6 : 0.2);
 
       // 透墙提示：本地平民看倒地/拘束的队友；本地监护者看被点名者
@@ -313,10 +416,16 @@ export class GameView {
       const tgt = a > 0 ? -1.6 : 0;
       l.door.rotation.y += (tgt - l.door.rotation.y) * Math.min(1, dt * 10);
     }
-    // 窗户：村子渐渐入睡，偶尔有灯熄灭或亮起
-    if (Math.random() < dt * 0.25 && this.world.windows.length) {
-      const w = this.world.windows[Math.floor(Math.random() * this.world.windows.length)];
-      w.mesh.visible = !w.mesh.visible;
+    // 窗户：村子渐渐入睡，偶尔有灯熄灭或亮起。
+    // 用冷却计时而不是每帧掷骰子 —— 掷骰子可能连续命中同一扇窗，看上去就成了闪烁
+    this.winT -= dt;
+    if (this.winT <= 0 && this.world.windows.length) {
+      const n = this.world.windows.length;
+      let i = Math.floor(Math.random() * n);
+      if (i === this.winLast) i = (i + 1) % n;          // 不连续切同一扇
+      this.winLast = i;
+      this.world.windows[i].mesh.visible = !this.world.windows[i].mesh.visible;
+      this.winT = 2.5 + Math.random() * 5;
     }
     // 航标灯 / 钟
     const beaconOn = Math.sin(t * 2.2) > 0.2;
@@ -333,8 +442,10 @@ export class GameView {
       this.attractT += dt;
       // 缓慢漂移：在站台、仓库巷、村委会之间巡游
       const path: [number, number][] = [[-4, 2], [-12, -10], [6, -14], [12, 6], [-14, 8], [2, 20]];
-      const seg = this.attractT / 14;
-      const i = Math.floor(seg) % path.length, f = seg - Math.floor(seg);
+      const seg = Math.max(0, this.attractT) / 14;
+      const fi = Math.floor(seg);
+      const i = ((fi % path.length) + path.length) % path.length;
+      const f = seg - fi;
       const a = path[i], b2 = path[(i + 1) % path.length];
       const s = f * f * (3 - 2 * f);
       target.set(a[0] + (b2[0] - a[0]) * s, 0, a[1] + (b2[1] - a[1]) * s);
@@ -377,43 +488,112 @@ export class GameView {
     // 焦点在屏幕上的位置（给移轴用）
     const p = new THREE.Vector3(this.focus.x, 1, this.focus.z).project(this.camera);
     this.post.state.focusY = p.y * 0.5 + 0.5;
-    // 月光阴影跟随
-    this.moon.position.set(this.focus.x - 16, 30, this.focus.z - 10);
-    this.moon.target.position.set(this.focus.x, 0, this.focus.z);
+    // 月光阴影跟随：目标点按阴影贴图的纹素对齐，否则镜头一动阴影边缘就会"爬行"闪烁
+    const texel = 52 / this.moon.shadow.mapSize.x;
+    const X = this.lightX, Y = this.lightY;
+    const a = this.focus.x * X.x + this.focus.z * X.z;
+    const b = this.focus.x * Y.x + this.focus.z * Y.z;
+    const da = Math.round(a / texel) * texel - a;
+    const db = Math.round(b / texel) * texel - b;
+    const det = X.x * Y.z - X.z * Y.x;
+    const sx = this.focus.x + (Y.z * da - X.z * db) / det;
+    const sz = this.focus.z + (X.x * db - Y.x * da) / det;
+    this.moon.position.set(sx - 16, 30, sz - 10);
+    this.moon.target.position.set(sx, 0, sz);
   }
 
   // ── 点光源池 ──────────────────────────────────────────────────────
   private updateLights(dt: number) {
     const fx = this.focus.x, fz = this.focus.z;
     const t = this.time;
-    const scored: { e: Emitter; s: number }[] = [];
+    // 打分缓冲复用：逐帧不产生临时对象
+    const scored = this.scored;
+    scored.length = 0;
     this.emitterLevel.clear();
     for (const e of this.world.emitters) {
       let lvl = e.on ? 1 : 0;
       if (e.flicker > 0) {
+        // 接触不良的灯：抖动量做平滑过渡，避免亮度在两帧之间硬跳
         const n = Math.sin(t * 23.1 + e.x) * Math.sin(t * 7.7 + e.z * 3.1);
-        lvl *= 1 - e.flicker * (n > 0.55 ? 0.9 : Math.abs(n) * 0.25);
+        const hit = Math.min(1, Math.max(0, (n - 0.5) / 0.12));
+        lvl *= 1 - e.flicker * (hit * 0.9 + (1 - hit) * Math.abs(n) * 0.25);
       }
       this.emitterLevel.set(e, lvl * Math.min(1.6, e.intensity / 1.2));
       if (lvl * e.intensity <= 0.01) continue;
       const d = Math.hypot(e.x - fx, e.z - fz);
       if (d > 26) continue;
-      scored.push({ e, s: e.priority * 6 - d });
+      const it = this.scorePool[scored.length] ?? (this.scorePool[scored.length] = { e, s: 0 });
+      it.e = e; it.s = e.priority * 6 - d;
+      scored.push(it);
     }
     scored.sort((a, b) => b.s - a.s);
+
+    // 槽位稳定化：已经在池里的灯尽量留在原槽（不因排序抖动而跳位）；
+    // 需要换灯时先淡出旧灯再淡入新灯，避免整片光照突然跳变
+    const want = this.slotWant;
+    want.length = 0;
+    for (let i = 0; i < Math.min(POOL, scored.length); i++) want.push(scored[i].e);
+    for (let i = 0; i < POOL; i++) {
+      const cur = this.slotEm[i];
+      this.slotTarget[i] = cur !== null && want.indexOf(cur) >= 0 ? cur : null;
+    }
+    for (let w = 0; w < want.length; w++) {
+      const e = want[w];
+      if (this.slotTarget.indexOf(e) >= 0) continue;      // 已有槽位
+      let best = -1, bestK = 2;
+      for (let i = 0; i < POOL; i++) {
+        if (this.slotTarget[i] !== null) continue;
+        if (this.slotEm[i] === null) { best = i; break; }
+        if (this.slotK[i] < bestK) { bestK = this.slotK[i]; best = i; }
+      }
+      if (best >= 0) this.slotTarget[best] = e;
+    }
     for (let i = 0; i < POOL; i++) {
       const l = this.pool[i];
-      const it = scored[i];
-      if (!it) { l.intensity += (0 - l.intensity) * Math.min(1, dt * 8); continue; }
-      const e = it.e;
+      if (this.slotEm[i] !== this.slotTarget[i]) {
+        this.slotK[i] = Math.max(0, this.slotK[i] - dt * 6);      // 淡出
+        if (this.slotK[i] <= 0.001) this.slotEm[i] = this.slotTarget[i];
+      } else if (this.slotEm[i] !== null) {
+        this.slotK[i] = Math.min(1, this.slotK[i] + dt * 4.5);    // 淡入
+      }
+      const e = this.slotEm[i];
+      if (!e || this.slotK[i] <= 0.001) { l.intensity = 0; continue; }
       const lvl = this.emitterLevel.get(e) ?? 1;
       l.position.set(e.x, e.y - 0.2, e.z);
       l.color.copy(e.color);
       l.distance = e.distance * 1.15;
       // three r155+ 物理光照单位：路灯需要较高的坎德拉值
-      l.intensity = e.intensity * lvl * 9;
+      l.intensity = e.intensity * lvl * 9 * this.slotK[i];
     }
     this.halos.update(this.emitterLevel);
+  }
+
+  // ── 提灯 ──────────────────────────────────────────────────────────
+  /** 本地角色手里的灯：不占光源池，跟随"观察者"（自己离场后改为跟随队友）。被转运时熄灭。 */
+  private updateLantern(dt: number, obs: Unit | undefined) {
+    const on = this.mode === 'play' && !!obs && (this.settings?.lights ?? true) && obs.state !== 'carried';
+    this.lanternK += ((on ? 1 : 0) - this.lanternK) * Math.min(1, dt * 5);
+    const k = this.lanternK;
+    if (!obs || k < 0.01) { this.lantern.intensity = 0; this.lanternHalo.visible = false; return; }
+    const civ = obs.role === 'civilian';
+    const v = this.units.get(obs.id);
+    const t = this.time;
+    const s = Math.sin(obs.rot), c = Math.cos(obs.rot);
+    // 右手提灯：偏向身体右侧，随步伐轻晃
+    const sway = Math.sin(t * 5.2) * 0.03;
+    const x = obs.x + c * 0.3 + s * (0.15 + sway), z = obs.z - s * 0.3 + c * (0.15 + sway);
+    const y = (v ? v.y : 0) + 1.0;
+    const hex = civ ? 0xffc27a : 0xff7a5a;
+    // 火苗轻微起伏（平滑的正弦叠加，不做逐帧随机，避免闪烁）
+    const fl = 1 + 0.05 * Math.sin(t * 9.1) + 0.035 * Math.sin(t * 23.7 + 1.3);
+    this.lantern.position.set(x, y, z);
+    this.lantern.color.setHex(hex);
+    this.lantern.distance = civ ? 7.5 : 5.5;
+    this.lantern.intensity = (civ ? 5.5 : 3.2) * k * fl;
+    this.lanternHalo.visible = true;
+    this.lanternHalo.position.set(x, y, z);
+    this.lanternHalo.material.color.setHex(hex);
+    this.lanternHalo.material.opacity = 0.42 * k * fl;
   }
 
   // ── 遮挡淡出 ──────────────────────────────────────────────────────
@@ -470,18 +650,19 @@ export class GameView {
         break;
       }
       case 'taskTick': if (play && me && Math.hypot(me.x - (st.tasks.find(t => t.id === e.id)?.x ?? 99), me.z - (st.tasks.find(t => t.id === e.id)?.z ?? 99)) < 3) A?.taskTick(); break;
-      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); if (play) A?.taskDone(); break;
+      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); this.fx.steam(e.x, 1.3, e.z, 1.1); if (play) A?.taskDone(); break;
       case 'exitsPowered': if (play) A?.exitsOpen(); for (const x of st.exits) this.fx.ring(x.x, x.z, 6, 0xe1b65b, 1.6); break;
       case 'gateOpen': { const x = st.exits.find(g => g.id === e.exitId); if (x) { this.fx.ring(x.x, x.z, 8, 0x7ac47a, 1.8); this.fx.burst(x.x, 2.5, x.z, 0x9ff0a0, 30); } break; }
       case 'swing': { const u = st.units.find(u => u.id === e.id); if (u && this.vol(u.x, u.z) > 0.1 && play) A?.swing(); break; }
       case 'hit': {
         this.fx.impact(e.x, e.z);
+        this.fx.sparks(e.x, 1.05, e.z, 0xffcf90, 12);
         const v = this.units.get(e.id); v?.rig.flashHurt();
         if (play) {
           A?.hit();
           const close = this.vol(e.x, e.z, 14);
           this.shake = Math.min(1, this.shake + 0.4 + close * 0.5);
-          if (e.id === me?.id && this.flashCd <= 0) { this.post.state.flash = 1; this.post.state.flashColor.setRGB(0.85, 0.95, 0.95); }
+          if (e.id === me?.id && this.flashCd <= 0) { this.post.state.flash = 1; this.post.state.flashColor.setRGB(0.85, 0.95, 0.95); this.flashCd = 0.6; }
         }
         break;
       }
@@ -491,7 +672,7 @@ export class GameView {
       case 'rescued': case 'healed': case 'freed': { const u = st.units.find(u => u.id === e.id); if (u) this.fx.ring(u.x, u.z, 2.4, 0xf0e2b8, 0.9); break; }
       case 'escaped': if (play) A?.escape(); break;
       case 'scan': this.fx.ring(e.x, e.z, e.r, 0x78b8b5, 1.4); this.fx.ring(e.x, e.z, e.r * 0.6, 0x78b8b5, 1.0); if (play) A?.scan(); break;
-      case 'lock': { const t = st.tasks.find(t => t.id === e.taskId); if (t) this.fx.ring(t.x, t.z, 2.5, 0x78b8b5, 0.8); break; }
+      case 'lock': { const t = st.tasks.find(t => t.id === e.taskId); if (t) { this.fx.ring(t.x, t.z, 2.5, 0x78b8b5, 0.8); this.arcs.strike(t.x, 1.9, t.z); if (play) A?.zap(0.5); } break; }
       case 'hideIn': case 'lockerOpen': this.lockerAnim.set(e.lockerId, 0.5); break;
       case 'skillResult': if (play) { if (e.ok) A?.uiClick(); else { this.shake = Math.min(1, this.shake + 0.3); A?.hit(); } } break;
       default: break;
@@ -506,6 +687,9 @@ export class GameView {
       v.alert.material.dispose();
     }
     this.rain.dispose(); this.ripples.dispose(); this.halos.dispose(); this.fx.dispose();
+    this.winLight.dispose(); this.lanternHalo.material.dispose();
+    this.fog.dispose(); this.steam.dispose(); this.arcs.dispose(); this.motes.dispose(); this.lightning.dispose();
+    this.vision.dispose();
     this.post.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry) m.geometry.dispose(); });
     this.scene.environment?.dispose();

@@ -11,6 +11,11 @@ export interface Settings {
   grain: boolean;        // 胶片颗粒
   flashes: boolean;      // 受击闪白、静电画面抖动（关闭后只保留 HUD 边框与图标提示）
   shake: boolean;        // 镜头震动
+  pixel: boolean;        // 像素风格化：整数像素栅格（低分辨率渲染后整数倍最近邻放大）
+  outline: boolean;      // 像素描边（深度边缘勾线）
+  palette: boolean;      // 调色板量化（有限色数 + 有序抖动）
+  vision: boolean;       // 有限视野：视线外的区域压暗，探索过的区域保留记忆
+  lights: boolean;       // 动态光影：云影、窗光地面光斑、手提灯
   volume: number;        // 0–1
   muted: boolean;
   showHints: boolean;    // 交互提示文字
@@ -28,7 +33,8 @@ function detectQuality(): Quality {
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: detectQuality(), dither: true, crt: true, grain: true,
-  flashes: true, shake: true, volume: 0.8, muted: false, showHints: true,
+  flashes: true, shake: true, pixel: true, outline: true, palette: true, vision: true, lights: true,
+  volume: 0.8, muted: false, showHints: true,
 };
 
 let current: Settings = (() => {

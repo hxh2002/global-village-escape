@@ -460,6 +460,42 @@ export class AudioEngine {
     this.tone({ type: 'sawtooth', freq: 90, freqEnd: 140, t, a: 0.05, d: 0.3, peak: 0.05, dest, lp: 500 });
   }
 
+  /** 雷声：volume 0–1（由渲染层的闪电触发）。声音比闪光慢半拍，闪电才显得在远处 */
+  thunder(volume: number): void {
+    const ctx = this.ctx;
+    const dest = this.sfxBus;
+    if (!ctx || !dest || !this.noiseBuf) return;
+    const v = Math.max(0, Math.min(1, volume));
+    if (v < 0.02) return;
+    const t = ctx.currentTime + rand(0.25, 1.1);
+    // 炸裂：高频噪声迅速下坠
+    this.noise({ t, a: 0.01, d: 0.35, peak: 0.3 * v, filter: 'bandpass', freq: 900, freqEnd: 180, q: 0.8, dest });
+    // 滚雷：两段重叠的低频噪声，衰减拖得很长
+    this.noise({ t: t + 0.05, a: 0.25, d: 2.6, peak: 0.42 * v, filter: 'lowpass', freq: 240, freqEnd: 70, q: 0.7, dest });
+    this.noise({ t: t + 0.9, a: 0.5, d: 2.8, peak: 0.26 * v, filter: 'lowpass', freq: 160, freqEnd: 55, q: 0.7, dest });
+    this.tone({ type: 'sine', freq: 52, freqEnd: 30, t: t + 0.05, a: 0.2, d: 2.8, peak: 0.3 * v, dest });
+  }
+
+  /** 电弧 / 短路：短促的滋啦声，volume 0–1 */
+  zap(volume: number): void {
+    const ctx = this.ctx;
+    const dest = this.sfxBus;
+    if (!ctx || !dest || !this.noiseBuf) return;
+    const v = Math.max(0, Math.min(1, volume));
+    if (v < 0.02) return;
+    const t0 = ctx.currentTime + 0.002;
+    // 一串极短的高频噪声，间隔与音量都随机：电弧的不稳定感来自这里
+    const n = 4 + ((Math.random() * 4) | 0);
+    let t = t0;
+    for (let i = 0; i < n; i++) {
+      this.noise({ t, a: 0.001, d: rand(0.02, 0.06), peak: 0.22 * v * rand(0.5, 1), filter: 'bandpass', freq: rand(2200, 6200), q: 3, dest });
+      t += rand(0.012, 0.045);
+    }
+    // 底下的嗡鸣
+    this.tone({ type: 'sawtooth', freq: 110, freqEnd: 70, t: t0, a: 0.002, d: 0.22, peak: 0.12 * v, dest, lp: 1800 });
+    this.tone({ type: 'square', freq: 50, t: t0, a: 0.002, d: 0.3, peak: 0.06 * v, dest, lp: 400 });
+  }
+
   /** UI click: small paper/typewriter click */
   uiClick(): void {
     const ctx = this.ctx;

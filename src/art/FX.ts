@@ -4,6 +4,7 @@
  *  - Ripples：地面雨滴涟漪（实例化，着色器动画）
  *  - Halos：每个发光体的软光晕 sprite（即使未分到真实光源也能读出"这里有灯"）
  *  - LightCones：路灯下雨中的体积光锥
+ *  - WindowLight：亮着的窗在地面投下的暖色光斑
  *  - Burst / Ring / Flash：一次性事件特效（任务完成火花、点名扫描波、受击冲击）
  */
 import * as THREE from 'three';
@@ -138,14 +139,15 @@ export class Halos {
   constructor(emitters: Emitter[]) {
     const coneGeo = new THREE.ConeGeometry(2.1, 3.9, 16, 1, true);
     coneGeo.translate(0, -1.95, 0);
-    // 光锥：顶部亮、底部淡，加法混合
-    const coneMat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color(0xffb867) } },
+    // 光锥：顶部亮、底部淡，加法混合。亮度由 uK 连续驱动（不用 visible 硬切），
+    // 否则灯一闪，光锥会整块突然出现/消失
+    const coneMat = () => new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(0xffb867) }, uK: { value: 1 } },
       vertexShader: `varying float vY; varying vec3 vN; varying vec3 vV;
         void main(){ vY = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying float vY; varying vec3 vN; varying vec3 vV;
+      fragmentShader: `uniform vec3 uColor; uniform float uK; varying float vY; varying vec3 vN; varying vec3 vV;
         void main(){ float fall = smoothstep(-3.9, 0.0, vY); float edge = pow(abs(dot(vN, vV)), 1.5);
-          gl_FragColor = vec4(uColor * 0.55, fall * fall * edge * 0.16); }`,
+          gl_FragColor = vec4(uColor * 0.55, fall * fall * edge * 0.16 * smoothstep(0.0, 0.6, uK)); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     for (const em of emitters) {
@@ -159,7 +161,7 @@ export class Halos {
       this.group.add(s);
       let cone: THREE.Mesh | null = null;
       if (em.id.startsWith('lamp') || em.id.startsWith('platform') || em.id === 'station_porch') {
-        cone = new THREE.Mesh(coneGeo, coneMat);
+        cone = new THREE.Mesh(coneGeo, coneMat());
         cone.position.set(em.x, em.y + 0.05, em.z);
         cone.renderOrder = 4;
         this.group.add(cone);
@@ -175,10 +177,119 @@ export class Halos {
       m.color.copy(it.em.color);
       m.opacity = 0.55 * Math.min(1.4, k);
       it.sprite.visible = k > 0.02;
-      if (it.cone) it.cone.visible = k > 0.2;
+      if (it.cone) {
+        // 光锥亮度连续变化：只在完全不可见时才隐藏，避免出现/消失的硬切
+        const u = (it.cone.material as THREE.ShaderMaterial).uniforms;
+        (u.uColor.value as THREE.Color).copy(it.em.color);
+        u.uK.value = k;
+        it.cone.visible = k > 0.01;
+      }
     }
   }
-  dispose() { this.items.forEach(i => i.sprite.material.dispose()); }
+  dispose() {
+    this.items.forEach(i => {
+      i.sprite.material.dispose();
+      (i.cone?.material as THREE.Material | undefined)?.dispose();
+    });
+  }
+}
+
+// ── 窗光：亮着的窗在地面投下的暖色光斑 ─────────────────────────────
+/**
+ * 每扇亮着的窗在墙脚外铺一块梯形光斑（带窗棂的十字暗条），加法混合。
+ * 全部窗合并成一个网格、一个 draw call；窗明灭时光斑连续淡入淡出，不硬切。
+ */
+export class WindowLight {
+  readonly mesh: THREE.Mesh;
+  private readonly on: THREE.BufferAttribute;
+  private readonly k: Float32Array;
+  private readonly panes: THREE.Mesh[];
+  private readonly mat: THREE.ShaderMaterial;
+
+  constructor(panes: THREE.Mesh[], color = 0xffbe6e) {
+    const n = panes.length;
+    const pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), seed = new Float32Array(n * 4);
+    const idx = new Uint16Array(n * 6);
+    this.k = new Float32Array(n);
+    this.panes = panes;
+    const p = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const pane = panes[i];
+      pane.updateWorldMatrix(true, false);
+      pane.getWorldPosition(p);
+      pane.getWorldDirection(d);                 // 窗面法线（PlaneGeometry 的 +Z），即朝向屋外
+      d.y = 0; d.normalize();
+      const g = pane.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const w = (g.boundingBox!.max.x - g.boundingBox!.min.x) * 1.2;
+      const len = Math.min(3.4, Math.max(1.0, p.y * 1.15));   // 窗越高，光斑甩得越远
+      const tx = d.z, tz = -d.x;
+      const x0 = p.x + d.x * 0.05, z0 = p.z + d.z * 0.05;
+      const c: [number, number, number, number][] = [
+        [x0 - tx * w * 0.5, z0 - tz * w * 0.5, 0, 0],
+        [x0 + tx * w * 0.5, z0 + tz * w * 0.5, 1, 0],
+        [x0 + d.x * len + tx * w * 1.05, z0 + d.z * len + tz * w * 1.05, 1, 1],
+        [x0 + d.x * len - tx * w * 1.05, z0 + d.z * len - tz * w * 1.05, 0, 1],
+      ];
+      for (let j = 0; j < 4; j++) {
+        pos.set([c[j][0], 0.034, c[j][1]], (i * 4 + j) * 3);
+        uv.set([c[j][2], c[j][3]], (i * 4 + j) * 2);
+        seed[i * 4 + j] = i * 1.37;
+      }
+      idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+      this.k[i] = pane.visible ? 1 : 0;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    this.on = new THREE.BufferAttribute(new Float32Array(n * 4), 1);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) this.on.setX(i * 4 + j, this.k[i]);
+    geo.setAttribute('aOn', this.on);
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uTime: { value: 0 }, uGain: { value: 1 } },
+      vertexShader: `
+        attribute float aOn; attribute float aSeed; varying vec2 vUv; varying float vOn; varying float vSeed;
+        void main(){ vUv = uv; vOn = aOn; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uTime; uniform float uGain; varying vec2 vUv; varying float vOn; varying float vSeed;
+        void main(){
+          // 两侧收边；靠墙根处最暗（窗台挡住了直射光），向外渐淡
+          float edge = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+          float fall = smoothstep(0.03, 0.3, vUv.y) * (1.0 - smoothstep(0.4, 1.0, vUv.y));
+          // 窗棂的影子：十字暗条
+          float bx = 1.0 - smoothstep(0.03, 0.08, abs(vUv.x - 0.5));
+          float by = 1.0 - smoothstep(0.025, 0.07, abs(vUv.y - 0.45));
+          float pane = 1.0 - 0.55 * max(bx, by);
+          float fl = 0.93 + 0.07 * sin(uTime * 2.1 + vSeed * 3.7);
+          gl_FragColor = vec4(uColor, edge * fall * pane * fl * vOn * 0.16 * uGain);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+  }
+
+  /** gain：整体强度（关闭动态光影时传 0） */
+  update(dt: number, t: number, gain = 1) {
+    this.mat.uniforms.uTime.value = t;
+    this.mat.uniforms.uGain.value = gain;
+    let dirty = false;
+    for (let i = 0; i < this.panes.length; i++) {
+      const tgt = this.panes[i].visible ? 1 : 0;
+      const cur = this.k[i];
+      if (cur === tgt) continue;
+      const next = cur + (tgt - cur) * Math.min(1, dt * 3);
+      this.k[i] = Math.abs(tgt - next) < 0.004 ? tgt : next;
+      for (let j = 0; j < 4; j++) this.on.setX(i * 4 + j, this.k[i]);
+      dirty = true;
+    }
+    if (dirty) this.on.needsUpdate = true;
+  }
+
+  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); }
 }
 
 // ── 一次性特效 ──────────────────────────────────────────────────────
@@ -242,6 +353,105 @@ export class Effects {
     s.position.set(x, 0.08, z);
     const sz = big ? 0.9 : 0.55;
     this.add(s, 0.4, k => { s.scale.set(sz * (0.4 + k), sz * 0.35 * (0.4 + k), 1); s.material.opacity = (1 - k) * 0.35; }, () => s.material.dispose());
+  }
+
+  /** 蒸汽 / 烟柱：从 (x,y,z) 升起并消散的柔和粒子（一次性喷发；持续烟柱见 Weather.Steam） */
+  steam(x: number, y: number, z: number, scale = 1) {
+    const n = 7;
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const puffs: { s: THREE.Sprite; vx: number; vy: number; vz: number; delay: number; s0: number; s1: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.SpriteMaterial({ map: radial(), color: 0xaebcc4, transparent: true, depthWrite: false, opacity: 0 });
+      const s = new THREE.Sprite(m);
+      s.visible = false;
+      g.add(s);
+      puffs.push({
+        s, delay: i * 0.11 + Math.random() * 0.06,
+        vx: (Math.random() - 0.5) * 0.35 + 0.22, vy: 0.75 + Math.random() * 0.55, vz: (Math.random() - 0.5) * 0.35 + 0.1,
+        s0: (0.3 + Math.random() * 0.2) * scale, s1: (1.1 + Math.random() * 0.5) * scale,
+      });
+    }
+    const dur = 2.4;
+    let t = 0;
+    this.add(g, dur, (k, dt) => {
+      t += dt;
+      for (const p of puffs) {
+        const a = t - p.delay;
+        if (a < 0) continue;
+        const life = Math.min(1, a / (dur - p.delay));
+        p.s.visible = true;
+        p.s.position.set(p.vx * a, p.vy * a * (1 - life * 0.35), p.vz * a);
+        p.s.scale.setScalar(p.s0 + (p.s1 - p.s0) * life);
+        // 先迅速显形，再缓慢散开
+        p.s.material.opacity = Math.min(1, a / 0.18) * (1 - life) * (1 - life) * 0.42;
+      }
+      void k;
+    }, () => { for (const p of puffs) p.s.material.dispose(); });
+  }
+
+  /** 电弧火花：短促折线闪光（每帧重新抖动）+ 光晕 + 飞溅火星 */
+  sparks(x: number, y: number, z: number, color = 0x9fe8ff, n = 18) {
+    const SEG = 5;
+    const pos = new Float32Array(SEG * 2 * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const lm = new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    lm.toneMapped = false;
+    const line = new THREE.LineSegments(geo, lm);
+    line.frustumCulled = false;
+    const ex = x + (Math.random() - 0.5) * 1.2, ey = y - Math.random() * 0.6, ez = z + (Math.random() - 0.5) * 1.2;
+    const jitter = () => {
+      let px = x, py = y, pz = z;
+      for (let s = 1; s <= SEG; s++) {
+        const k = s / SEG, j = s === SEG ? 0 : 0.2;
+        const nx = x + (ex - x) * k + (Math.random() - 0.5) * j;
+        const ny = y + (ey - y) * k + (Math.random() - 0.5) * j;
+        const nz = z + (ez - z) * k + (Math.random() - 0.5) * j;
+        pos.set([px, py, pz, nx, ny, nz], (s - 1) * 6);
+        px = nx; py = ny; pz = nz;
+      }
+      geo.attributes.position.needsUpdate = true;
+    };
+    jitter();
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.material.toneMapped = false;
+    halo.position.set(x, y, z);
+    const g = new THREE.Group();
+    g.add(line, halo);
+    this.add(g, 0.18, k => {
+      if (Math.random() < 0.75) jitter();
+      lm.opacity = 1 - k;
+      halo.material.opacity = (1 - k) * 0.85;
+      halo.scale.setScalar(0.5 + k * 0.9);
+    }, () => { geo.dispose(); lm.dispose(); halo.material.dispose(); });
+
+    // 火星：初速快、寿命短，落地后弹一下就灭
+    const pgeo = new THREE.BufferGeometry();
+    const ppos = new Float32Array(n * 3);
+    const vel: THREE.Vector3[] = [];
+    for (let i = 0; i < n; i++) {
+      ppos.set([x, y, z], i * 3);
+      const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 3.5;
+      vel.push(new THREE.Vector3(Math.cos(a) * sp, 0.5 + Math.random() * 3, Math.sin(a) * sp));
+    }
+    pgeo.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
+    const pm = new THREE.PointsMaterial({ color, size: 0.12, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    pm.toneMapped = false;
+    const pts = new THREE.Points(pgeo, pm);
+    pts.frustumCulled = false;
+    this.add(pts, 0.6, (k, dt) => {
+      const a = pgeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < n; i++) {
+        vel[i].y -= 11 * dt;
+        const ny = a.getY(i) + vel[i].y * dt;
+        a.setXYZ(i, a.getX(i) + vel[i].x * dt, Math.max(0.04, ny), a.getZ(i) + vel[i].z * dt);
+        if (ny <= 0.04) { vel[i].multiplyScalar(0.35); vel[i].y = Math.abs(vel[i].y) * 0.4; }
+      }
+      a.needsUpdate = true;
+      pm.opacity = 1 - k * k;
+      pm.color.setHex(color).multiplyScalar(2.6 * (1 - k * 0.6));
+    }, () => { pgeo.dispose(); pm.dispose(); });
   }
 
   private add(obj: THREE.Object3D, dur: number, tick: (k: number, dt: number) => void, dispose: () => void) {

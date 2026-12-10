@@ -36,8 +36,10 @@ export const BLOCKS: Block[] = [
   // 村委会（后院在其南侧）
   B('committee',   6,   3,  14,  8, 4.0, true, 4),
   // 维修车间：只有北墙与西墙，南侧敞开
+  // （西墙从 z=3.6 起，与北墙首尾相接而不重叠：重叠会让两块墙的侧面/顶面共面，渲染时互相闪烁；
+  //   两者的并集与原来完全一致，碰撞、寻路、视线都不受影响）
   B('shedWall',  -21,   3, -11, 3.6, 3.2, true),
-  B('shedWall',  -21,   3, -20.4, 11, 3.2, true),
+  B('shedWall',  -21, 3.6, -20.4, 11, 3.2, true),
   // 民居
   B('house', -27,  -3, -22,   2, 3.0, true, 11),
   B('house',  18,  -7,  24,  -2, 3.0, true, 12),
@@ -54,8 +56,9 @@ export const BLOCKS: Block[] = [
   // 矮墙：挡路不挡视线（村委会后院围墙、车站隔离墙）
   B('lowWall',  6,   8,  6.4, 13, 1.1, false),
   B('lowWall', 13.6, 8,  14,  13, 1.1, false),
-  B('lowWall',  6,  12.6, 8.5, 13, 1.1, false),
-  B('lowWall', 11.5, 12.6, 14, 13, 1.1, false),
+  // 后院南墙的两段：各自从竖墙的内侧边起，避免与竖墙在转角处重叠（共面闪烁）
+  B('lowWall',  6.4, 12.6, 8.5, 13, 1.1, false),
+  B('lowWall', 11.5, 12.6, 13.6, 13, 1.1, false),
   B('lowWall', -14, -19, -6, -18.6, 1.1, false),
   B('lowWall', 21, -11, 27, -10.6, 1.1, false),
   // 货箱堆（挡视线的小掩体）
@@ -179,6 +182,9 @@ const toG = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v - WORLD.min
 const fromG = (g: number) => WORLD.min + (g + 0.5) * CELL;
 
 export function isWalkable(x: number, z: number): boolean { return walk[toG(z) * N + toG(x)] === 1; }
+
+/** 该点是否被"挡视线"的障碍占据（渲染层做有限视野遮罩用；与 hasLineOfSight 共用同一张网格） */
+export function sightBlocked(x: number, z: number): boolean { return sight[toG(z) * N + toG(x)] === 1; }
 
 /** 视线检测：两点之间是否被挡视线的障碍遮蔽 */
 export function hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {

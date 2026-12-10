@@ -141,6 +141,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>视野</div>
+          <Toggle label="有限视野" note="只看得到视线内的范围；走过的区域留有记忆，墙后与远处压暗" value={s.vision} onChange={v => updateSettings({ vision: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>光影</div>
+          <Toggle label="动态光影" note="云影游走、窗光洒在地面、手提灯；关闭后只剩静态月光与路灯" value={s.lights} onChange={v => updateSettings({ lights: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>像素风格</div>
+          <Toggle label="像素栅格" note="低分辨率栅格；高画质档保持 1:1，不影响清晰度" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
+          <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
+          <Toggle label="调色板量化" note="把画面吸附到设定集的 32 色板" value={s.palette} onChange={v => updateSettings({ palette: v })} />
           <Toggle label="有序抖动" note="90 年代预渲染的点阵颗粒与色阶" value={s.dither} onChange={v => updateSettings({ dither: v })} />
           <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
           <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />
