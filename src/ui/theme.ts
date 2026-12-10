@@ -15,16 +15,16 @@ export const C = {
   inkSoft: '#4A3D2E',
   inkDim: '#6B6050',
   rule: '#B8A888',
-  olive: '#77816B',
-  oliveDark: '#4E5746',
-  coal: '#303B44',
-  coalDark: '#232C34',
+  olive: '#5a7054',
+  oliveDark: '#3a4e38',
+  coal: '#1e2e2c',         // 深青墨（原#303B44改为青绿底）
+  coalDark: '#141e1c',     // 更深青黑
   rust: '#A45D48',
   rustDark: '#7E4434',
-  warn: '#E1B65B',
-  cyan: '#78B8B5',
-  shadow: '#171E26',
-  enamel: '#1F3A44',
+  warn: '#d8a040',         // 琥珀暖（原 #E1B65B 加深，不偏黄）
+  cyan: '#48a0a8',         // 青绿（与新场景色温一致）
+  shadow: '#070e0c',       // 深青黑背景
+  enamel: '#1a3530',       // 青色搪瓷
   cream: '#ECE4CF',
 } as const;
 
@@ -100,7 +100,7 @@ export function stamp(color: string = C.rust, rotate = -8, extra?: CSSProperties
 /** 搪瓷标牌：深青底、奶白描边、顶部高光 */
 export function enamelPlaque(extra?: CSSProperties): CSSProperties {
   return {
-    background: `linear-gradient(180deg, rgba(255,255,255,0.10) 0%, transparent 40%), linear-gradient(180deg, ${C.coal} 0%, ${C.coalDark} 100%)`,
+    background: `linear-gradient(180deg, rgba(255,255,255,0.10) 0%, transparent 40%), linear-gradient(180deg, ${C.enamel} 0%, ${C.coal} 100%)`,
     color: C.cream,
     border: `2px solid ${alpha(C.cream, 0.82)}`,
     borderRadius: 6,
@@ -112,11 +112,11 @@ export function enamelPlaque(extra?: CSSProperties): CSSProperties {
 /** HUD 上的小型暗色底板（半透明，保证地图仍可见） */
 export function hudPanel(extra?: CSSProperties): CSSProperties {
   return {
-    background: `linear-gradient(180deg, ${alpha(C.coal, 0.86)} 0%, ${alpha(C.shadow, 0.86)} 100%)`,
+    background: `linear-gradient(180deg, ${alpha(C.enamel, 0.88)} 0%, ${alpha(C.shadow, 0.90)} 100%)`,
     color: C.cream,
-    border: `1px solid ${alpha(C.paper, 0.35)}`,
+    border: `1px solid ${alpha(C.cyan, 0.35)}`,
     borderRadius: 4,
-    boxShadow: `0 2px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)`,
+    boxShadow: `0 2px 8px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06)`,
     ...extra,
   };
 }

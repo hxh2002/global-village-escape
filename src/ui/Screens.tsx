@@ -148,7 +148,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>像素风格</div>
           <Toggle label="像素栅格" note="低分辨率栅格；高画质档保持 1:1，不影响清晰度" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
           <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
-          <Toggle label="调色板量化" note="把画面吸附到设定集的 32 色板" value={s.palette} onChange={v => updateSettings({ palette: v })} />
+          <Toggle label="调色板量化" note="把画面吸附到设定集的 45 色板（深青绿 + 琥珀 + 冷青科技）" value={s.palette} onChange={v => updateSettings({ palette: v })} />
           <Toggle label="有序抖动" note="90 年代预渲染的点阵颗粒与色阶" value={s.dither} onChange={v => updateSettings({ dither: v })} />
           <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
           <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />

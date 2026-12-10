@@ -69,13 +69,13 @@ function LedgerCover({ compact }: { compact: boolean }) {
       background:
         'repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 4px),' +
         'repeating-linear-gradient(-45deg, rgba(0,0,0,0.07) 0 2px, transparent 2px 4px),' +
-        'radial-gradient(ellipse at 30% 20%, #4A5A4C 0%, #34413A 55%, #232C27 100%)',
+        'radial-gradient(ellipse at 30% 20%, #1e3a35 0%, #142820 55%, #0a1a16 100%)',
       boxShadow: '0 14px 34px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(0,0,0,0.5), inset 0 0 30px rgba(0,0,0,0.35)',
     }}>
       {/* 书脊 */}
       <div aria-hidden="true" style={{
         position: 'absolute', left: 0, top: 0, bottom: 0, width: compact ? 24 : 30, borderRadius: '3px 0 0 3px',
-        background: 'linear-gradient(90deg, #1C241F 0%, #2C3730 60%, #1E2621 100%)',
+        background: 'linear-gradient(90deg, #0a1612 0%, #132220 60%, #0c1a16 100%)',
         borderRight: `1px dashed ${alpha(C.paper, 0.35)}`,
       }} />
       <div aria-hidden="true" style={corner({ right: 0, top: 0, borderTopRightRadius: 8 }, 'polygon(0 0, 100% 0, 100% 100%)')} />
@@ -349,7 +349,7 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
         {menu}
       </div>
 
-      <div style={{ position: 'fixed', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v1.0</div>
+      <div style={{ position: 'fixed', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.1</div>
       <div aria-hidden="true" style={{ position: 'fixed', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
       </div>
