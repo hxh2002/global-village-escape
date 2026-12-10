@@ -525,6 +525,7 @@ attribute vec4 aState2; // xyz=acc, w=seed
 attribute vec4 aState3; // rgb=col, w=size
 
 uniform float uTime;
+uniform vec2 resolution; // 内部渲染分辨率（像素），由 setResolution 设置
 varying float vAlpha;
 varying vec3  vColor;
 
