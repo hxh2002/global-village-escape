@@ -382,8 +382,12 @@ export function buildWorld(): World {
         break;
       }
       case 'warehouse': {
-        const walls = box(g, w, b.h, d, MP.brick(1, 1), cx, b.h / 2, cz); worldUV(walls, 0.45);
-        gable(g, w, d, 1.3, MP.tin(2, 2), cx, b.h, cz, w >= d, 0.45, MP.iron());
+        // 3 种仓库外观：砖墙旧仓 / 混凝土预制板 / 铁皮拼装棚
+        const whStyle = Math.floor(r() * 3);
+        const wallM = whStyle === 0 ? MP.brick(1, 1) : whStyle === 1 ? MP.concrete(1, 1) : MP.tin(2, 2);
+        const roofM = whStyle === 2 ? MP.tin(3, 3) : MP.tin(2, 2);
+        const walls = box(g, w, b.h, d, wallM, cx, b.h / 2, cz); worldUV(walls, whStyle === 0 ? 0.45 : 0.35);
+        gable(g, w, d, 1.3, roofM, cx, b.h, cz, w >= d, 0.45, MP.iron());
         // 大推拉门（朝装卸巷）与装卸平台
         const doorSide = cx < -10 ? b.x1 : b.x0, dir = cx < -10 ? 1 : -1;
         box(g, 0.1, 3.4, 3.6, MP.tin(1, 1), doorSide + dir * 0.06, 1.7, cz - 1);
@@ -394,9 +398,25 @@ export function buildWorld(): World {
         const winXs: number[] = [];
         for (let i = 0; i < Math.floor(w / 2.2); i++) {
           winXs.push(b.x0 + 1.1 + i * 2.2);
-          addWindow(root, g, b.x0 + 1.1 + i * 2.2, 3.7, b.z1 + 0.06, 0, 1.2, 0.7, r() < 0.2, false, false);   // 高窗不设窗台（会与通风百叶共面）
+          addWindow(root, g, b.x0 + 1.1 + i * 2.2, 3.7, b.z1 + 0.06, 0, 1.2, 0.7, r() < 0.2, false, false);
         }
-        box(g, w + 0.1, 0.25, 0.12, MP.concrete(1, 1), cx, b.h - 0.1, b.z1 + 0.05);
+        // 变体外观细节
+        if (whStyle === 1) {
+          // 混凝土预制板：竖向分缝线 + 墙顶水平压条 + 铁锈痕
+          const nSeams = Math.max(2, Math.round(w / 2.5));
+          for (let i = 1; i < nSeams; i++) {
+            const sx = b.x0 + w * i / nSeams;
+            box(g, 0.04, b.h, 0.03, MP.color(0x222a28), sx, b.h / 2, b.z1 + 0.015);
+          }
+          box(g, w + 0.1, 0.18, 0.1, MP.concrete(1, 1), cx, b.h + 0.09, b.z1 + 0.04);
+        } else if (whStyle === 2) {
+          // 铁皮拼装：横向波纹肋条 + 外露拉杆
+          for (let y = 1.2; y < b.h - 0.4; y += 0.9) box(g, w + 0.1, 0.06, 0.04, MP.iron(), cx, y, b.z1 + 0.02);
+          box(g, 0.04, b.h, 0.04, MP.iron(), b.x0 + 0.4, b.h / 2, b.z1 + 0.03);
+          box(g, 0.04, b.h, 0.04, MP.iron(), b.x1 - 0.4, b.h / 2, b.z1 + 0.03);
+        } else {
+          box(g, w + 0.1, 0.25, 0.12, MP.concrete(1, 1), cx, b.h - 0.1, b.z1 + 0.05);
+        }
         // 墙上编号牌
         box(g, 0.9, 0.6, 0.05, MP.sign(), cx, 4.0, b.z0 - 0.04, Math.PI);
         addEmitter({ id: `wh_${b.seed}`, x: doorSide + dir * 1.2, y: 3.8, z: cz - 1, color: 0xffd8a0, intensity: 1.3, distance: 7, priority: 0.9 });
@@ -406,18 +426,39 @@ export function buildWorld(): World {
         break;
       }
       case 'station': {
-        const lower = box(g, w, 1.4, d, MP.brick(1, 1), cx, 0.7, cz); worldUV(lower, 0.45);
-        const upper = box(g, w - 0.1, b.h - 1.4, d - 0.1, MP.plaster(1, 1), cx, 1.4 + (b.h - 1.4) / 2, cz); worldUV(upper, 0.35);
-        gable(g, w, d, 1.8, MP.roof(1, 1), cx, b.h, cz, true, 0.5, MP.iron());
+        // 3 种站房外观：砖下灰泥上（原版）/ 全砖拱窗 / 木板小站
+        const stStyle = Math.floor(r() * 3);
+        const lowerM = stStyle === 2 ? MP.plank(1, 1) : MP.brick(1, 1);
+        const upperM = stStyle === 1 ? MP.brick(1, 1) : MP.plaster(1, 1);
+        const lower = box(g, w, 1.4, d, lowerM, cx, 0.7, cz); worldUV(lower, 0.45);
+        const upper = box(g, w - 0.1, b.h - 1.4, d - 0.1, upperM, cx, 1.4 + (b.h - 1.4) / 2, cz); worldUV(upper, stStyle === 1 ? 0.45 : 0.35);
+        gable(g, w, d, 1.8, stStyle === 2 ? MP.shingle(2, 2) : MP.roof(1, 1), cx, b.h, cz, true, 0.5, MP.iron());
         // 钟楼小阁 + 钟面
-        box(g, 1.8, 1.6, 1.8, MP.plaster(1, 1), cx, b.h + 1.6, cz + 1.2);
-        gable(g, 1.8, 1.8, 0.9, MP.roof(1, 1), cx, b.h + 2.4, cz + 1.2, true, 0.15, MP.iron());
+        box(g, 1.8, 1.6, 1.8, stStyle === 1 ? MP.brick(1, 1) : MP.plaster(1, 1), cx, b.h + 1.6, cz + 1.2);
+        gable(g, 1.8, 1.8, 0.9, stStyle === 2 ? MP.shingle(1, 1) : MP.roof(1, 1), cx, b.h + 2.4, cz + 1.2, true, 0.15, MP.iron());
         const face = new THREE.Mesh(new THREE.CircleGeometry(0.62, 20), glow(0xf3e2b8, 1.1));
         face.position.set(cx, b.h + 1.65, cz + 2.11); root.add(face);
+        // 变体外观细节
+        if (stStyle === 1) {
+          // 砖拱窗：每扇窗上方加半圆砖拱
+          for (let i = 0; i < 4; i++) {
+            const ax = b.x0 + 1.2 + i * 2.2;
+            const arch = new THREE.Mesh(new THREE.CircleGeometry(0.58, 8, 0, Math.PI), MP.brick(1, 1));
+            arch.rotation.set(-Math.PI / 2, 0, 0); arch.position.set(ax, 2.84, b.z1 + 0.07); g.add(arch);
+          }
+        } else if (stStyle === 2) {
+          // 木板小站：前廊屋檐延伸 + 木纹斜撑
+          for (const sx of [b.x0 + 0.5, b.x1 - 0.5]) {
+            box(g, 0.08, 0.6, 0.08, MP.woodDark(), sx, 3.3, b.z1 + 1.9);
+          }
+          box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx - 1.5, 2.9, b.z1 + 0.07).rotation.z = 0.55;
+          box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx + 1.5, 2.9, b.z1 + 0.07).rotation.z = -0.55;
+        }
         // 门廊（电报所窗口在门廊下）
-        for (const x of [b.x0 + 1.5, cx - 1.2, cx + 1.2, b.x1 - 1.5]) cyl(g, 0.1, 0.12, 3.0, 6, MP.color(0xd8ccaf), x, 1.5, b.z1 + 1.6);
+        const colM = stStyle === 2 ? MP.woodDark() : MP.color(0xd8ccaf);
+        for (const x of [b.x0 + 1.5, cx - 1.2, cx + 1.2, b.x1 - 1.5]) cyl(g, 0.1, 0.12, 3.0, stStyle === 2 ? 4 : 6, colM, x, 1.5, b.z1 + 1.6);
         box(g, w, 0.14, 2.0, MP.tin(1, 1), cx, 3.05, b.z1 + 1.0).rotation.x = -0.12;
-        box(g, w - 0.04, 0.18, 2.1, MP.concrete(1, 1), cx, 0.09, b.z1 + 1.0);   // 比墙窄 2cm：不与墙体侧面共面
+        box(g, w - 0.04, 0.18, 2.1, MP.concrete(1, 1), cx, 0.09, b.z1 + 1.0);
         slabs.push({ x0: b.x0 + 0.02, z0: b.z1 - 0.05, x1: b.x1 - 0.02, z1: b.z1 + 2.05, h: 0.18 });
         for (let i = 0; i < 4; i++) addWindow(root, g, b.x0 + 1.2 + i * 2.2, 2.1, b.z1 + 0.06, 0, 1.0, 1.4, i !== 2);
         box(g, 1.2, 2.2, 0.1, MP.woodDark(), cx + 2.5, 1.1, b.z1 + 0.05);

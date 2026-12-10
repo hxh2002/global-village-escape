@@ -719,30 +719,35 @@ export class CharacterRig {
       // 步行 / 奔跑
       const sw = Math.sin(ph);
       const legAmp = cust ? 0.55 : run ? 0.95 : 0.62;
-      const armAmp = cust ? 0.18 : run ? 1.1 : 0.5;          // 校长几乎不摆臂
-      // 受伤：右腿是伤腿，迈步小、承重时整个人一沉
+      const armAmp = cust ? (run ? 0.55 : 0.18) : run ? 1.1 : 0.5;
       const lA = 1, rA = injured ? 0.55 : 1;
       p.legL = sw * legAmp * amp * lA; p.legR = -sw * legAmp * amp * rA;
-      // 膝盖在摆动相（腿从后往前）弯得最多，支撑相只留一点缓冲 → 脚掌落地感
       const kneeK = (run ? 1.5 : 0.95) * amp;
       p.kneeL = (Math.max(0, -Math.cos(ph)) * kneeK + Math.max(0, -sw) * 0.08 * amp) * lA;
       p.kneeR = (Math.max(0, Math.cos(ph)) * kneeK + Math.max(0, sw) * 0.08 * amp) * rA;
       p.armLX = -sw * armAmp * amp; p.armRX = sw * armAmp * amp;
       p.elbL = run ? -1.3 + sw * 0.25 : -0.35; p.elbR = run ? -1.3 - sw * 0.25 : -0.35;
-      p.torsoRX = cust ? 0.02 : run ? 0.32 : 0.08;
-      p.headRX = run && !cust ? -0.12 : 0;
-      // 身体起伏：两腿并拢（单支撑）时最高，双脚分开（落地）时最低；校长完全平稳
+      // §4.2：校长追逐时大幅前倾（威胁形态）；巡逻时几乎直立（平稳非人感）
+      const custChase = cust && run;
+      p.torsoRX = custChase ? 0.52 : cust ? 0.02 : run ? 0.32 : 0.08;
+      p.headRX = custChase ? -0.18 : (run && !cust ? -0.12 : 0);
       p.bodyY = cust ? 0 : (Math.abs(Math.cos(ph)) - 0.5) * (run ? 0.09 : 0.045) * amp;
-      // 骨盆随迈腿扭转 + 承重侧抬高，躯干反向扭转保持头稳
+      // 校长追逐：双臂向后展开（非人类的机械扑冲），形成三角形轮廓
+      if (custChase) {
+        p.armLX = -sw * 0.55 * amp - 0.25; p.armRX = sw * 0.55 * amp - 0.25;
+        p.armLZ = 0.35; p.armRZ = -0.35;
+        p.elbL = -0.5 + sw * 0.2; p.elbR = -0.5 - sw * 0.2;
+        p.bodyY = -0.08;  // 重心下压
+      }
       p.hipsRY = -sw * (run ? 0.14 : 0.08) * amp * (cust ? 0.2 : 1);
       p.hipsRZ = -Math.cos(ph) * 0.045 * amp * (cust ? 0.2 : 1);
       p.torsoRY = sw * (run ? 0.2 : 0.13) * amp * (cust ? 0.15 : 1);
       p.torsoRZ = Math.cos(ph) * 0.03 * amp * (cust ? 0.2 : 1);
       if (injured) {
-        p.bodyRZ = -0.06 + sw * 0.05;                                    // 跛行：身体歪向伤侧
-        p.bodyY -= Math.max(0, -sw) * 0.05 * amp;                        // 伤腿落地时一沉
+        p.bodyRZ = -0.06 + sw * 0.05;
+        p.bodyY -= Math.max(0, -sw) * 0.05 * amp;
         p.torsoRX += 0.22; p.headRX += 0.15;
-        p.armRX = -0.6; p.elbR = -1.6; p.armRZ = -0.3;                   // 捂着伤处
+        p.armRX = -0.6; p.elbR = -1.6; p.armRZ = -0.3;
       }
     } else {
       // 待机：呼吸（胸腔起伏带动肩）、重心缓慢左右转移、偶发抬头低头

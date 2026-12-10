@@ -71,56 +71,98 @@ const Ring = memo(function Ring({ frac, size, color, children }: { frac: number;
   );
 });
 
-// ── 顶部：时钟 + 设施灯 ──────────────────────────────────────────────
+// ── 像素 LED 时钟 + 设施灯 ───────────────────────────────────────────
+/** 7-segment LED digit — SVG paths for 0-9 and colon */
+const SEG_PATHS: Record<string, string> = {
+  '0': 'M2 1h6 M9 2v5 M9 9v5 M2 15h6 M1 9v5 M1 2v5 M2 8h6',
+  '1': 'M8 2v5 M8 9v5',
+  '2': 'M2 1h6 M9 2v5 M2 8h6 M1 9v5 M2 15h6',
+  '3': 'M2 1h6 M9 2v5 M2 8h6 M9 9v5 M2 15h6',
+  '4': 'M1 2v5 M9 2v5 M2 8h6 M9 9v5',
+  '5': 'M2 1h6 M1 2v5 M2 8h6 M9 9v5 M2 15h6',
+  '6': 'M2 1h6 M1 2v5 M2 8h6 M9 9v5 M2 15h6 M1 9v5',
+  '7': 'M2 1h6 M9 2v5 M9 9v5',
+  '8': 'M2 1h6 M9 2v5 M9 9v5 M2 15h6 M1 9v5 M1 2v5 M2 8h6',
+  '9': 'M2 1h6 M9 2v5 M9 9v5 M2 15h6 M1 2v5 M2 8h6',
+  ':': 'M4 5h2v2h-2z M4 10h2v2h-2z',
+};
+
+function LedChar({ ch, color, dim }: { ch: string; color: string; dim: string }) {
+  return (
+    <svg width={ch === ':' ? 10 : 14} height={18} viewBox="0 0 12 18" aria-hidden="true">
+      {/* ghost segments */}
+      <path d={SEG_PATHS['8']} fill="none" stroke={dim} strokeWidth="2.2" strokeLinecap="square" />
+      {/* lit segments */}
+      <path d={SEG_PATHS[ch] ?? ''} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="square" />
+    </svg>
+  );
+}
+
 const Clock = memo(function Clock({ sec, compact }: { sec: number; compact: boolean }) {
   const urgent = sec <= 60;
+  const str = fmtClock(sec);
+  const col = urgent ? C.warn : '#78e8cc';
+  const ghost = alpha(urgent ? C.warn : '#48a0a8', 0.18);
   return (
-    <div style={enamelPlaque({ padding: compact ? '2px 12px' : '3px 16px', display: 'flex', alignItems: 'baseline', gap: 8 })} role="timer" aria-label={`剩余时间 ${fmtClock(sec)}`}>
-      <span style={{ fontFamily: FONT.mono, fontSize: 9, letterSpacing: '0.15em', color: alpha(C.cream, 0.6) }}>No.7</span>
-      <span style={{ fontFamily: FONT.mono, fontSize: compact ? 19 : 22, fontWeight: 700, letterSpacing: '0.06em', color: urgent ? C.warn : C.cream, fontVariantNumeric: 'tabular-nums' }}>
-        {fmtClock(sec)}
-      </span>
+    <div style={{
+      ...enamelPlaque({ padding: compact ? '3px 10px' : '4px 14px' }),
+      display: 'flex', alignItems: 'center', gap: 2,
+      imageRendering: 'pixelated',
+    }} role="timer" aria-label={`剩余时间 ${str}`}>
+      <span style={{ fontFamily: FONT.mono, fontSize: 8, letterSpacing: '0.18em', color: alpha(col, 0.55), marginRight: 4 }}>No.7</span>
+      {str.split('').map((ch, i) => <LedChar key={i} ch={ch} color={col} dim={ghost} />)}
     </div>
   );
 });
 
+/** 方块 LED 设施灯 — 像素化进度条替代圆形渐变球 */
 const Lamp = memo(function Lamp({ p, done, locked }: { p: number; done: boolean; locked: boolean }) {
-  const pct = Math.round(p * 100);
+  const segs = 6;
+  const lit = done ? segs : Math.round(p * segs);
+  const col = locked ? C.cyan : C.warn;
   return (
-    <span style={{
-      width: 13, height: 13, borderRadius: '50%', flex: 'none', position: 'relative',
-      border: locked ? `1.5px dashed ${C.cyan}` : `1.5px solid ${alpha(C.cream, done ? 0.95 : 0.7)}`,
-      background: done
-        ? `radial-gradient(circle at 40% 35%, #FFF1C8 0%, ${C.warn} 55%, #B8892F 100%)`
-        : `linear-gradient(to top, ${alpha(C.warn, 0.85)} 0 ${pct}%, ${alpha(C.shadow, 0.6)} ${pct}% 100%)`,
-      boxShadow: done ? `0 0 8px ${alpha(C.warn, 0.8)}` : 'inset 0 1px 2px rgba(0,0,0,0.6)',
-    }} />
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'center' }} aria-hidden="true">
+      {Array.from({ length: segs }, (_, i) => {
+        const on = done || (segs - 1 - i) < lit;
+        return (
+          <span key={i} style={{
+            width: 7, height: 3,
+            background: on ? col : alpha(col, 0.12),
+            boxShadow: on ? `0 0 4px ${alpha(col, 0.7)}` : 'none',
+          }} />
+        );
+      })}
+    </span>
   );
 });
 
 function TaskLamps({ tasks, done, needed }: { tasks: TaskPoint[]; done: number; needed: number }) {
   return (
-    <div style={hudPanel({ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 10 })}
+    <div style={hudPanel({ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 3 })}
       aria-label={`设施 ${Math.min(done, needed)} / ${needed}`}>
       {tasks.map(t => <Lamp key={t.id} p={q(t.progress, 0.05)} done={t.done} locked={t.lockedFor > 0} />)}
-      <span style={{ fontSize: 12, marginLeft: 4, fontWeight: 600, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
-        设施 <span style={{ fontFamily: FONT.mono }}>{Math.min(done, needed)}/{needed}</span>
+      <span style={{ fontSize: 11, marginLeft: 4, fontFamily: FONT.mono, letterSpacing: '0.08em', whiteSpace: 'nowrap', color: alpha(C.cream, 0.85) }}>
+        {Math.min(done, needed)}/{needed}
       </span>
     </div>
   );
 }
 
 const ExitRow = memo(function ExitRow({ label, p, open }: { label: string; p: number; open: boolean }) {
+  const segs = 10;
+  const lit = open ? segs : Math.round(p * segs);
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-      <span style={{ whiteSpace: 'nowrap', minWidth: 64 }}>{label}</span>
+      <span style={{ whiteSpace: 'nowrap', minWidth: 60, fontFamily: FONT.mono, fontSize: 10 }}>{label}</span>
       {open
-        ? <span style={{ color: '#AFC08F', fontWeight: 700, letterSpacing: '0.1em' }}>▲ 已开启</span>
+        ? <span style={{ color: '#78e090', fontWeight: 700, letterSpacing: '0.12em', fontFamily: FONT.mono, fontSize: 10 }}>▶▶ 已开启</span>
         : <>
-          <span style={{ flex: 1, minWidth: 50, height: 5, background: alpha(C.shadow, 0.7), border: `1px solid ${alpha(C.cream, 0.35)}` }}>
-            <span style={{ display: 'block', height: '100%', width: `${Math.round(p * 100)}%`, background: C.warn }} />
+          <span style={{ display: 'flex', gap: 2 }}>
+            {Array.from({ length: segs }, (_, i) => (
+              <span key={i} style={{ width: 8, height: 6, background: i < lit ? C.warn : alpha(C.warn, 0.12) }} />
+            ))}
           </span>
-          <span style={{ fontFamily: FONT.mono, width: 30, textAlign: 'right' }}>{Math.round(p * 100)}%</span>
+          <span style={{ fontFamily: FONT.mono, fontSize: 10, color: alpha(C.cream, 0.7), minWidth: 28, textAlign: 'right' }}>{Math.round(p * 100)}%</span>
         </>}
     </div>
   );
@@ -128,7 +170,7 @@ const ExitRow = memo(function ExitRow({ label, p, open }: { label: string; p: nu
 
 function ExitStatus({ exits }: { exits: ExitPoint[] }) {
   return (
-    <div style={hudPanel({ padding: '4px 8px', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 170 })}>
+    <div style={hudPanel({ padding: '5px 10px', display: 'flex', flexDirection: 'column', gap: 5, minWidth: 180 })}>
       {exits.map(e => <ExitRow key={e.id} label={e.label} p={q(e.progress, 0.02)} open={e.open} />)}
     </div>
   );
@@ -264,15 +306,19 @@ const StaticDial = memo(function StaticDial({ t }: { t: number }) {
 
 // ── 动作进度 / 技能校验 ───────────────────────────────────────────────
 const ActionBar = memo(function ActionBar({ label, p }: { label: string; p: number }) {
+  const segs = 20;
+  const lit = Math.round(p * segs);
   return (
     <div className="eev-anim-fade" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}
-      style={hudPanel({ padding: '5px 10px', width: 220, maxWidth: '70vw' })}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
-        <span style={{ letterSpacing: '0.12em', fontWeight: 600 }}>{label}</span>
-        <span style={{ fontFamily: FONT.mono }}>{Math.round(p * 100)}%</span>
+      style={hudPanel({ padding: '5px 10px', width: 220, maxWidth: '70vw', borderRadius: 3 })}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4, fontFamily: FONT.mono, letterSpacing: '0.1em' }}>
+        <span>{label}</span>
+        <span style={{ color: C.warn }}>{Math.round(p * 100)}%</span>
       </div>
-      <div style={{ height: 7, background: alpha(C.shadow, 0.85), border: `1px solid ${alpha(C.cream, 0.35)}`, position: 'relative' }}>
-        <div style={{ height: '100%', width: `${Math.round(p * 100)}%`, background: `repeating-linear-gradient(90deg, ${C.paper} 0 9px, ${C.paperDark} 9px 10px)` }} />
+      <div style={{ display: 'flex', gap: 2 }}>
+        {Array.from({ length: segs }, (_, i) => (
+          <span key={i} style={{ flex: 1, height: 7, background: i < lit ? C.warn : alpha(C.warn, 0.12), boxShadow: i < lit ? `0 0 3px ${alpha(C.warn, 0.5)}` : 'none' }} />
+        ))}
       </div>
     </div>
   );
