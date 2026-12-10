@@ -51,9 +51,9 @@ export class GroundFog {
     // 三层：越低越浓、越慢；越高越淡、越快 —— 叠出"有厚度"的雾而不是一张贴纸
     // 透明度整体压低：只作为氛围层，不能盖住地面材质与路面对比度（清晰度优先）
     const layers = [
-      { y: 0.16, size: 48, speed: 0.05, dx: 1.0, dz: 0.35, alpha: 0.16, scale: 0.15 },
-      { y: 0.52, size: 44, speed: 0.08, dx: -0.6, dz: 1.0, alpha: 0.1, scale: 0.1 },
-      { y: 0.98, size: 40, speed: 0.12, dx: 0.4, dz: -0.9, alpha: 0.055, scale: 0.07 },
+      { y: 0.16, size: 48, speed: 0.05, dx: 1.0, dz: 0.35, alpha: 0.055, scale: 0.08 },
+      { y: 0.52, size: 44, speed: 0.08, dx: -0.6, dz: 1.0, alpha: 0.032, scale: 0.05 },
+      { y: 0.98, size: 40, speed: 0.12, dx: 0.4, dz: -0.9, alpha: 0.018, scale: 0.03 },
     ];
     layers.forEach((L, i) => {
       const mat = new THREE.ShaderMaterial({

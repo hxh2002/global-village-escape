@@ -103,7 +103,7 @@ export class GameView {
     this.scene.fog = new THREE.Fog(0x0e141b, CAM_DIST - 6, CAM_DIST + 38);
 
     // ── 光照 ──
-    this.hemi = new THREE.HemisphereLight(0x4a5e7c, 0x1c1610, 1.15);
+    this.hemi = new THREE.HemisphereLight(0x4a5e7c, 0x1c1610, 0.14);
     this.scene.add(this.hemi);
     this.moon = new THREE.DirectionalLight(0x9db4d8, 0.85);
     this.moon.castShadow = true;
@@ -118,7 +118,7 @@ export class GameView {
     this.lightX.crossVectors(new THREE.Vector3(0, 1, 0), lz).normalize();
     this.lightY.crossVectors(lz, this.lightX);
     for (let i = 0; i < POOL; i++) {
-      const l = new THREE.PointLight(0xffb867, 0, 10, 1.7);
+      const l = new THREE.PointLight(0xffb867, 0, 10, 2.0);  // decay=2 物理平方反比
       l.position.set(0, -50, 0);
       this.pool.push(l); this.scene.add(l);
     }
@@ -572,8 +572,8 @@ export class GameView {
       l.position.set(e.x, e.y - 0.2, e.z);
       l.color.copy(e.color);
       l.distance = e.distance * 1.15;
-      // three r155+ 物理光照单位：路灯需要较高的坎德拉值
-      l.intensity = e.intensity * lvl * 9 * this.slotK[i];
+      // 物理强度：4.5 坎德拉在 distance=10、decay=2 下，1m 处约 0.045 lux，贴近真实路灯
+      l.intensity = e.intensity * lvl * 4.5 * this.slotK[i];
     }
     this.halos.update(this.emitterLevel);
   }

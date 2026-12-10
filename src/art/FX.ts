@@ -82,7 +82,11 @@ export class Rain {
   }
   update(t: number, center: THREE.Vector3) {
     this.mat.uniforms.uTime.value = t;
-    (this.mat.uniforms.uCenter.value as THREE.Vector3).copy(center);
+    // 对齐到 8 单位网格：雨丝相对地面固定，不随镜头焦点漂移。
+    const snap = 8;
+    const sx = Math.round(center.x / snap) * snap;
+    const sz = Math.round(center.z / snap) * snap;
+    (this.mat.uniforms.uCenter.value as THREE.Vector3).set(sx, center.y, sz);
   }
   dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); }
 }
@@ -151,10 +155,11 @@ export class Halos {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     for (const em of emitters) {
-      const m = new THREE.SpriteMaterial({ map: radial(), color: em.color.clone(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 });
+      const m = new THREE.SpriteMaterial({ map: radial(), color: em.color.clone(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.18 });
       m.toneMapped = false;
       const s = new THREE.Sprite(m);
-      const size = em.id.startsWith('lamp') ? 2.2 : em.id === 'beacon' ? 1.4 : em.id.startsWith('task') ? 1.1 : 1.6;
+      // 光晕只标记"这里有灯"，不扩散到邻近区域：路灯 1.0，其余更小
+      const size = em.id.startsWith('lamp') ? 1.0 : em.id === 'beacon' ? 0.7 : em.id.startsWith('task') ? 0.6 : 0.8;
       s.scale.setScalar(size);
       s.position.set(em.x, em.y + (em.id.startsWith('lamp') ? 0.15 : 0), em.z);
       s.renderOrder = 6;
@@ -175,7 +180,7 @@ export class Halos {
       const k = levels.get(it.em) ?? (it.em.on ? 1 : 0);
       const m = it.sprite.material;
       m.color.copy(it.em.color);
-      m.opacity = 0.55 * Math.min(1.4, k);
+      m.opacity = 0.18 * Math.min(1.4, k);
       it.sprite.visible = k > 0.02;
       if (it.cone) {
         // 光锥亮度连续变化：只在完全不可见时才隐藏，避免出现/消失的硬切

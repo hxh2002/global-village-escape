@@ -181,7 +181,8 @@ export class PostFX {
                + texture2D(tSrc, vUv + uTexel * vec2(-1.,1.)).rgb + texture2D(tSrc, vUv + uTexel * vec2(1.,1.)).rgb;
         c *= 0.25;
         float l = max(c.r, max(c.g, c.b));
-        float k = smoothstep(0.55, 1.6, l);
+        // 只让真正的光源（灯芯、发光窗）进泛光，压住中间调以消除漫射晕染
+        float k = smoothstep(0.88, 2.2, l);
         gl_FragColor = vec4(c * k, 1.0);
       }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
 
