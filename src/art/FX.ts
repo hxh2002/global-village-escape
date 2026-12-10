@@ -69,7 +69,7 @@ export class Rain {
       fragmentShader: `
         varying float vLit; varying float vA; uniform float uIntensity;
         void main(){
-          vec3 base = vec3(0.42, 0.5, 0.58) * 0.35;
+          vec3 base = vec3(0.18, 0.36, 0.34) * 0.4;
           vec3 lit = vec3(1.0, 0.78, 0.5) * vLit * 1.1;
           float a = (0.18 + vLit * 0.35) * (0.35 + vA * 0.65) * uIntensity;
           gl_FragColor = vec4(base + lit, a);

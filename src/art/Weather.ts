@@ -80,7 +80,7 @@ export class GroundFog {
             // 平面跟着镜头走，边缘必须淡出，否则会看到一条硬边
             vec2 d = abs(vUv - 0.5) * 2.0;
             float edge = (1.0 - smoothstep(0.62, 1.0, d.x)) * (1.0 - smoothstep(0.62, 1.0, d.y));
-            gl_FragColor = vec4(vec3(0.36, 0.44, 0.5), f * edge * uAlpha * uDensity);
+            gl_FragColor = vec4(vec3(0.14, 0.26, 0.24), f * edge * uAlpha * uDensity);
           }`,
         transparent: true, depthWrite: false,
       });
@@ -409,7 +409,7 @@ export class Motes {
       fragmentShader: `
         varying float vLit; uniform float uIntensity;
         void main(){
-          vec3 c = mix(vec3(0.5, 0.58, 0.66), vec3(1.0, 0.8, 0.55), min(1.0, vLit));
+          vec3 c = mix(vec3(0.22, 0.42, 0.40), vec3(1.0, 0.8, 0.55), min(1.0, vLit));
           gl_FragColor = vec4(c, (0.05 + vLit * 0.5) * uIntensity);
         }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

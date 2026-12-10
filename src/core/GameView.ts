@@ -96,16 +96,16 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;   // 色调映射在 PostFX 里做
-    this.renderer.setClearColor(0x0b1016, 1);
+    this.renderer.setClearColor(0x070e0c, 1);
 
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 140);
-    this.scene.background = new THREE.Color(0x0b1016);
-    this.scene.fog = new THREE.Fog(0x0e141b, CAM_DIST - 6, CAM_DIST + 38);
+    this.scene.background = new THREE.Color(0x070e0c);
+    this.scene.fog = new THREE.Fog(0x0d1a18, CAM_DIST - 6, CAM_DIST + 38);
 
     // ── 光照 ──
-    this.hemi = new THREE.HemisphereLight(0x4a5e7c, 0x1c1610, 0.14);
+    this.hemi = new THREE.HemisphereLight(0x2a5550, 0x14100a, 0.14);
     this.scene.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(0x9db4d8, 0.85);
+    this.moon = new THREE.DirectionalLight(0xa0c8c0, 0.75);
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.set(2048, 2048);
     const sc = this.moon.shadow.camera;
@@ -118,7 +118,7 @@ export class GameView {
     this.lightX.crossVectors(new THREE.Vector3(0, 1, 0), lz).normalize();
     this.lightY.crossVectors(lz, this.lightX);
     for (let i = 0; i < POOL; i++) {
-      const l = new THREE.PointLight(0xffb867, 0, 10, 2.0);  // decay=2 物理平方反比
+      const l = new THREE.PointLight(0xf0a840, 0, 10, 2.0);  // warm amber — lazygunner focal light
       l.position.set(0, -50, 0);
       this.pool.push(l); this.scene.add(l);
     }
@@ -254,7 +254,7 @@ export class GameView {
     const play = this.mode === 'play';
     const bolt = this.lightning.update(dt);
     if (bolt.strike && this.audio) this.audio.thunder((play ? 0.7 : 0.35) * (0.6 + Math.random() * 0.4));
-    this.hemi.intensity = 1.15 + bolt.flash * 1.25;
+    this.hemi.intensity = 0.14 + bolt.flash * 1.25;
     // 点精灵像素尺寸随视野变化，保证水汽微粒在任意分辨率下大小一致
     WeatherUniforms.uPxPerUnit.value = this.post.size.h / Math.max(1, this.viewH);
 

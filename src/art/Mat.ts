@@ -73,7 +73,7 @@ const cache = new Map<string, THREE.MeshStandardMaterial>();
 
 function patch(m: THREE.MeshStandardMaterial, o: MatOpts) {
   const rim = o.rim ?? 0.3;
-  const rc = new THREE.Color(o.rimColor ?? 0x6f9fb8);
+  const rc = new THREE.Color(o.rimColor ?? 0x48a0a8);
   const ao = o.ao ?? 0.5;
   const aoH = o.aoH ?? 1.1;
   const wet = o.wet ?? 0;
@@ -369,16 +369,16 @@ export const MP = {
   poster:   () => mat('poster', { map: 'poster', rough: 0.95, rim: 0, flat: false, ao: 0 }),
   sign:     () => mat('sign', { map: 'sign', rough: 0.4, metal: 0.1, rim: 0, flat: false, ao: 0 }),
   color:    (c: number, rough = 0.85, metal = 0, rim = 0.3) => mat(`c_${c}_${rough}_${metal}_${rim}`, { color: c, rough, metal, rim }),
-  iron:     () => mat('iron', { color: 0x2b3238, rough: 0.55, metal: 0.55 }),
-  coal:     () => mat('coal', { color: 0x303B44, rough: 0.6, metal: 0.3 }),
-  rust:     () => mat('rust', { color: 0x7d4a3a, rough: 0.8, metal: 0.2 }),
-  woodDark: () => mat('woodDark', { color: 0x4a3a2a, rough: 0.9 }),
-  puddle:   () => mat('puddle', { color: 0x46525e, rough: 0.05, metal: 0.3, rim: 0, flat: false, transparent: true, opacity: 0.5, ao: 0 }),
+  iron:     () => mat('iron', { color: 0x1e2e2c, rough: 0.55, metal: 0.55 }),
+  coal:     () => mat('coal', { color: 0x243432, rough: 0.6, metal: 0.3 }),
+  rust:     () => mat('rust', { color: 0x6a3e2a, rough: 0.8, metal: 0.2 }),
+  woodDark: () => mat('woodDark', { color: 0x2a2018, rough: 0.9 }),
+  puddle:   () => mat('puddle', { color: 0x1e3832, rough: 0.05, metal: 0.3, rim: 0, flat: false, transparent: true, opacity: 0.5, ao: 0 }),
   // ── V2 新增贴图预设（参数风格与 MP.brick 一致）──
   rustMap:  (rx = 1, ry = 1) => mat(`rustMap_${rx}_${ry}`, { map: 'rust', repeat: [rx, ry], normal: 1.0, rough: 0.62, metal: 0.4, wet: 0.55, grime: 0.5 }),
   leaves:   (rx = 1, ry = 1) => mat(`leaves_${rx}_${ry}`, { map: 'leaves', repeat: [rx, ry], normal: 0.8, rough: 0.88, rim: 0.35, moss: 0.3 }),
   fabric:   (rx = 1, ry = 1) => mat(`fabric_${rx}_${ry}`, { map: 'fabric', repeat: [rx, ry], normal: 0.7, rough: 0.95, rim: 0.4, translucent: 0.5 }),
   shingle:  (rx = 1, ry = 1) => mat(`shingle_${rx}_${ry}`, { map: 'shingle', repeat: [rx, ry], normal: 1.2, rough: 0.8, wet: 0.5, moss: 0.4 }),
   /** 雨夜水洼：透明 + 雨滴涟漪法线（WorldBuilder 的积水用；与 MP.puddle 并存） */
-  puddleRain: () => mat('puddleRain', { color: 0x46525e, rough: 0.06, metal: 0.3, rim: 0, flat: false, transparent: true, opacity: 0.55, ao: 0, water: 1 }),
+  puddleRain: () => mat('puddleRain', { color: 0x1e3832, rough: 0.06, metal: 0.3, rim: 0, flat: false, transparent: true, opacity: 0.55, ao: 0, water: 1 }),
 };

@@ -46,30 +46,33 @@ vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055
  * 另有三组补色是为了让画面里的信号色不被吸走：闸门绿灯、闸门红灯、警戒冷青的中间调。
  */
 const PALETTE_HEX = [
-  // 冷夜暗部 → 月光灰蓝
-  0x0a0e13, 0x121a22, 0x171e26, 0x1f2a34, 0x293641, 0x303b44, 0x3d4b57, 0x4e5f6c,
-  0x64757f, 0x7f919b, 0xa6b3b8, 0xcdd3cd,
-  // 纸米 + 暖灯（暗棕 → 铁锈 → 旧黄 → 灯芯）
-  0xd8ccaf, 0x2e1d15, 0x40261a, 0x56311f, 0x7a432d, 0x8f4f38, 0xa45d48, 0xc8804e,
-  0xe1b65b, 0xffb04a, 0xf3d78c, 0xfff1cc,
-  // 橄榄（植被、木料）
-  0x2b3226, 0x35402c, 0x46513b, 0x5c6b4a, 0x77816b, 0x99a088,
-  // 冷青（登记桩、警戒、角色的冷轮廓光）
-  0x1c3a3f, 0x2a5458, 0x3b6d70, 0x78b8b5, 0xb6ded8,
-  // 月光蓝（金属高光、湿地面反射）
-  0x4d6f8c, 0x6f95ae, 0x86aec4,
+  // 深青黑背景（场景底色 — 参考 lazygunner 的近黑深邃感）
+  0x060c0b, 0x0c1614, 0x101c1a, 0x162220, 0x1c2e2b,
+  // 深青绿墙体 → 中青绿漫反射面 → 亮青绿高光（环境主色）
+  0x1a3530, 0x224540, 0x2d5750, 0x3a6b62, 0x4d807a,
+  0x63968f, 0x85b0a8, 0xb5cec9,
+  // 暖琥珀（桌面、工作台光晕，从暗褐 → 金琥珀 → 灯芯白）
+  0xd8b878, 0x1e1008, 0x2e1a0c, 0x422416, 0x5c3220,
+  0x7a4830, 0x9a6040, 0xba7e52, 0xd8a46c, 0xf0c884,
+  0xffd898, 0xfff0cc,
+  // 橄榄（植被、木料、地面苔痕）
+  0x1e2416, 0x2e3822, 0x3e4c2e, 0x546440, 0x6c7c56,
+  // 冷青（科技屏幕、登记桩、警戒指示）
+  0x0e2a2e, 0x1a4248, 0x286068, 0x48a0a8, 0x90d0cc,
+  // 月光银（金属高光、湿地面反射）
+  0x3a5862, 0x567888, 0x78a0b0,
   // 信号绿（闸门开启灯）
-  0x1e3a24, 0x3f6b42, 0x7ac47a,
+  0x122018, 0x285030, 0x50a858,
   // 警示红（闸门红灯）
-  0x4a1a18, 0x7c2e29, 0xc04535,
+  0x2e1210, 0x602622, 0xb83c30,
   // 暖灰（混凝土、灰泥墙）
-  0x8a8378,
+  0x706858,
 ];
 const PAL_N = PALETTE_HEX.length;
 /** 调色板查找表的边长：32³ 足够细，抖动后看不出色阶断层 */
 const LUT_N = 32;
-/** 描边颜色：设定集"影"色再压暗一档。不用纯黑 —— 纯黑勾线在雨夜里像贴上去的网格 */
-const LINE_HEX = 0x0e141a;
+/** 描边颜色：深青黑，与 lazygunner 场景底色吻合；不用纯黑 —— 纯黑勾线在暗场里像贴上去的网格 */
+const LINE_HEX = 0x07100e;
 
 /**
  * 把调色板量化预烘成 3D 查找表：每格存"离它最近的调色板颜色"。
@@ -354,12 +357,12 @@ export class PostFX {
       tPalLut: { value: this.palLut },
       uInvVP: { value: this.invVP }, uWorldRect: { value: this.visionRect }, uVision: { value: 0 },
       uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uExposure: { value: 1 }, uSat: { value: 1 }, uVib: { value: 0.35 },
-      // 三路色彩平衡：暗部冷、中间调略偏橄榄、高光暖；uLiftS 抬一点暗部避免死黑
-      uBalS: { value: new THREE.Vector3(0.94, 0.99, 1.07) }, uBalM: { value: new THREE.Vector3(1.0, 1.02, 0.96) },
-      uBalH: { value: new THREE.Vector3(1.05, 0.99, 0.87) }, uLiftS: { value: new THREE.Vector3(0.024, 0.033, 0.042) },
-      uStatic: { value: 0 }, uStaticT: { value: 0 }, uFlash: { value: 0 }, uDesat: { value: 0 }, uVig: { value: 0.8 }, uBloom: { value: 0.8 },
+      // 三路色彩平衡：暗部深青绿（lazygunner 墙体色调）、中间调微暖绿、高光琥珀暖
+      uBalS: { value: new THREE.Vector3(0.88, 1.04, 1.08) }, uBalM: { value: new THREE.Vector3(0.96, 1.05, 0.98) },
+      uBalH: { value: new THREE.Vector3(1.08, 1.0, 0.82) }, uLiftS: { value: new THREE.Vector3(0.010, 0.022, 0.028) },
+      uStatic: { value: 0 }, uStaticT: { value: 0 }, uFlash: { value: 0 }, uDesat: { value: 0 }, uVig: { value: 0.8 }, uBloom: { value: 0.75 },
       uTilt: { value: 1 }, uTiltPx: { value: 3.2 }, uFocusY: { value: 0.5 }, uDither: { value: 1 }, uFlashes: { value: 1 },
-      uPixel: { value: 1 }, uOutline: { value: 1 }, uEdge: { value: 0.26 }, uPalette: { value: 1 }, uPalSpread: { value: 0.055 },
+      uPixel: { value: 1 }, uOutline: { value: 1 }, uEdge: { value: 0.24 }, uPalette: { value: 1 }, uPalSpread: { value: 0.08 },
       uProj: { value: new THREE.Vector3(1, 140, 1) }, uFlashColor: { value: new THREE.Color() }, uLine: { value: line },
     });
 
@@ -549,7 +552,7 @@ export class PostFX {
       r.readRenderTargetPixels(this.rtLuma, 3, 3, 1, 1, this.lumaPixel);
       const luma = this.lumaPixel[0] / 255;
       if (luma > 0.001) {
-        const targetLuma = 0.35;
+        const targetLuma = 0.28;  // darker target → scene stays in deep teal register, not washed out
         const targetEV = Math.log2(targetLuma / luma);
         const clampedEV = Math.max(-1.5, Math.min(1.5, targetEV));
         // 缓慢收敛，避免场景变化时曝光跳变（dt 通常 0.016 s）
