@@ -15,11 +15,12 @@ import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
 import { Rain, Ripples, Halos, Effects, WindowLight, blobTexture } from '../art/FX';
 import { GroundFog, Lightning, Steam, Arcs, Motes, WeatherUniforms } from '../art/Weather';
+import { ParticleSystem } from '../art/Particles';
 import { Vision } from '../art/Vision';
 import { SharedUniforms, disposeMats } from '../art/Mat';
 import { disposeTextures } from '../art/Textures';
 import type { AudioEngine } from '../audio/AudioEngine';
-import type { Settings } from './Settings';
+import { getSettings, type Settings } from './Settings';
 
 const ELEV = 55 * Math.PI / 180;
 export const CAM_YAW = -0.38;                 // 略微偏转，露出建筑侧面
@@ -51,6 +52,7 @@ export class GameView {
   private steam: Steam;
   private arcs: Arcs;
   private motes: Motes;
+  private particles!: ParticleSystem;
   private moon: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private pool: THREE.PointLight[] = [];
@@ -151,6 +153,10 @@ export class GameView {
     this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
     this.scene.add(this.winLight.mesh);
 
+    // v2.1：GPU 粒子系统（雨溅、火花、扫描波、纸页、电弧等一次性事件粒子）
+    this.particles = new ParticleSystem(getSettings().quality);
+    this.scene.add(this.particles.mesh);
+
     this.post = new PostFX(this.renderer);
 
     // ── CC0 HDRI（Poly Haven · Moonless Golf · Greg Zaal）──
@@ -187,6 +193,8 @@ export class GameView {
     const P = this.post.state;
     P.dither = s.dither; P.crt = s.crt; P.grain = s.grain; P.flashes = s.flashes;
     P.pixel = s.pixel; P.outline = s.outline; P.palette = s.palette;
+    P.autoExposure = s.autoExposure;
+    this.post.setKawase(s.kawaseBloom);
     SharedUniforms.uCloud.value = s.lights ? 1 : 0;
     this.post.setQuality(s.quality);
     this.moon.castShadow = s.quality !== 'low';
@@ -238,6 +246,8 @@ export class GameView {
     this.motes.update(this.time, this.focus);
     this.steam.update(this.time, dt);
     this.arcs.update(this.time, dt);
+    this.particles.update(dt);
+    this.particles.setResolution(this.post.size.w, this.post.size.h);
     // 环境可动道具：风向袋、钟摆、排风扇、信号臂、阀门、吊灯、排水沟…
     const anims = this.world.animators;
     if (anims) for (let i = 0; i < anims.length; i++) anims[i](this.time, dt);
@@ -650,7 +660,10 @@ export class GameView {
         break;
       }
       case 'taskTick': if (play && me && Math.hypot(me.x - (st.tasks.find(t => t.id === e.id)?.x ?? 99), me.z - (st.tasks.find(t => t.id === e.id)?.z ?? 99)) < 3) A?.taskTick(); break;
-      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); this.fx.steam(e.x, 1.3, e.z, 1.1); if (play) A?.taskDone(); break;
+      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); this.fx.steam(e.x, 1.3, e.z, 1.1); if (play) A?.taskDone();
+        this.particles.emit({ type: 'spark', x: e.x, y: 1.6, z: e.z });
+        this.particles.emit({ type: 'paper', x: e.x, y: 1.2, z: e.z });
+        break;
       case 'exitsPowered': if (play) A?.exitsOpen(); for (const x of st.exits) this.fx.ring(x.x, x.z, 6, 0xe1b65b, 1.6); break;
       case 'gateOpen': { const x = st.exits.find(g => g.id === e.exitId); if (x) { this.fx.ring(x.x, x.z, 8, 0x7ac47a, 1.8); this.fx.burst(x.x, 2.5, x.z, 0x9ff0a0, 30); } break; }
       case 'swing': { const u = st.units.find(u => u.id === e.id); if (u && this.vol(u.x, u.z) > 0.1 && play) A?.swing(); break; }
@@ -671,7 +684,9 @@ export class GameView {
       case 'removed': { const u = st.units.find(u => u.id === e.id); if (u) this.fx.ring(u.x, u.z, 5, 0x78b8b5, 2.2); if (play) A?.down(); break; }
       case 'rescued': case 'healed': case 'freed': { const u = st.units.find(u => u.id === e.id); if (u) this.fx.ring(u.x, u.z, 2.4, 0xf0e2b8, 0.9); break; }
       case 'escaped': if (play) A?.escape(); break;
-      case 'scan': this.fx.ring(e.x, e.z, e.r, 0x78b8b5, 1.4); this.fx.ring(e.x, e.z, e.r * 0.6, 0x78b8b5, 1.0); if (play) A?.scan(); break;
+      case 'scan': this.fx.ring(e.x, e.z, e.r, 0x78b8b5, 1.4); this.fx.ring(e.x, e.z, e.r * 0.6, 0x78b8b5, 1.0); if (play) A?.scan();
+        this.particles.emit({ type: 'scan_wave', x: e.x, y: 0.3, z: e.z, radius: e.r });
+        break;
       case 'lock': { const t = st.tasks.find(t => t.id === e.taskId); if (t) { this.fx.ring(t.x, t.z, 2.5, 0x78b8b5, 0.8); this.arcs.strike(t.x, 1.9, t.z); if (play) A?.zap(0.5); } break; }
       case 'hideIn': case 'lockerOpen': this.lockerAnim.set(e.lockerId, 0.5); break;
       case 'skillResult': if (play) { if (e.ok) A?.uiClick(); else { this.shake = Math.min(1, this.shake + 0.3); A?.hit(); } } break;
@@ -689,6 +704,7 @@ export class GameView {
     this.rain.dispose(); this.ripples.dispose(); this.halos.dispose(); this.fx.dispose();
     this.winLight.dispose(); this.lanternHalo.material.dispose();
     this.fog.dispose(); this.steam.dispose(); this.arcs.dispose(); this.motes.dispose(); this.lightning.dispose();
+    this.particles.dispose();
     this.vision.dispose();
     this.post.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry) m.geometry.dispose(); });

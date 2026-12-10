@@ -16,6 +16,11 @@ export interface Settings {
   palette: boolean;      // 调色板量化（有限色数 + 有序抖动）
   vision: boolean;       // 有限视野：视线外的区域压暗，探索过的区域保留记忆
   lights: boolean;       // 动态光影：云影、窗光地面光斑、手提灯
+  // ── v2.1 新增 ──
+  smaa: boolean;         // SMAA 抗锯齿（medium/high 默认开）
+  autoExposure: boolean; // 自动曝光（场景亮度变化时 EV 缓慢收敛）
+  kawaseBloom: boolean;  // 双重 Kawase 泛光（比 Gaussian 更高效）
+  particles: boolean;    // GPU 粒子特效（雨溅、蒸汽、火花等）
   volume: number;        // 0–1
   muted: boolean;
   showHints: boolean;    // 交互提示文字
@@ -34,6 +39,7 @@ function detectQuality(): Quality {
 export const DEFAULT_SETTINGS: Settings = {
   quality: detectQuality(), dither: true, crt: true, grain: true,
   flashes: true, shake: true, pixel: true, outline: true, palette: true, vision: true, lights: true,
+  smaa: true, autoExposure: true, kawaseBloom: true, particles: true,
   volume: 0.8, muted: false, showHints: true,
 };
 

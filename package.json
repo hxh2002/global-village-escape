@@ -1,6 +1,6 @@
 {
   "name": "escape-earth-village",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "逃离地球村 Escape from the Global Village — 移动端优先的 4v1 非对称轻恐怖游戏（Three.js）",
   "scripts": {

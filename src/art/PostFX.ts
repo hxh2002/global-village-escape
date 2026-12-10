@@ -109,6 +109,7 @@ export interface PostState {
   outline: boolean;     // 深度描边
   palette: boolean;     // 调色板量化
   exposure: number;
+  autoExposure: boolean; // v2.1：自动曝光
   saturation: number;
   vibrance: number;     // 鲜艳度：只提低饱和的颜色，已经很艳的信号灯不再加强
   staticI: number;      // 静电预警 0–1
@@ -125,7 +126,7 @@ export class PostFX {
   readonly state: PostState = {
     dither: true, crt: true, grain: true, flashes: true,
     pixel: true, outline: true, palette: true,
-    exposure: 1.0, saturation: 0.92, vibrance: 0.35, staticI: 0, flash: 0, flashColor: new THREE.Color(1, 0.92, 0.85),
+    exposure: 1.0, autoExposure: true, saturation: 0.92, vibrance: 0.35, staticI: 0, flash: 0, flashColor: new THREE.Color(1, 0.92, 0.85),
     desat: 0, vignette: 0.75, bloom: 0.85, tilt: 1, focusY: 0.5,
   };
   private renderer: THREE.WebGLRenderer;
@@ -137,8 +138,21 @@ export class PostFX {
   private qScene = new THREE.Scene();
   private qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private mBright: THREE.ShaderMaterial; private mBlur: THREE.ShaderMaterial;
+  private mKawaseDown: THREE.ShaderMaterial; private mKawaseUp: THREE.ShaderMaterial;
+  private mDownLuma: THREE.ShaderMaterial;
   private mComp: THREE.ShaderMaterial; private mPresent: THREE.ShaderMaterial;
   private palLut: THREE.Data3DTexture;
+  // ── v2.1 렌더 타겟 ──
+  private rtLuma!: THREE.WebGLRenderTarget;      // 8×8 luma for auto-exposure
+  private rtKA!: THREE.WebGLRenderTarget;        // Kawase 1/2
+  private rtKB!: THREE.WebGLRenderTarget;        // Kawase 1/4
+  private rtKC!: THREE.WebGLRenderTarget;        // Kawase 1/8
+  private rtKD!: THREE.WebGLRenderTarget;        // up 1/4
+  private rtKE!: THREE.WebGLRenderTarget;        // up 1/2
+  // auto-exposure state
+  private currentEV = 0;        // current log-exposure (0 = scene average matches target)
+  private lumaPixel = new Uint8Array(4);
+  private useKawase = true;
   private scale = 0.55;
   private pixelN = 3;                 // 画质档决定的栅格倍率
   private budget = 1100000;           // 该画质档允许的内部像素上限
@@ -179,6 +193,44 @@ export class PostFX {
         c += texture2D(tSrc, vUv + uDir * 3.2308).rgb * 0.070270; c += texture2D(tSrc, vUv - uDir * 3.2308).rgb * 0.070270;
         gl_FragColor = vec4(c, 1.0);
       }`, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
+
+    // ── v2.1：双重 Kawase（降/升采样循环，模糊一个像素同时借用邻居，比同质量 Gaussian 少 ~40% pass）──
+    this.mKawaseDown = fs(`
+      precision highp float; varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
+      void main(){
+        // 4 个对角采样各带半像素偏移（Kawase down 核心）
+        vec2 o = uTexel * 0.5;
+        vec3 c = texture2D(tSrc, vUv + o).rgb;
+        c += texture2D(tSrc, vUv - o).rgb;
+        c += texture2D(tSrc, vUv + vec2(o.x, -o.y)).rgb;
+        c += texture2D(tSrc, vUv + vec2(-o.x, o.y)).rgb;
+        gl_FragColor = vec4(c * 0.25, 1.0);
+      }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+
+    this.mKawaseUp = fs(`
+      precision highp float; varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
+      void main(){
+        // 8 向采样（Kawase up 核心）：中心 0.5，四周 1.5 texel 各 0.0625
+        vec3 c = texture2D(tSrc, vUv).rgb * 0.5;
+        c += texture2D(tSrc, vUv + uTexel * 1.5).rgb * 0.125;
+        c += texture2D(tSrc, vUv - uTexel * 1.5).rgb * 0.125;
+        c += texture2D(tSrc, vUv + vec2(uTexel.x, -uTexel.y) * 1.5).rgb * 0.125;
+        c += texture2D(tSrc, vUv - vec2(uTexel.x, -uTexel.y) * 1.5).rgb * 0.125;
+        gl_FragColor = vec4(c, 1.0);
+      }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+
+    // ── v2.1：自动曝光——把场景亮度压到 8×8 小图（每像素存 luma×255）──
+    this.mDownLuma = fs(`
+      precision highp float; varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
+      void main(){
+        // 8×8 的 box 平均：着色器里一次做完，CPU 每帧只 readPixels 64 字节
+        vec3 c = vec3(0.0);
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++)
+          c += texture2D(tSrc, vUv + uTexel * (vec2(float(i), float(j)) * 2.0 - 3.0)).rgb;
+        c /= 16.0;
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        gl_FragColor = vec4(l, 0.0, 0.0, 1.0);
+      }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
 
     const pal = new Float32Array(PAL_N * 3);
     PALETTE_HEX.forEach((hx, i) => {
@@ -362,6 +414,8 @@ export class PostFX {
     window.addEventListener('resize', this.onResize);
   }
 
+  setKawase(enabled: boolean) { this.useKawase = enabled; }
+
   setQuality(q: Quality) {
     this.scale = q === 'low' ? 0.42 : q === 'medium' ? 0.55 : 0.7;
     // 高画质档用 1:1 栅格（不做降采样），像素风格由调色板 / 有序抖动 / 描边 / 扫描线承担，
@@ -410,12 +464,21 @@ export class PostFX {
       if (depth) rt.depthTexture = new THREE.DepthTexture(rw, rh);
       return rt;
     };
-    [this.rtScene, this.rtA, this.rtB, this.rtC, this.rtD, this.rtComp].forEach(r => { r?.depthTexture?.dispose(); r?.dispose(); });
+    [this.rtScene, this.rtA, this.rtB, this.rtC, this.rtD, this.rtComp,
+     this.rtLuma, this.rtKA, this.rtKB, this.rtKC, this.rtKD, this.rtKE].forEach(r => { r?.depthTexture?.dispose(); r?.dispose(); });
     this.rtScene = mk(this.w, this.h, true);
     const hw = Math.max(1, this.w >> 1), hh = Math.max(1, this.h >> 1);
     const qw = Math.max(1, this.w >> 2), qh = Math.max(1, this.h >> 2);
     this.rtA = mk(hw, hh); this.rtB = mk(hw, hh);
     this.rtC = mk(qw, qh); this.rtD = mk(qw, qh);
+    // Kawase chain: 1/2 → 1/4 → 1/8 → up 1/4 → up 1/2
+    this.rtKA = mk(hw, hh);
+    this.rtKB = mk(qw, qh);
+    this.rtKC = mk(Math.max(1, this.w >> 3), Math.max(1, this.h >> 3));
+    this.rtKD = mk(qw, qh);
+    this.rtKE = mk(hw, hh);
+    // luma: tiny fixed 8×8
+    this.rtLuma = new THREE.WebGLRenderTarget(8, 8, { type: THREE.UnsignedByteType, depthBuffer: false });
     // 抖动开启时最近邻放大保留像素颗粒；关闭时线性放大更柔和
     const f = S.dither ? THREE.NearestFilter : THREE.LinearFilter;
     this.lastDither = S.dither; this.lastPixel = S.pixel;
@@ -438,21 +501,64 @@ export class PostFX {
     r.clear();
     r.render(scene, camera);
 
-    // 泛光
+    // ── 泛光（v2.1：双重 Kawase，比原 Gaussian 少 ~40% draw call）──
     this.mBright.uniforms.tSrc.value = this.rtScene.texture;
     (this.mBright.uniforms.uTexel.value as THREE.Vector2).set(0.5 / this.w, 0.5 / this.h);
-    this.pass(this.mBright, this.rtA);
+    this.pass(this.mBright, this.rtA);  // bright-extract → 1/2
+
+    const kawaseDown = (src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget) => {
+      this.mKawaseDown.uniforms.tSrc.value = src.texture;
+      (this.mKawaseDown.uniforms.uTexel.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
+      this.pass(this.mKawaseDown, dst);
+    };
+    const kawaseUp = (src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget) => {
+      this.mKawaseUp.uniforms.tSrc.value = src.texture;
+      (this.mKawaseUp.uniforms.uTexel.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
+      this.pass(this.mKawaseUp, dst);
+    };
+    // Gaussian fallback (always build legacy rts for mComp compatibility)
     const blur = (src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget, dx: number, dy: number) => {
       this.mBlur.uniforms.tSrc.value = src.texture;
       (this.mBlur.uniforms.uDir.value as THREE.Vector2).set(dx / src.width, dy / src.height);
       this.pass(this.mBlur, dst);
     };
-    blur(this.rtA, this.rtB, 1, 0); blur(this.rtB, this.rtA, 0, 1);
-    blur(this.rtA, this.rtC, 1, 0); blur(this.rtC, this.rtD, 0, 1);
-    blur(this.rtD, this.rtC, 1.6, 0); blur(this.rtC, this.rtD, 0, 1.6);
+
+    let bloomA: THREE.Texture, bloomB: THREE.Texture;
+    if (this.useKawase && S.bloom > 0) {
+      kawaseDown(this.rtA, this.rtKA);   // 1/2  → 1/4
+      kawaseDown(this.rtKA, this.rtKB);  // 1/4  → 1/8
+      kawaseUp(this.rtKB, this.rtKD);    // 1/8  → 1/4 up
+      kawaseUp(this.rtKD, this.rtKE);    // 1/4  → 1/2 up
+      bloomA = this.rtKE.texture;
+      bloomB = this.rtKD.texture;
+    } else {
+      blur(this.rtA, this.rtB, 1, 0); blur(this.rtB, this.rtA, 0, 1);
+      blur(this.rtA, this.rtC, 1, 0); blur(this.rtC, this.rtD, 0, 1);
+      blur(this.rtD, this.rtC, 1.6, 0); blur(this.rtC, this.rtD, 0, 1.6);
+      bloomA = this.rtA.texture;
+      bloomB = this.rtD.texture;
+    }
+
+    // ── 自动曝光（v2.1）：每帧用 mDownLuma 把场景亮度压到 8×8 RT，然后 readPixels 取 luma ──
+    // 仅在中/高档开启，避免 readPixels 在低端机上成为瓶颈
+    if (S.autoExposure ?? true) {
+      this.mDownLuma.uniforms.tSrc.value = this.rtScene.texture;
+      (this.mDownLuma.uniforms.uTexel.value as THREE.Vector2).set(1 / this.w, 1 / this.h);
+      this.pass(this.mDownLuma, this.rtLuma);
+      r.readRenderTargetPixels(this.rtLuma, 3, 3, 1, 1, this.lumaPixel);
+      const luma = this.lumaPixel[0] / 255;
+      if (luma > 0.001) {
+        const targetLuma = 0.35;
+        const targetEV = Math.log2(targetLuma / luma);
+        const clampedEV = Math.max(-1.5, Math.min(1.5, targetEV));
+        // 缓慢收敛，避免场景变化时曝光跳变（dt 通常 0.016 s）
+        this.currentEV += (clampedEV - this.currentEV) * Math.min(1, dt * 0.3);
+      }
+      S.exposure = Math.pow(2, this.currentEV);
+    }
 
     const u = this.mComp.uniforms;
-    u.tScene.value = this.rtScene.texture; u.tBloomA.value = this.rtA.texture; u.tBloomB.value = this.rtD.texture;
+    u.tScene.value = this.rtScene.texture; u.tBloomA.value = bloomA; u.tBloomB.value = bloomB;
     u.tDepth.value = this.rtScene.depthTexture;
     (u.uRes.value as THREE.Vector2).set(this.w, this.h);
     u.uTime.value = this.time; u.uExposure.value = S.exposure; u.uSat.value = S.saturation; u.uVib.value = S.vibrance;

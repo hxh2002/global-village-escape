@@ -7,6 +7,7 @@
  * 流程：菜单 → 简报 → 对局（可暂停）→ 结算 → 再来一局 / 菜单
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { GameLogic, type MatchState, type Role } from './core/GameLogic';
 import { GameView } from './core/GameView';
 import { consumeInput, attachKeyboard, input } from './core/InputState';
@@ -15,6 +16,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { MainMenu } from './ui/MainMenu';
 import { GameHUD } from './ui/GameHUD';
 import { Briefing, PauseMenu, SettingsPanel, ResultScreen } from './ui/Screens';
+import { PerfOverlay } from './ui/PerfOverlay';
 import { injectGlobalUIStyles } from './ui/theme';
 
 type Screen = 'menu' | 'briefing' | 'game' | 'result';
@@ -35,6 +37,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [hud, setHud] = useState<MatchState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [glRenderer, setGlRenderer] = useState<THREE.WebGLRenderer | null>(null);
 
   injectGlobalUIStyles();
   screenRef.current = screen;
@@ -47,6 +50,7 @@ export default function App() {
     try { view = new GameView(canvas); }
     catch (e) { setError('当前浏览器无法启动 WebGL2 渲染。请更换浏览器或开启硬件加速。'); console.error(e); return; }
     viewRef.current = view;
+    setGlRenderer(view.renderer);
     view.applySettings(getSettings());
     const unsubS = subscribeSettings(s => { view.applySettings(s); audioRef.current?.setMuted(s.muted); audioRef.current?.setVolume(s.volume); });
 
@@ -162,6 +166,7 @@ export default function App() {
       {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && hud && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role); }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel onClose={() => { click(); setShowSettings(false); }} />}
+      <PerfOverlay renderer={glRenderer} />
     </div>
   );
 }

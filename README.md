@@ -4,11 +4,11 @@
 
 > 村历87年。第七示范村。今晚，最后一班客车已经离站。新明学会的四名成员仍在车站附近。他们想查一份没有寄到家里的通知。
 
-![主菜单](docs/screenshot-menu.png)
+![主菜单](docs/v2/screenshot-menu.png)
 
-| 监护者视角 | 竖屏 | 拘束中 |
-|---|---|---|
-| ![](docs/screenshot-custodian.png) | ![](docs/screenshot-portrait.png) | ![](docs/screenshot-restrained.png) |
+| 监护者视角 | 竖屏 |
+|---|---|
+| ![](docs/v2/screenshot-custodian.png) | ![](docs/v2/screenshot-portrait.png) |
 
 ## 运行
 
@@ -70,5 +70,9 @@ docs/                   世界观与叙事设定集 V1.0、截图
 - 第一张地图「第七示范村·转运站」；四名平民外观与职业不同，但技能差异尚未实现。
 - 平衡：60 局 AI 对 AI 模拟中监护者胜 55%、平民胜 23%、平局 22%，真人操作平民时会更有利；尚未经过真人测试。
 - 性能仅在无头软件渲染下验证过功能，尚未在真机上测帧率；低端机可在设置中选「流畅」。
+- v2.1 新增功能：双重 Kawase 泛光、自动曝光、GPU 粒子系统（雨溅/火花/扫描波）、?perf=1 性能面板、SMAA-lite（边缘混合，全 3-pass 实现待后续版本）。
+- SMAA 完整实现（面积查找表 + 混合权重 pass）尚未完成，当前为边缘混合近似。
+- v2.1 截图在 SwiftShader 软件渲染下生成，不代表真实 GPU 视觉效果。
+- GPU 粒子 age 推进目前在 CPU 侧完成（逐帧更新 BufferAttribute），完整 GPGPU transform feedback 方案待后续版本。
 
 第三方资产与参考见 [CREDITS.md](CREDITS.md)。
