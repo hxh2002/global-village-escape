@@ -3,56 +3,26 @@
  * 证据册封面 + 电报式开场 + 阵营入口；「行动规则」「新明学会名册」以纸页浮层打开。
  * 文案取自设定集 附录A 与 §4.1/§4.2 的公开内容，不含任何内部设定。
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Role } from '../core/GameLogic';
-import { C, FONT, alpha, paperCard, ruledPaper, stamp, enamelPlaque, backdrop, smallLabel, injectGlobalUIStyles } from './theme';
+import { C, FONT, alpha, paperCard, ruledPaper, stamp, enamelPlaque, smallLabel, injectGlobalUIStyles } from './theme';
 import { useOrientation } from './useOrientation';
+import { Overlay } from './Overlay';
+import { Station } from './Station';
+import { StationPlan } from './StationPlan';
 
-const INTRO = [
-  '村历87年。第七示范村。',
-  '今晚，最后一班客车已经离站。新明学会的四名成员仍在车站附近。他们想查一份没有寄到家里的通知。',
-  '选择平民，与队友完成行动并撤离；或选择人类阵营的监护者，巡查设施、阻止未经许可的行动。',
-];
-const INTRO_LEN = INTRO.reduce((n, p) => n + p.length, 0);
-
-type Tab = 'main' | 'rules' | 'roster';
-
-// ── 打字机 ───────────────────────────────────────────────────────────
-function useTypewriter(total: number, cps: number): [number, () => void] {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (n >= total) return;
-    const id = window.setTimeout(() => setN(v => Math.min(total, v + 1)), 1000 / cps);
-    return () => window.clearTimeout(id);
-  }, [n, total, cps]);
-  return [n, () => setN(total)];
-}
+type Tab = 'main' | 'rules' | 'archive';
 
 function Telegram() {
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const [n, skip] = useTypewriter(INTRO_LEN, reduced ? 10000 : 38);
-  let left = n;
-  const done = n >= INTRO_LEN;
   return (
-    <div onClick={skip} role="note" aria-label={INTRO.join('')}
-      style={{ ...paperCard({ padding: 0, cursor: done ? 'default' : 'pointer' }), overflow: 'hidden' }}>
-      <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: `1px solid ${alpha(C.ink, 0.5)}`, fontSize: 11 }}>
-        <div style={{ padding: '5px 10px', background: alpha(C.rust, 0.85), color: C.cream, fontFamily: FONT.title, fontWeight: 900, letterSpacing: '0.3em' }}>电报</div>
-        <div style={{ padding: '5px 10px', flex: 1, ...smallLabel(C.inkDim), display: 'flex', alignItems: 'center' }}>TELEGRAM · 第七示范村电报所</div>
-        <div style={{ padding: '5px 10px', borderLeft: `1px solid ${alpha(C.ink, 0.35)}`, ...smallLabel(C.inkDim), display: 'flex', alignItems: 'center' }}>No.0087</div>
+    <div role="note" style={paperCard({ overflow: 'hidden' })}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: `1px solid ${alpha(C.ink, 0.5)}` }}>
+        <b style={{ padding: '5px 12px', background: C.rustDark, color: C.cream, letterSpacing: '0.18em', fontSize: 12 }}>电报</b>
+        <span style={smallLabel(C.inkSoft)}>第七示范村电报所</span>
+        <span style={smallLabel(C.inkSoft, { marginLeft: 'auto', marginRight: 14 })}>No.0087</span>
       </div>
-      <div aria-hidden="true" style={{ ...ruledPaper(24, 26), padding: '6px 14px 10px 36px', fontSize: 14, lineHeight: '24px', minHeight: 24 * 5 + 16 }}>
-        {INTRO.map((p, i) => {
-          const show = p.slice(0, Math.max(0, left));
-          left -= p.length;
-          if (!show && i > 0) return null;
-          const typingHere = !done && left < 0 && left + p.length >= 0;
-          return (
-            <p key={i} style={{ margin: 0, fontWeight: i === 0 ? 700 : 400, letterSpacing: i === 0 ? '0.12em' : '0.02em' }}>
-              {show}{typingHere && <span className="eev-caret">▍</span>}
-            </p>
-          );
-        })}
+      <div style={{ ...ruledPaper(24, 21), padding: '0 16px 9px 30px', fontSize: 14, lineHeight: '24px' }}>
+        今晚，最后一班客车已经离站。新明学会的四名成员仍在车站附近。他们想查一份没有寄到家里的通知。
       </div>
     </div>
   );
@@ -65,7 +35,7 @@ function LedgerCover({ compact }: { compact: boolean }) {
   });
   return (
     <div style={{
-      position: 'relative', borderRadius: '3px 8px 8px 3px', padding: compact ? '18px 18px 18px 40px' : '26px 26px 26px 50px',
+      position: 'relative', borderRadius: '3px 8px 8px 3px', padding: compact ? '12px 12px 12px 30px' : '20px 20px 20px 42px',
       background:
         'repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 4px),' +
         'repeating-linear-gradient(-45deg, rgba(0,0,0,0.07) 0 2px, transparent 2px 4px),' +
@@ -74,24 +44,25 @@ function LedgerCover({ compact }: { compact: boolean }) {
     }}>
       {/* 书脊 */}
       <div aria-hidden="true" style={{
-        position: 'absolute', left: 0, top: 0, bottom: 0, width: compact ? 24 : 30, borderRadius: '3px 0 0 3px',
+        position: 'absolute', left: 0, top: 0, bottom: 0, width: compact ? 20 : 28, borderRadius: '3px 0 0 3px',
         background: 'linear-gradient(90deg, #0a1612 0%, #132220 60%, #0c1a16 100%)',
         borderRight: `1px dashed ${alpha(C.paper, 0.35)}`,
       }} />
       <div aria-hidden="true" style={corner({ right: 0, top: 0, borderTopRightRadius: 8 }, 'polygon(0 0, 100% 0, 100% 100%)')} />
       <div aria-hidden="true" style={corner({ right: 0, bottom: 0, borderBottomRightRadius: 8 }, 'polygon(100% 0, 100% 100%, 0 100%)')} />
 
-      <div style={{ ...paperCard({ padding: compact ? '14px 16px' : '20px 24px', textAlign: 'center' }), position: 'relative' }}>
+      <div style={{ ...paperCard({ padding: compact ? '12px' : '16px 20px', textAlign: 'center', containerType: 'inline-size' }), position: 'relative' }}>
         <div style={{ ...smallLabel(C.inkDim, { fontSize: 11, letterSpacing: '0.3em', textTransform: 'none' }), fontFamily: FONT.body }}>村历87年 · 第七示范村</div>
         <div style={{ height: 1, background: alpha(C.ink, 0.4), margin: '8px 0 10px' }} />
         <h1 style={{
           margin: 0, fontFamily: FONT.title, fontWeight: 900, color: C.ink,
-          fontSize: compact ? 'clamp(34px, 11vw, 46px)' : 'clamp(40px, 5.2vw, 60px)', letterSpacing: '0.14em', textIndent: '0.14em', lineHeight: 1.1,
+          fontSize: 'min(17cqw, 64px)', letterSpacing: '0.14em', textIndent: '0.14em', lineHeight: 1.1,
           textShadow: `1px 1px 0 ${alpha(C.paperLight, 0.8)}`,
         }}>逃离地球村</h1>
-        <div style={{ ...smallLabel(C.rustDark, { fontSize: compact ? 10 : 12, letterSpacing: '0.24em', marginTop: 8 }) }}>Escape from the Global Village</div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, ...smallLabel(C.inkDim, { fontSize: 10 }) }}>
-          <span>卷 一</span><span>行动记录册</span><span>GV-01</span>
+        <div style={{ ...smallLabel(C.rustDark, { fontSize: 'clamp(10px, 3.2cqw, 13px)', letterSpacing: '0.12em', margin: '6px 0 12px' }) }}>Escape from the Global Village</div>
+        <Station />
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, ...smallLabel(C.inkDim, { fontSize: 10 }) }}>
+          <span>卷 一</span><span>行动证据册</span><span>GV-01</span>
         </div>
       </div>
     </div>
@@ -99,9 +70,9 @@ function LedgerCover({ compact }: { compact: boolean }) {
 }
 
 // ── 菜单按钮 ─────────────────────────────────────────────────────────
-function RoleButton({ title, sub, tag, dark, onClick, autoFocus }: { title: string; sub: string; tag: string; dark: boolean; onClick: () => void; autoFocus?: boolean }) {
+function RoleButton({ title, sub, tag, dark, onClick }: { title: string; sub: string; tag: string; dark: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="eev-btn" onClick={onClick} autoFocus={autoFocus} style={{
+    <button type="button" className="eev-btn" onClick={onClick} style={{
       display: 'flex', alignItems: 'stretch', width: '100%', minHeight: 64, textAlign: 'left', padding: 0, overflow: 'hidden', borderRadius: 3,
       ...(dark
         ? { background: `linear-gradient(180deg, ${C.coal}, ${C.coalDark})`, color: C.cream, border: `1px solid ${alpha(C.cream, 0.55)}`, boxShadow: '0 6px 16px rgba(0,0,0,0.45)' }
@@ -114,7 +85,7 @@ function RoleButton({ title, sub, tag, dark, onClick, autoFocus }: { title: stri
         fontFamily: FONT.title, fontWeight: 900, fontSize: 15, writingMode: 'vertical-rl', letterSpacing: '0.3em',
       }}>{tag}</span>
       <span style={{ flex: 1, padding: '10px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 3 }}>
-        <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '0.1em' }}>{title}</span>
+        <span style={{ fontSize: 'clamp(16px, 2vw, 18px)', fontWeight: 800, letterSpacing: '0.06em' }}>{title}</span>
         <span style={{ fontSize: 12, letterSpacing: '0.15em', color: dark ? alpha(C.cream, 0.7) : C.inkDim }}>{sub}</span>
       </span>
       <span aria-hidden="true" style={{ alignSelf: 'center', padding: '0 14px', fontSize: 20, opacity: 0.6 }}>→</span>
@@ -132,27 +103,20 @@ function SmallButton({ label, onClick }: { label: string; onClick: () => void })
 
 // ── 浮层：规则 / 名册 ─────────────────────────────────────────────────
 function Sheet({ title, code, onClose, children }: { title: string; code: string; onClose: () => void; children: ReactNode }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
   return (
-    <div className="eev-anim-fade" style={backdrop({ zIndex: 30, alignItems: 'flex-start' })} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="eev-anim-slide eev-scroll" onClick={e => e.stopPropagation()}
-        style={{ ...paperCard({ width: 'min(720px, 100%)', margin: 'auto 0', padding: 0 }), userSelect: 'text' }}>
+    <Overlay title={title} close={onClose}>
+      <div className="eev-anim-slide eev-scroll"
+        style={{ ...paperCard({ width: 'min(720px, 100%)', margin: 'auto 0', maxHeight: '100%', overflowY: 'auto' }), userSelect: 'text' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: `2px solid ${C.ink}`, position: 'sticky', top: 0, background: C.paperLight, zIndex: 1 }}>
           <span style={smallLabel(C.rustDark)}>{code}</span>
           <h2 style={{ margin: 0, flex: 1, fontFamily: FONT.title, fontSize: 20, fontWeight: 900, letterSpacing: '0.18em' }}>{title}</h2>
-          <button ref={closeRef} type="button" className="eev-btn" onClick={onClose} style={{
-            padding: '8px 14px', minHeight: 40, border: `1px solid ${C.ink}`, borderRadius: 3, fontSize: 14, background: alpha(C.paper, 0.6),
+          <button autoFocus type="button" className="eev-btn" onClick={onClose} style={{
+            padding: '8px 14px', minHeight: 44, border: `1px solid ${C.ink}`, borderRadius: 3, fontSize: 14, background: alpha(C.paper, 0.6),
           }}>返回</button>
         </div>
         <div style={{ padding: '14px 16px 18px' }}>{children}</div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -206,11 +170,11 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
       <h3 style={sectionTitle}>行动要点</h3>
       <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14, lineHeight: 1.8 }}>
         <li>场内有6处设施，任意完成4处后，两处出口通电。</li>
-        <li>操作设施时会出现节奏校验：指针进入黄色区域时按下。失误会发出声响。</li>
+        <li>操作设施时会出现节奏校验，指针进入黄区时再按交互。失误会发出声响。</li>
         <li>在通电的出口拉闸约12秒，闸门开启后即可撤离。</li>
         <li>监护者靠近时，「静电」仪表指针上扬、格数增加，画面边缘出现预警。</li>
-        <li>倒地的队友可以扶起；被拘束的队友须在倒计时结束前解救，否则将被转运。</li>
-        <li>结算：撤离3–4人，平民胜；2人，平局；0–1人，人类阵营胜。</li>
+        <li>倒地的队友可以扶起。被拘束的队友须在倒计时结束前解救，否则将被转运。</li>
+        <li>撤离3–4人，平民胜。撤离2人，平局。撤离0–1人，人类阵营胜。</li>
       </ol>
 
       <h3 style={sectionTitle}>操作</h3>
@@ -262,9 +226,20 @@ const MEMBERS: { name: string; job: string; reason: string; garb: Garb; no: stri
   { no: '04', name: '伊莱亚斯·科斯塔', job: '医务员', reason: '收到一份与实际病情对不上的转诊通知。', garb: { body: '#ECE8DC', accent: '#78B8B5', kind: 'coat' } },
 ];
 
-function RosterSheet({ onClose }: { onClose: () => void }) {
+function Archive({ onClose }: { onClose: () => void }) {
+  const [section, open] = useState(0);
   return (
-    <Sheet title="新明学会名册" code="附 · 乙" onClose={onClose}>
+    <Sheet title="档案馆" code="附 · 乙" onClose={onClose}>
+      <nav aria-label="档案分类" style={{ display: 'flex', gap: 5, marginBottom: 16 }}>
+        {['站区图','学会名册','设备记录'].map((label, i) =>
+          <button key={label} className="eev-btn" onClick={() => open(i)} aria-pressed={section===i}
+            style={{ flex: 1, border: `1px solid ${C.coal}`, padding: '0 3px', fontWeight: 700, fontSize: 14,
+              color: section===i ? C.cream : C.coal, background: section===i ? C.coal : 'transparent' }}>
+            {label}
+          </button>)}
+      </nav>
+      {section === 0 && <StationPlan />}
+      {section === 1 && <>
       <p style={{ margin: '0 0 10px', fontSize: 13, lineHeight: 1.7, color: C.inkSoft }}>
         第七示范村分会。地方读书学习小组，活动包括朗读、旧书整理、识字辅导与社区公益。成员之间早有职业或邻里联系。
       </p>
@@ -284,6 +259,8 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
         ))}
       </div>
 
+      </>}
+      {section === 2 && <>
       <h3 style={sectionTitle}>巡查记录 · 已登记监护设备</h3>
       <div style={{
         display: 'flex', gap: 12, padding: 12, background: `linear-gradient(180deg, ${C.coal}, ${C.coalDark})`, color: C.cream,
@@ -301,6 +278,7 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
           <div style={{ fontSize: 13, marginTop: 6, fontFamily: FONT.title, color: C.paper }}>「请出示出入证。」</div>
         </div>
       </div>
+      </>}
     </Sheet>
   );
 }
@@ -309,19 +287,21 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
 export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () => void }): JSX.Element {
   injectGlobalUIStyles();
   const { onStart, onSettings } = props;
-  const { portrait, w, safe } = useOrientation();
+  const { portrait: vertical, w, h, safe } = useOrientation();
+  const portrait = vertical || w < 650;
+  const shallow = !portrait && h < 500;
   const [tab, setTab] = useState<Tab>('main');
   const compact = portrait || w < 900;
   const back = () => setTab('main');
 
   const menu = (
-    <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : 340, flex: 'none', animationDelay: '0.15s' }}>
-      <div style={{ ...smallLabel(alpha(C.cream, 0.7)), marginBottom: 2 }}>选择身份 · SELECT</div>
-      <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} autoFocus />
-      <RoleButton title="以人类阵营巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
+    <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.15s' }}>
+      <div style={{ ...smallLabel(alpha(C.cream, 0.7)), marginBottom: 2 }}>选择身份　/　单人行动　4 对 1</div>
+      <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} />
+      <RoleButton title="以监护者身份巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
         <SmallButton label="行动规则" onClick={() => setTab('rules')} />
-        <SmallButton label="学会名册" onClick={() => setTab('roster')} />
+        <SmallButton label="档案馆" onClick={() => setTab('archive')} />
         <SmallButton label="设置" onClick={onSettings} />
       </div>
     </nav>
@@ -337,25 +317,25 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
       <div style={{
         minHeight: '100%', display: 'flex', flexDirection: portrait ? 'column' : 'row',
         alignItems: portrait ? 'stretch' : 'center', justifyContent: portrait ? 'flex-start' : 'space-between',
-        gap: portrait ? 14 : 32,
-        padding: `${safe.top + (portrait ? 18 : 22)}px ${safe.right + (portrait ? 16 : 40)}px ${safe.bottom + 34}px ${safe.left + (portrait ? 16 : 40)}px`,
+        gap: portrait ? 12 : w < 900 ? 16 : 32,
+        padding: `${safe.top + (portrait ? 18 : shallow ? 8 : 22)}px ${safe.right + (portrait || w < 900 ? 16 : 40)}px ${safe.bottom + 34}px ${safe.left + (portrait || w < 900 ? 16 : 40)}px`,
         maxWidth: portrait ? 520 : 1180, margin: '0 auto',
       }}>
-        <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 14, width: portrait ? '100%' : 'min(520px, 52vw)' }}>
-          <LedgerCover compact={compact} />
-          <Telegram />
+        <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: portrait ? '100%' : 'min(500px, 50vw)' }}>
+          <LedgerCover compact={compact || shallow} />
+          {!shallow && <Telegram />}
         </div>
         {portrait && <div style={{ flex: 1, minHeight: 4 }} />}
         {menu}
       </div>
 
-      <div style={{ position: 'fixed', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.1</div>
+      <div style={{ position: 'fixed', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>
       <div aria-hidden="true" style={{ position: 'fixed', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
       </div>
 
       {tab === 'rules' && <RulesSheet onClose={back} />}
-      {tab === 'roster' && <RosterSheet onClose={back} />}
+      {tab === 'archive' && <Archive onClose={back} />}
     </div>
   );
 }

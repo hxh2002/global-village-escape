@@ -17,14 +17,14 @@ export const C = {
   rule: '#B8A888',
   olive: '#5a7054',
   oliveDark: '#3a4e38',
-  coal: '#1e2e2c',         // 深青墨（原#303B44改为青绿底）
-  coalDark: '#141e1c',     // 更深青黑
+  coal: '#243840',
+  coalDark: '#13232B',     // 更深青黑
   rust: '#A45D48',
   rustDark: '#7E4434',
-  warn: '#d8a040',         // 琥珀暖（原 #E1B65B 加深，不偏黄）
-  cyan: '#48a0a8',         // 青绿（与新场景色温一致）
-  shadow: '#070e0c',       // 深青黑背景
-  enamel: '#1a3530',       // 青色搪瓷
+  warn: '#E5B760',
+  cyan: '#85CCC0',         // 青绿（与新场景色温一致）
+  shadow: '#09141B',       // 深青黑背景
+  enamel: '#214348',       // 青色搪瓷
   cream: '#ECE4CF',
 } as const;
 
@@ -155,11 +155,11 @@ const STYLE_ID = 'eev-ui-styles';
 const CSS = `
 @keyframes eev-pulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
 @keyframes eev-stamp-in {
-  0% { opacity: 0; transform: scale(2.4) rotate(var(--eev-rot, -8deg)); }
+  0% { opacity: 0; transform: scale(1.18) rotate(var(--eev-rot, -8deg)); }
   60% { opacity: .95; transform: scale(.94) rotate(var(--eev-rot, -8deg)); }
   100% { opacity: .86; transform: scale(1) rotate(var(--eev-rot, -8deg)); }
 }
-@keyframes eev-slide-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes eev-slide-up { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
 @keyframes eev-static-flicker {
   0%,100% { opacity: .9 } 12% { opacity: .55 } 14% { opacity: .95 } 47% { opacity: .7 } 49% { opacity: 1 } 80% { opacity: .6 }
 }
@@ -176,17 +176,17 @@ const CSS = `
 .eev-caret { display: inline-block; width: .5em; animation: eev-caret 1s steps(1,end) infinite; }
 
 .eev-btn {
-  font: inherit; color: inherit; cursor: pointer; border: none; background: none; margin: 0;
+  min-width: 44px; min-height: 44px; font: inherit; color: inherit; cursor: pointer; border: none; background: none; margin: 0;
   touch-action: manipulation; transition: transform .08s ease, filter .12s ease, box-shadow .12s ease;
 }
 .eev-btn:hover:not(:disabled) { filter: brightness(1.08); }
-.eev-btn:active:not(:disabled) { transform: translateY(1px) scale(.985); filter: brightness(.94); }
+.eev-btn:active:not(:disabled) { transform: translateY(1px); filter: brightness(.94); }
 .eev-btn:focus { outline: none; }
 .eev-btn:focus-visible { outline: 2px solid ${C.warn}; outline-offset: 3px; }
 .eev-btn:disabled { cursor: default; opacity: .55; }
 .eev-touch { touch-action: none; }
 
-.eev-range { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; cursor: pointer; }
+.eev-range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; }
 .eev-range:focus { outline: none; }
 .eev-range:focus-visible { outline: 2px solid ${C.warn}; outline-offset: 2px; }
 .eev-range::-webkit-slider-runnable-track { height: 6px; background: ${C.paperDark}; border: 1px solid ${alpha(C.ink, 0.5)}; border-radius: 3px; }
@@ -196,7 +196,14 @@ const CSS = `
 
 .eev-scroll { scrollbar-width: thin; scrollbar-color: ${alpha(C.ink, 0.4)} transparent; }
 
+@keyframes eev-depart { from { transform: translateX(-20px) } to { transform: translateX(-558px) } }
+.eev-train { animation: eev-depart 2.5s cubic-bezier(.35,.05,.35,1) both; }
+.eev-scroll { touch-action: pan-y; overscroll-behavior: contain; }
+body[data-still] .eev-root * { animation: none !important; transition: none !important; }
+body[data-still] .eev-train { display: none; }
 @media (prefers-reduced-motion: reduce) {
+  .eev-train { display: none; }
+
   .eev-anim-slide, .eev-anim-fade, .eev-anim-stamp, .eev-anim-pulse, .eev-anim-flicker, .eev-caret, .eev-motion { animation: none !important; }
 }
 `;
@@ -208,6 +215,10 @@ export function injectGlobalUIStyles(): void {
   el.id = STYLE_ID;
   el.textContent = CSS;
   document.head.appendChild(el);
+  // 与样式表同寿命，菜单、简报、HUD 同时遵循无闪烁设置。
+  const sync = (s: Settings) => document.body.toggleAttribute('data-still', !s.flashes);
+  sync(getSettings());
+  subscribeSettings(sync);
 }
 
 /** 订阅设置（组件内读取实时设置） */

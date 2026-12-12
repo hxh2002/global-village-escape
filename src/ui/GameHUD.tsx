@@ -8,6 +8,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
 import { input } from '../core/InputState';
+import { CAM_YAW } from '../core/GameView';
 import { C, FONT, alpha, fmtClock, hudPanel, enamelPlaque, injectGlobalUIStyles, useSettings } from './theme';
 import { useOrientation, type SafeInsets } from './useOrientation';
 
@@ -74,7 +75,7 @@ const Ring = memo(function Ring({ frac, size, color, children }: { frac: number;
 // ── 像素 LED 时钟 + 设施灯 ───────────────────────────────────────────
 /** 7-segment LED digit — SVG paths for 0-9 and colon */
 const SEG_PATHS: Record<string, string> = {
-  '0': 'M2 1h6 M9 2v5 M9 9v5 M2 15h6 M1 9v5 M1 2v5 M2 8h6',
+  '0': 'M2 1h6 M9 2v5 M9 9v5 M2 15h6 M1 9v5 M1 2v5',
   '1': 'M8 2v5 M8 9v5',
   '2': 'M2 1h6 M9 2v5 M2 8h6 M1 9v5 M2 15h6',
   '3': 'M2 1h6 M9 2v5 M2 8h6 M9 9v5 M2 15h6',
@@ -89,9 +90,9 @@ const SEG_PATHS: Record<string, string> = {
 
 function LedChar({ ch, color, dim }: { ch: string; color: string; dim: string }) {
   return (
-    <svg width={ch === ':' ? 10 : 14} height={18} viewBox="0 0 12 18" aria-hidden="true">
+    <svg width={ch === ':' ? 10 : 14} height={20} viewBox="-1 -1 12 18" aria-hidden="true">
       {/* ghost segments */}
-      <path d={SEG_PATHS['8']} fill="none" stroke={dim} strokeWidth="2.2" strokeLinecap="square" />
+      {ch !== ':' && <path d={SEG_PATHS['8']} fill="none" stroke={dim} strokeWidth="2.2" strokeLinecap="square" />}
       {/* lit segments */}
       <path d={SEG_PATHS[ch] ?? ''} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="square" />
     </svg>
@@ -101,7 +102,7 @@ function LedChar({ ch, color, dim }: { ch: string; color: string; dim: string })
 const Clock = memo(function Clock({ sec, compact }: { sec: number; compact: boolean }) {
   const urgent = sec <= 60;
   const str = fmtClock(sec);
-  const col = urgent ? C.warn : '#78e8cc';
+  const col = urgent ? C.warn : '#A4DACD';
   const ghost = alpha(urgent ? C.warn : '#48a0a8', 0.18);
   return (
     <div style={{
@@ -109,7 +110,7 @@ const Clock = memo(function Clock({ sec, compact }: { sec: number; compact: bool
       display: 'flex', alignItems: 'center', gap: 2,
       imageRendering: 'pixelated',
     }} role="timer" aria-label={`剩余时间 ${str}`}>
-      <span style={{ fontFamily: FONT.mono, fontSize: 8, letterSpacing: '0.18em', color: alpha(col, 0.55), marginRight: 4 }}>No.7</span>
+      <span style={{ fontFamily: FONT.mono, fontSize: 11, letterSpacing: '0.12em', color: C.cream, marginRight: 4 }}>剩余</span>
       {str.split('').map((ch, i) => <LedChar key={i} ch={ch} color={col} dim={ghost} />)}
     </div>
   );
@@ -119,7 +120,8 @@ const Clock = memo(function Clock({ sec, compact }: { sec: number; compact: bool
 const Lamp = memo(function Lamp({ p, done, locked }: { p: number; done: boolean; locked: boolean }) {
   const segs = 6;
   const lit = done ? segs : Math.round(p * segs);
-  const col = locked ? C.cyan : C.warn;
+  const col = C.warn;
+  if (locked) return <span style={{ fontWeight: 700, color: C.cyan, width: 7, textAlign: 'center' }} aria-label="已封锁">×</span>;
   return (
     <span style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'center' }} aria-hidden="true">
       {Array.from({ length: segs }, (_, i) => {
@@ -128,7 +130,7 @@ const Lamp = memo(function Lamp({ p, done, locked }: { p: number; done: boolean;
           <span key={i} style={{
             width: 7, height: 3,
             background: on ? col : alpha(col, 0.12),
-            boxShadow: on ? `0 0 4px ${alpha(col, 0.7)}` : 'none',
+
           }} />
         );
       })}
@@ -140,6 +142,7 @@ function TaskLamps({ tasks, done, needed }: { tasks: TaskPoint[]; done: number; 
   return (
     <div style={hudPanel({ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 3 })}
       aria-label={`设施 ${Math.min(done, needed)} / ${needed}`}>
+      <span style={{ fontSize: 11, letterSpacing: '0.12em' }}>设施</span>
       {tasks.map(t => <Lamp key={t.id} p={q(t.progress, 0.05)} done={t.done} locked={t.lockedFor > 0} />)}
       <span style={{ fontSize: 11, marginLeft: 4, fontFamily: FONT.mono, letterSpacing: '0.08em', whiteSpace: 'nowrap', color: alpha(C.cream, 0.85) }}>
         {Math.min(done, needed)}/{needed}
@@ -176,7 +179,7 @@ function ExitStatus({ exits }: { exits: ExitPoint[] }) {
   );
 }
 
-const PoweredBanner = memo(function PoweredBanner() {
+const PoweredBanner = memo(function PoweredBanner({ role }: { role: Role }) {
   return (
     <div className="eev-anim-slide" role="status" style={{
       ...enamelPlaque({ padding: '8px 22px', borderColor: C.warn }),
@@ -185,7 +188,7 @@ const PoweredBanner = memo(function PoweredBanner() {
     }}>
       出口已通电
       <div style={{ fontFamily: FONT.body, fontSize: 11, fontWeight: 400, letterSpacing: '0.12em', textIndent: 0, color: C.cream, textAlign: 'center', marginTop: 2 }}>
-        前往出口拉闸 · 约12秒开启
+        {role === 'civilian' ? '前往出口拉闸 · 约 12 秒开启' : '巡查两处出口，阻止人员离站'}
       </div>
     </div>
   );
@@ -196,7 +199,7 @@ interface RosterEntry { id: string; name: string; s: CivState | 'unknown'; local
 
 const RosterCard = memo(function RosterCard({ e, compact, stamina }: { e: RosterEntry; compact: boolean; stamina: number }) {
   const col = e.s === 'unknown' ? alpha(C.cream, 0.55) : STATE_COLOR[e.s];
-  const label = e.s === 'unknown' ? '—' : STATE_LABEL[e.s];
+  const label = e.s === 'unknown' ? '未知' : compact && e.s === 'restrained' ? '拘束' : STATE_LABEL[e.s];
   const dim = e.s === 'removed';
   const icon = e.s === 'restrained'
     ? <Ring frac={e.rFrac} size={compact ? 18 : 20} color={C.cyan} />
@@ -212,12 +215,12 @@ const RosterCard = memo(function RosterCard({ e, compact, stamina }: { e: Roster
         {icon}
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: compact ? 12 : 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 4 }}>
-            {e.name}
+            <span style={{ minWidth: 0, textOverflow: 'ellipsis', overflow: 'hidden' }}>{e.name}</span>
             {e.local && <span style={{ fontSize: 9, padding: '0 3px', border: `1px solid ${C.warn}`, color: C.warn, borderRadius: 2, fontWeight: 400 }}>你</span>}
-            {e.marked && <span style={{ fontSize: 9, padding: '0 3px', border: `1px solid ${C.cyan}`, color: C.cyan, borderRadius: 2, fontWeight: 400 }}>点名</span>}
+            {e.marked && !compact && <span style={{ fontSize: 9, padding: '0 3px', border: `1px solid ${C.cyan}`, color: C.cyan, borderRadius: 2, fontWeight: 400 }}>点名</span>}
           </div>
           <div style={{ fontSize: 11, color: col, whiteSpace: 'nowrap', lineHeight: 1.25 }}>
-            {label}{e.s === 'restrained' && <span style={{ fontFamily: FONT.mono }}> {Math.ceil(e.rLeft)}s</span>}
+            {e.marked && compact ? '已点名' : label}{e.s === 'restrained' && <span style={{ fontFamily: FONT.mono }}> {Math.ceil(e.rLeft)}s</span>}
           </div>
         </div>
       </div>
@@ -261,11 +264,11 @@ function Roster({ entries, role, portrait, stamina }: { entries: RosterEntry[]; 
 // ── 静电预警 ─────────────────────────────────────────────────────────
 const ThreatVignette = memo(function ThreatVignette({ t, flashes }: { t: number; flashes: boolean }) {
   if (t < 0.03) return null;
-  const dur = (1.5 - 1.15 * t).toFixed(2);
+  const dur = (2.4 - 1.1 * t).toFixed(2);
   return (
     <div aria-hidden="true" className={flashes ? 'eev-motion' : undefined} style={{
       position: 'absolute', inset: 0, pointerEvents: 'none',
-      boxShadow: `inset 0 0 ${50 + 90 * t}px ${8 + 26 * t}px ${alpha(C.cyan, 0.18 + 0.42 * t)}`,
+      boxShadow: `inset 0 0 ${12 + 34 * t}px ${1 + 5 * t}px ${alpha(C.cyan, 0.12 + 0.25 * t)}`,
       border: `${Math.round(1 + 3 * t)}px solid ${alpha(C.cyan, 0.15 + 0.4 * t)}`,
       animation: flashes ? `eev-pulse ${dur}s ease-in-out infinite` : undefined,
       opacity: flashes ? undefined : 0.85,
@@ -365,14 +368,14 @@ function SkillGauge({ t, z0, z1, size, touch }: { t: number; z0: number; z1: num
   return (
     <button type="button" className="eev-btn eev-touch eev-anim-fade" aria-label="节奏校验：指针进入黄色区域时按下"
       {...tapHandlers(fire)}
-      style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: touch ? 10 : 4, borderRadius: 12 }}>
+      style={{ pointerEvents: 'auto', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: touch ? 10 : 4, borderRadius: 12 }}>
       <svg width={size} height={size * 0.92} viewBox="0 0 200 184" style={{ display: 'block', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }} aria-hidden="true">
         <GaugeFace z0={z0} z1={z1} />
         <line x1={tx} y1={ty} x2={nx} y2={ny} stroke={C.rust} strokeWidth={4} strokeLinecap="round" />
         <circle cx={G.cx} cy={G.cy} r={8} fill={C.coal} stroke={C.cream} strokeWidth={1.5} />
       </svg>
       <span style={{ ...hudPanel({ padding: '2px 12px', borderRadius: 12 }), fontSize: 12, letterSpacing: '0.12em', marginTop: -6 }}>
-        按下 <b style={{ fontFamily: FONT.mono }}>E</b> / 点击
+        {touch ? '指针进入黄区时点按' : '指针进入黄区时按 E'}
       </span>
     </button>
   );
@@ -566,7 +569,8 @@ function TouchControls({ role, portrait, safe, stamina, cd, prompt }: {
   cd: MatchState['cd']; prompt: string | null;
 }) {
   const R = safe.right + 18, B = safe.bottom + (portrait ? 34 : 20);
-  const big = portrait ? 92 : 86, small = portrait ? 68 : 64, gap = 14;
+  const narrow = portrait && window.innerWidth < 360;
+  const big = narrow ? 78 : portrait ? 92 : 86, small = narrow ? 60 : portrait ? 68 : 64, gap = narrow ? 8 : 14;
   const abs = (right: number, bottom: number): CSSProperties => ({ position: 'absolute', right, bottom });
   const fireInteract = () => { input.interactQueued = true; };
   const promptBottom = role === 'custodian' ? B + big + gap + small + 10 : B + big + 12;
@@ -608,6 +612,40 @@ function PauseButton({ onPause }: { onPause: () => void }) {
   );
 }
 
+// 只读站区公开点位。按固定相机的水平基向量投影，箭头表示直线方向，不推算敌方位置。
+function DirectionSign({ me, state, powered }: { me: Unit; state: MatchState; powered: boolean }) {
+  const civ = me.role === 'civilian';
+  const carrying = !!me.carrying;
+  const sites = carrying ? state.posts : powered ? state.exits : state.tasks;
+  const preferOpen = civ && powered && state.exits.some(e => e.open);
+  let nearest: (typeof sites)[number] | undefined;
+  let metres = Infinity;
+  for (const site of sites) {
+    if ('done' in site && (site.done || site.lockedFor > 0)) continue;
+    if ('open' in site && preferOpen && !site.open) continue;
+    if ('occupant' in site && site.occupant) continue;
+    const d = Math.hypot(site.x - me.x, site.z - me.z);
+    if (d < metres) { nearest = site; metres = d; }
+  }
+  if (!nearest) return null;
+  const angle = Math.atan2(nearest.x - me.x, me.z - nearest.z) + CAM_YAW;
+  const label = 'label' in nearest ? nearest.label : '临时登记桩';
+  let action = '巡查';
+  if (carrying) action = '送往';
+  else if (civ) action = powered ? (preferOpen ? '撤离' : '拉闸') : metres < 1.6 ? '停下操作' : '前往';
+  return (
+    <div style={hudPanel({ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 12px', whiteSpace: 'nowrap',
+      fontSize: 13, borderColor: alpha(C.paper, 0.45) })}>
+      <svg aria-hidden="true" width="17" height="17" viewBox="-10 -10 20 20" style={{ transform: `rotate(${angle}rad)` }}>
+        <path d="M0 -9L7 8 0 5 -7 8Z" fill={civ ? C.warn : C.cyan} />
+      </svg>
+      <span style={{ color: civ ? C.warn : C.cyan }}>{action}</span>
+      <b>{label}</b>
+      <span style={{ fontFamily: FONT.mono }}>{Math.ceil(metres)} m</span>
+    </div>
+  );
+}
+
 // ── 主组件 ───────────────────────────────────────────────────────────
 export function GameHUD(props: { state: MatchState; onPause: () => void; forceTouch?: boolean }): JSX.Element {
   injectGlobalUIStyles();
@@ -635,9 +673,10 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
   const roster = buildRoster(state.units, role);
   const isCiv = role === 'civilian';
   const active = me && me.state !== 'removed' && me.state !== 'escaped';
+  const canAct = active && (me.state === 'healthy' || me.state === 'injured') && !me.hidden;
   const threat = isCiv ? q(state.threat, 0.05) : 0;
   const actLabel = me && me.actionProgress > 0 ? ACTION_LABEL[me.action] : undefined;
-  const prompt = settings.showHints ? state.prompt : null;
+  const prompt = settings.showHints && !actLabel && me?.state !== 'down' ? state.prompt : null;
   const top = safe.top + 8, L = safe.left + 10, R = safe.right + 10, B = safe.bottom + 12;
   const sc = state.skillCheck;
 
@@ -650,7 +689,7 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
   );
 
   // 底部中轴：动作进度 + 校验仪表 + （桌面）情境提示
-  const centerBottom = touch ? (portrait ? B + 200 : B + 6) : B + 8;
+  const centerBottom = touch ? (portrait ? B + (sc ? 130 : 153) : B + 6) : B + 8;
   const gaugeSize = touch ? (portrait ? 160 : 140) : 150;
 
   return (
@@ -682,17 +721,22 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
       </div>
 
       {banner && (
-        <div style={{ position: 'absolute', left: '50%', top: portrait ? '40%' : '30%', transform: 'translateX(-50%)' }}>
-          <PoweredBanner />
+        <div style={{ position: 'absolute', left: '50%', top: portrait ? '26%' : '23%', transform: 'translateX(-50%)' }}>
+          <PoweredBanner role={role} />
         </div>
       )}
 
-      <div style={{ position: 'absolute', left: '50%', bottom: centerBottom, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      <div style={{ position: 'absolute', left: '50%', bottom: centerBottom, zIndex: 1, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+        {me && active && isCiv && me.revealed > 0 && (
+          <div role="status" style={hudPanel({ color: C.cyan, padding: '5px 12px', fontSize: 14 })}>已被点名 · {Math.ceil(me.revealed)} 秒</div>
+        )}
+        {canAct && settings.showHints && !prompt && !actLabel && !sc &&
+          <DirectionSign me={me} state={state} powered={powered} />}
         {actLabel && <ActionBar label={actLabel} p={q(clamp01(me!.actionProgress), 0.01)} />}
         {sc && isCiv && <SkillGauge t={sc.t} z0={sc.z0} z1={sc.z1} size={gaugeSize} touch={touch} />}
         {!touch && prompt && (
           <div className="eev-anim-fade" style={{ ...hudPanel({ padding: '6px 16px', borderRadius: 16, borderColor: alpha(C.warn, 0.6) }), fontSize: 14, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
-            <b style={{ fontFamily: FONT.mono, color: C.warn, padding: '0 6px', border: `1px solid ${alpha(C.warn, 0.7)}`, borderRadius: 3, marginRight: 8 }}>E</b>
+            {!prompt.includes('已被封锁') && <b style={{ fontFamily: FONT.mono, color: C.warn, padding: '0 6px', border: `1px solid ${alpha(C.warn, 0.7)}`, borderRadius: 3, marginRight: 8 }}>E</b>}
             {prompt}
           </div>
         )}
@@ -706,7 +750,7 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
         </div>
       )}
 
-      {touch && (active || role === 'custodian') && (
+      {touch && active && me.state !== 'restrained' && me.state !== 'carried' && (
         <TouchControls role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} prompt={prompt} />
       )}
     </div>

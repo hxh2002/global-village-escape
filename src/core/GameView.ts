@@ -174,6 +174,12 @@ export class GameView {
   }
 
   // ── 外部接口 ──────────────────────────────────────────────────────
+  async precompile(st: MatchState) {
+    this.syncUnits(0, st);
+    this.updateCamera(0, st);
+    await this.renderer.compileAsync(this.scene, this.camera);
+  }
+
   setMode(m: 'attract' | 'play') { this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
 
   /** 新对局：清掉旧角色（本地身份可能变了），镜头直接跳到新焦点 */

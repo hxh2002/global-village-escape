@@ -5,16 +5,19 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
-import { C, FONT, alpha, paperCard, ruledPaper, stamp, backdrop, smallLabel, fmtClock, injectGlobalUIStyles, useSettings } from './theme';
+import { Overlay } from './Overlay';
+import { Station } from './Station';
+import { useOrientation } from './useOrientation';
+import { C, FONT, alpha, paperCard, ruledPaper, stamp, smallLabel, fmtClock, injectGlobalUIStyles, useSettings } from './theme';
 
 function Btn({ label, sub, onClick, primary, color, autoFocus }: { label: string; sub?: string; onClick: () => void; primary?: boolean; color?: string; autoFocus?: boolean }) {
   const c = color ?? C.ink;
   return (
     <button className="eev-btn" autoFocus={autoFocus} onClick={onClick} style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, width: '100%',
-      padding: primary ? '14px 18px' : '10px 16px', border: `2px solid ${c}`, borderRadius: 2,
+      display: 'flex', justifyContent: sub ? 'space-between' : 'center', alignItems: 'center', gap: 12, width: '100%',
+      padding: primary ? '12px 14px' : '10px 14px', border: `2px solid ${c}`, borderRadius: 2,
       background: primary ? c : 'transparent', color: primary ? C.cream : c,
-      fontFamily: FONT.title, fontWeight: 900, fontSize: primary ? 18 : 15, letterSpacing: '0.22em',
+      fontFamily: FONT.title, fontWeight: 900, fontSize: primary ? 17 : 15, letterSpacing: '0.1em',
       boxShadow: primary ? `inset 0 0 0 2px ${alpha(C.cream, 0.25)}` : 'none',
     }}>
       <span>{label}</span>
@@ -24,7 +27,7 @@ function Btn({ label, sub, onClick, primary, color, autoFocus }: { label: string
 }
 
 function Sheet({ children, width = 420, style }: { children: ReactNode; width?: number; style?: CSSProperties }) {
-  return <div className="eev-anim-slide" onClick={e => e.stopPropagation()} style={{ ...paperCard({ width: `min(${width}px, 100%)`, padding: 0, overflow: 'hidden' }), ...style }}>{children}</div>;
+  return <div className="eev-anim-slide eev-scroll" onClick={e => e.stopPropagation()} style={{ ...paperCard({ width: `min(${width}px, 100%)`, padding: 0, maxHeight: '100%', overflowY: 'auto' }), ...style }}>{children}</div>;
 }
 
 function Header({ tag, title, right }: { tag: string; title: string; right?: string }) {
@@ -39,66 +42,80 @@ function Header({ tag, title, right }: { tag: string; title: string; right?: str
 
 function Field({ k, v }: { k: string; v: ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: 10, padding: '7px 0', borderBottom: `1px dashed ${alpha(C.ink, 0.3)}`, fontSize: 14, lineHeight: 1.6 }}>
-      <div style={{ width: 52, flexShrink: 0, fontFamily: FONT.title, fontWeight: 900, letterSpacing: '0.2em', color: C.rustDark }}>{k}</div>
+    <div style={{ display: 'flex', gap: 7, padding: '7px 0', borderBottom: `1px dashed ${alpha(C.ink, 0.3)}`, fontSize: 14, lineHeight: 1.6 }}>
+      <div style={{ width: 42, flexShrink: 0, fontFamily: FONT.title, fontWeight: 900, letterSpacing: '0.2em', color: C.rustDark }}>{k}</div>
       <div style={{ flex: 1 }}>{v}</div>
     </div>
   );
 }
 
-// ── 行动简报 ────────────────────────────────────────────────────────
-export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void; onBack: () => void }) {
-  injectGlobalUIStyles();
-  const civ = role === 'civilian';
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); onGo(); } if (e.code === 'Escape') onBack(); };
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [onGo, onBack]);
+export function LoadingScreen() {
   return (
-    <div className="eev-root eev-anim-fade" style={backdrop()}>
-      <Sheet width={460}>
-        <Header tag={civ ? '简报' : '巡查令'} title={civ ? '第一场行动' : '夜间巡查任务'} right={civ ? 'No.0087-A' : 'EDU-07'} />
-        <div style={{ ...ruledPaper(30, 30), padding: '12px 18px 16px 40px', position: 'relative' }}>
-          {civ ? <>
-            <Field k="地点" v="第七示范村转运站。" />
-            <Field k="目标" v="取得调度与去向记录，开启撤离路线。" />
-            <Field k="注意" v="站内仍有监护人员活动。不要与其他成员失去联系。" />
-            <Field k="要领" v="六处设施中完成任意四处，两处出口通电；到闸箱拉闸后即可撤离。倒地的队友可以扶起，被拘束的队友可以解救。" />
-          </> : <>
-            <Field k="地点" v="第七示范村转运站及邻接街区。" />
-            <Field k="任务" v="巡查任务设施，追踪并拘束未经许可进入的平民，阻止其撤离。" />
-            <Field k="权限" v="「点名」：对周围区域发出检查指令，标出正在走动的人员。「封锁」：暂时关闭附近一处设施。" />
-            <Field k="程序" v="出手两次可使人员失能；带往临时登记桩办理拘束。" />
-          </>}
-          <div aria-hidden="true" className="eev-anim-stamp" style={{ position: 'absolute', right: 18, top: 14, ['--eev-rot' as string]: '-12deg', ...stamp(civ ? C.rust : C.coal, -12, { fontSize: 20 }) } as CSSProperties}>{civ ? '机密' : '核准'}</div>
+    <div role="status" aria-live="polite" style={{ position: 'fixed', inset: 0, zIndex: 70, background: C.coalDark,
+      color: C.cream, display: 'grid', placeItems: 'center', fontFamily: FONT.body }}>
+      <div style={{ width: 'min(460px, 86vw, 155vh)' }}>
+        <div style={{ ...smallLabel(C.cyan), marginBottom: 12 }}>GV-01　/　第七示范村 · 转运站</div>
+        <Station />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+          <b style={{ fontFamily: FONT.title, fontSize: 20, letterSpacing: '0.16em' }}>逃离地球村</b>
+          <span style={{ fontSize: 13 }}>正在载入站区…</span>
         </div>
-        <div style={{ padding: 14, display: 'grid', gap: 10, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}>
-          <Btn primary autoFocus label="开始行动" sub="Enter" onClick={onGo} color={civ ? C.ink : C.coal} />
+      </div>
+    </div>
+  );
+}
+
+export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void; onBack: () => void }) {
+  const civ = role === 'civilian';
+  const { h, w } = useOrientation();
+  const touch = navigator.maxTouchPoints > 0 || w < 760;
+  const move = touch ? '拖动左侧摇杆' : '用 WASD 或方向键';
+  const interact = touch ? '点「交互」' : '按 E';
+  const strike = touch ? '点「出手」' : '按 E';
+  return (
+    <Overlay title="行动简报" close={onBack}>
+      <Sheet width={480} style={{ display: 'flex', flexDirection: 'column' }}>
+        <Header tag={civ ? '简报' : '巡查令'} title={civ ? '夜班车' : '夜间巡查'} right={civ ? 'No.0087-A' : 'EDU-07'} />
+        <div className="eev-scroll" style={{ overflowY: 'auto' }}>
+          <div style={{ maxWidth: h < 460 ? '50%' : '100%', margin: 'auto' }}><Station depart /></div>
+          <div style={{ padding: '10px 20px', background: C.coal, color: C.cream, fontSize: 14, letterSpacing: '0.04em' }}>
+            {civ ? '末班车已走。拿到调度记录，带队友离站。' : '「今晚没有开往南岸的客车。」'}
+          </div>
+          <div style={{ padding: '8px 20px 14px' }}>
+            {civ ? <>
+              <Field k="接近" v={`${move}移动。跟随方向牌寻找设施，停下后${interact}，移动会中断操作。`} />
+              <Field k="校验" v={`指针进入黄区时再${interact}。失误会发出声响。静电增强时，留意周围的监护者。`} />
+              <Field k="离站" v="六处设施中完成四处，再到出口拉闸 12 秒。解救受困的队友，至少三人撤离才能取胜。" />
+            </> : <>
+              <Field k="巡查" v={`${move}靠近设施。${touch ? '点「点名」' : '按 Q 点名'}，可短暂标记附近走动的平民。`} />
+              <Field k="封锁" v={`${touch ? '点「封锁」' : '按 R 封锁'}最近一处未完成的设施，使其停用 15 秒。`} />
+              <Field k="拘束" v={`靠近目标${strike}。两次命中后再${strike}带走，送到登记桩按提示拘束。最多允许一人离站。`} />
+            </>}
+          </div>
+        </div>
+        <div style={{ padding: 14, display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}>
+          <Btn primary autoFocus label="开始行动" sub={touch ? undefined : 'Enter'} onClick={onGo} color={civ ? C.ink : C.coal} />
           <Btn label="返回" onClick={onBack} />
         </div>
       </Sheet>
-    </div>
+    </Overlay>
   );
 }
 
 // ── 暂停 ────────────────────────────────────────────────────────────
 export function PauseMenu({ onResume, onSettings, onQuit }: { onResume: () => void; onSettings: () => void; onQuit: () => void }) {
   injectGlobalUIStyles();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); onResume(); } };
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [onResume]);
   return (
-    <div className="eev-root eev-anim-fade" style={backdrop({ zIndex: 50 })} onClick={onResume}>
+    <Overlay title="暂停" close={onResume} pause>
       <Sheet width={340}>
-        <Header tag="暂停" title="行动中止" />
+        <Header tag="暂停" title="行动暂停" />
         <div style={{ padding: 16, display: 'grid', gap: 10 }}>
           <Btn primary autoFocus label="继续" sub="Esc" onClick={onResume} />
           <Btn label="设置" onClick={onSettings} />
           <Btn label="退出行动" sub="返回主菜单" onClick={onQuit} color={C.rustDark} />
         </div>
       </Sheet>
-    </div>
+    </Overlay>
   );
 }
 
@@ -120,13 +137,9 @@ function Toggle({ label, note, value, onChange }: { label: string; note?: string
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   injectGlobalUIStyles();
   const s = useSettings();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true);
-  }, [onClose]);
-  const q: { k: Quality; l: string; n: string }[] = [{ k: 'low', l: '流畅', n: '低分辨率 · 无阴影' }, { k: 'medium', l: '均衡', n: '中端手机' }, { k: 'high', l: '精细', n: '桌面' }];
+  const q: { k: Quality; l: string; n: string }[] = [{ k: 'low', l: '流畅', n: '降低负载' }, { k: 'medium', l: '均衡', n: '中端手机' }, { k: 'high', l: '精细', n: '桌面' }];
   return (
-    <div className="eev-root eev-anim-fade" style={backdrop({ zIndex: 60 })} onClick={onClose}>
+    <Overlay title="设置" close={onClose}>
       <Sheet width={440} style={{ maxHeight: '100%', display: 'flex', flexDirection: 'column' }}>
         <Header tag="设置" title="画面 · 声音 · 无障碍" />
         <div className="eev-scroll" style={{ padding: '6px 18px 14px', overflowY: 'auto' }}>
@@ -141,27 +154,32 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>视野</div>
-          <Toggle label="有限视野" note="只看得到视线内的范围；走过的区域留有记忆，墙后与远处压暗" value={s.vision} onChange={v => updateSettings({ vision: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>光影</div>
-          <Toggle label="动态光影" note="云影游走、窗光洒在地面、手提灯；关闭后只剩静态月光与路灯" value={s.lights} onChange={v => updateSettings({ lights: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>像素风格</div>
-          <Toggle label="像素栅格" note="低分辨率栅格；高画质档保持 1:1，不影响清晰度" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
-          <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
-          <Toggle label="调色板量化" note="把画面吸附到设定集的 45 色板（深青绿 + 琥珀 + 冷青科技）" value={s.palette} onChange={v => updateSettings({ palette: v })} />
-          <Toggle label="有序抖动" note="90 年代预渲染的点阵颗粒与色阶" value={s.dither} onChange={v => updateSettings({ dither: v })} />
-          <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
-          <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />
-          <Toggle label="闪烁与画面抖动" note="关闭后保留边框与图标形式的预警提示" value={s.flashes} onChange={v => updateSettings({ flashes: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>无障碍</div>
+          <Toggle label="闪烁与闪光" note="关闭后仍显示静电表、边框预警和状态图标" value={s.flashes} onChange={v => updateSettings({ flashes: v })} />
           <Toggle label="镜头震动" value={s.shake} onChange={v => updateSettings({ shake: v })} />
-          <Toggle label="交互提示" note="靠近设施时显示操作说明" value={s.showHints} onChange={v => updateSettings({ showHints: v })} />
+          <Toggle label="新手引导与交互提示" note="指向最近的目标，靠近后显示操作说明" value={s.showHints} onChange={v => updateSettings({ showHints: v })} />
           <div style={{ ...smallLabel(C.inkDim), marginTop: 14 }}>音量 · {Math.round(s.volume * 100)}</div>
           <input className="eev-range" type="range" min={0} max={1} step={0.05} value={s.volume} aria-label="音量" onChange={e => updateSettings({ volume: Number(e.target.value) })} />
           <Toggle label="静音" value={s.muted} onChange={v => updateSettings({ muted: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>视野</div>
+          <Toggle label="有限视野" note="压暗墙后与远处的场景，保留已探索区域的记忆" value={s.vision} onChange={v => updateSettings({ vision: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>光影</div>
+          <Toggle label="动态光影" note="控制额外的环境光照效果" value={s.lights} onChange={v => updateSettings({ lights: v })} />
+          <Toggle label="自动曝光" value={s.autoExposure} onChange={v => updateSettings({ autoExposure: v })} />
+          <Toggle label="双重 Kawase 泛光" note="均衡、精细画质下可用" value={s.kawaseBloom} onChange={v => updateSettings({ kawaseBloom: v })} />
+          <Toggle label="SMAA 抗锯齿" note="均衡、精细画质下可用" value={s.smaa} onChange={v => updateSettings({ smaa: v })} />
+          <Toggle label="粒子特效" value={s.particles} onChange={v => updateSettings({ particles: v })} />
+          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>画面风格</div>
+          <Toggle label="像素栅格" note="保留低分辨率的像素边缘" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
+          <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
+          <Toggle label="雨夜调色" note="冷青色阴影与暖色灯光" value={s.palette} onChange={v => updateSettings({ palette: v })} />
+          <Toggle label="去色带" note="用细微噪点平滑明暗过渡" value={s.dither} onChange={v => updateSettings({ dither: v })} />
+          <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
+          <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />
         </div>
         <div style={{ padding: 14, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}><Btn primary autoFocus label="完成" onClick={onClose} /></div>
       </Sheet>
-    </div>
+    </Overlay>
   );
 }
 
@@ -173,10 +191,6 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
   const o = state.outcome ?? 'draw';
   const [show, setShow] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setShow(true), 900); return () => window.clearTimeout(t); }, []);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.code === 'Enter') onRetry(); if (e.code === 'Escape') onMenu(); };
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [onRetry, onMenu]);
   const label = civ
     ? { civilian_win: '行动成功', draw: '部分撤离', custodian_win: '行动失败' }[o]
     : { civilian_win: '巡查失败', draw: '部分拦截', custodian_win: '巡查完成' }[o];
@@ -185,7 +199,7 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
   const civs = state.units.filter(u => u.role === 'civilian');
   if (!show) return null;
   return (
-    <div className="eev-root eev-anim-fade" style={backdrop({ zIndex: 50 })}>
+    <Overlay title="结算" close={onMenu}>
       <Sheet width={460}>
         <Header tag={civ ? '学会记录' : '巡查报告'} title={`村历87年 · 转运站`} right={fmtClock(state.time)} />
         <div style={{ ...ruledPaper(30, 30), padding: '14px 18px 12px 40px', position: 'relative' }}>
@@ -198,7 +212,7 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
             </div>
           ))}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 12, textAlign: 'center' }}>
-            {[['设施', `${state.tasksDone}/6`], ['撤离', String(state.stats.escaped)], ['救援', String(state.stats.rescues)], ['受击', String(state.stats.hits)]].map(([k, v]) => (
+            {[['设施', `${state.tasksDone}/${state.tasksNeeded}`], ['撤离', String(state.stats.escaped)], ['救援', String(state.stats.rescues)], ['受击', String(state.stats.hits)]].map(([k, v]) => (
               <div key={k} style={{ border: `1px solid ${alpha(C.ink, 0.4)}`, padding: '6px 0', background: alpha(C.paperLight, 0.6) }}>
                 <div style={{ fontFamily: FONT.mono, fontSize: 20, fontWeight: 700 }}>{v}</div>
                 <div style={{ fontSize: 11, color: C.inkDim, letterSpacing: '0.2em' }}>{k}</div>
@@ -212,6 +226,6 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
           <Btn label="返回菜单" onClick={onMenu} />
         </div>
       </Sheet>
-    </div>
+    </Overlay>
   );
 }
