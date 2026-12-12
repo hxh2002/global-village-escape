@@ -68,22 +68,25 @@ export function LoadingScreen() {
 export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void; onBack: () => void }) {
   const civ = role === 'civilian';
   const { h, w } = useOrientation();
-  const touch = navigator.maxTouchPoints > 0 || w < 760;
+  const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || w < 760;
+  const wide = h < 460 && w >= 620;
   const move = touch ? '拖动左侧摇杆' : '用 WASD 或方向键';
   const interact = touch ? '点「交互」' : '按 E';
   const strike = touch ? '点「出手」' : '按 E';
   return (
     <Overlay title="行动简报" close={onBack}>
-      <Sheet width={480} style={{ display: 'flex', flexDirection: 'column' }}>
+      <Sheet width={wide ? 810 : 480} style={{ display: 'flex', flexDirection: 'column' }}>
         <Header tag={civ ? '简报' : '巡查令'} title={civ ? '夜班车' : '夜间巡查'} right={civ ? 'No.0087-A' : 'EDU-07'} />
-        <div className="eev-scroll" style={{ overflowY: 'auto' }}>
-          <div style={{ maxWidth: h < 460 ? '50%' : '100%', margin: 'auto' }}><Station depart /></div>
-          <div style={{ padding: '10px 20px', background: C.coal, color: C.cream, fontSize: 14, letterSpacing: '0.04em' }}>
-            {civ ? '末班车已走。拿到调度记录，带队友离站。' : '「今晚没有开往南岸的客车。」'}
+        <div className="eev-scroll" style={{ overflowY: 'auto', display: 'grid', gridTemplateColumns: wide ? '2fr 3fr' : '1fr' }}>
+          <div style={{ background: C.coal, color: C.cream, alignContent: 'center' }}>
+            <Station depart />
+            <div style={{ padding: '10px 20px', fontSize: 14, letterSpacing: '0.04em' }}>
+              {civ ? '末班车已走。拿到调度记录，带队友离站。' : '「今晚没有开往南岸的客车。」'}
+            </div>
           </div>
-          <div style={{ padding: '8px 20px 14px' }}>
+          <div style={{ padding: wide ? '6px 12px' : '8px 20px 14px' }}>
             {civ ? <>
-              <Field k="接近" v={`${move}移动。跟随方向牌寻找设施，停下后${interact}，移动会中断操作。`} />
+              <Field k="接近" v={`${move}移动。沿方向牌寻找设施，停下后${interact}，移动会中断操作。`} />
               <Field k="校验" v={`指针进入黄区时再${interact}。失误会发出声响。静电增强时，留意周围的监护者。`} />
               <Field k="离站" v="六处设施中完成四处，再到出口拉闸 12 秒。解救受困的队友，至少三人撤离才能取胜。" />
             </> : <>
@@ -203,7 +206,7 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
       <Sheet width={460}>
         <Header tag={civ ? '学会记录' : '巡查报告'} title={`村历87年 · 转运站`} right={fmtClock(state.time)} />
         <div style={{ ...ruledPaper(30, 30), padding: '14px 18px 12px 40px', position: 'relative' }}>
-          <div style={{ fontFamily: FONT.title, fontWeight: 900, fontSize: 30, letterSpacing: '0.3em', margin: '4px 0 10px' }}>{label}</div>
+          <div style={{ fontFamily: FONT.title, fontWeight: 900, fontSize: 'clamp(23px, 7vw, 30px)', letterSpacing: '0.23em', margin: '4px 0 10px' }}>{label}</div>
           {civs.map(u => (
             <div key={u.id} style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '5px 0', borderBottom: `1px dashed ${alpha(C.ink, 0.3)}`, fontSize: 14 }}>
               <span style={{ width: 70, fontWeight: 700 }}>{u.name}{u.isLocal ? ' ·你' : ''}</span>

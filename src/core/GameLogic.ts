@@ -1,3 +1,4 @@
+import { createSkillCheck } from './SkillCheck';
 /**
  * GameLogic.ts v2 — 4v1 对局模拟（与渲染完全解耦）
  *
@@ -355,8 +356,7 @@ export class GameLogic {
       if (u.isLocal && !this.autopilot) {
         this.nextCheck -= dt;
         if (this.nextCheck <= 0 && !this.skillCheck) {
-          const z0 = 0.55 + this.rng() * 0.25;
-          this.skillCheck = { t: 0, dur: 1.15, z0, z1: z0 + 0.14 };
+          this.skillCheck = createSkillCheck(this.rng());
           this.nextCheck = 5 + this.rng() * 5;
           this.emit({ type: 'skillCheck' });
         }

@@ -29,6 +29,7 @@ export default function App() {
   const viewRef = useRef<GameView | null>(null);
   const logicRef = useRef<GameLogic | null>(null);
   const audioRef = useRef<AudioEngine | null>(null);
+  const training = useRef(false);
   const screenRef = useRef<Screen>('menu');
   const pausedRef = useRef(false);
 
@@ -98,6 +99,7 @@ export default function App() {
         const elapsed = now - last;
         const dt = Math.max(0, Math.min(0.05, elapsed / 1000)); last = now;
         const g = logicRef.current; if (!g) return;
+        if (training.current) { consumeInput(); return; }
         const sc = screenRef.current;
 
         if (input.pauseQueued) { input.pauseQueued = false; if (sc === 'game') setPaused(p => !p); }
@@ -173,7 +175,7 @@ export default function App() {
 
       {!error && !ready && <LoadingScreen />}
       {ready && <>
-      {screen === 'menu' && <MainMenu onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen === 'menu' && <MainMenu onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); startMatch(role); }} onBack={() => { click(); setScreen('menu'); }} />}
       {screen === 'game' && hud && <GameHUD state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}

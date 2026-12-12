@@ -9,9 +9,10 @@ import { C, FONT, alpha, paperCard, ruledPaper, stamp, enamelPlaque, smallLabel,
 import { useOrientation } from './useOrientation';
 import { Overlay } from './Overlay';
 import { Station } from './Station';
+import { PracticeButton, Telegraph } from './Telegraph';
 import { StationPlan } from './StationPlan';
 
-type Tab = 'main' | 'rules' | 'archive';
+type Tab = 'main' | 'rules' | 'archive' | 'practice';
 
 function Telegram() {
   return (
@@ -22,7 +23,7 @@ function Telegram() {
         <span style={smallLabel(C.inkSoft, { marginLeft: 'auto', marginRight: 14 })}>No.0087</span>
       </div>
       <div style={{ ...ruledPaper(24, 21), padding: '0 16px 9px 30px', fontSize: 14, lineHeight: '24px' }}>
-        今晚，最后一班客车已经离站。新明学会的四名成员仍在车站附近。他们想查一份没有寄到家里的通知。
+        末班车已离站。新明学会的四名成员仍在站外，想查一份没有寄到家里的通知。
       </div>
     </div>
   );
@@ -123,7 +124,7 @@ function Sheet({ title, code, onClose, children }: { title: string; code: string
 const sectionTitle: CSSProperties = { margin: '14px 0 6px', fontSize: 13, fontWeight: 800, letterSpacing: '0.2em', color: C.rustDark, borderBottom: `1px solid ${alpha(C.ink, 0.3)}`, paddingBottom: 3 };
 
 const CONTROLS: [string, string, string][] = [
-  ['移动', 'W A S D / 方向键', '左侧摇杆（左半屏任意处按下）'],
+  ['移动', 'W A S D / 方向键', '拖动左下方摇杆'],
   ['奔跑', '按住 Shift', '按住「奔跑」'],
   ['交互 · 出手', 'E 或 空格', '「交互」/「出手」'],
   ['点名（人类）', 'Q', '「点名」'],
@@ -156,13 +157,13 @@ export function ControlsTable({ compact = false }: { compact?: boolean }) {
 function RulesSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="行动规则" code="附 · 甲" onClose={onClose}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
         <div style={{ padding: 10, border: `1px solid ${alpha(C.ink, 0.4)}`, borderLeft: `4px solid ${C.olive}`, background: alpha(C.paperLight, 0.6) }}>
           <div style={{ fontWeight: 800, letterSpacing: '0.2em', marginBottom: 4 }}>平民</div>
           <div style={{ fontSize: 14, lineHeight: 1.7 }}>完成4处设施操作，开启出口。帮助被拘束的队友，尽可能多人撤离。</div>
         </div>
         <div style={{ padding: 10, border: `1px solid ${alpha(C.ink, 0.4)}`, borderLeft: `4px solid ${C.coal}`, background: alpha(C.paperLight, 0.6) }}>
-          <div style={{ fontWeight: 800, letterSpacing: '0.2em', marginBottom: 4 }}>人类</div>
+          <div style={{ fontWeight: 800, letterSpacing: '0.2em', marginBottom: 4 }}>人类阵营 · 监护者</div>
           <div style={{ fontSize: 14, lineHeight: 1.7 }}>巡查任务设施，追踪并拘束未经许可进入的平民，阻止其撤离。</div>
         </div>
       </div>
@@ -243,7 +244,7 @@ function Archive({ onClose }: { onClose: () => void }) {
       <p style={{ margin: '0 0 10px', fontSize: 13, lineHeight: 1.7, color: C.inkSoft }}>
         第七示范村分会。地方读书学习小组，活动包括朗读、旧书整理、识字辅导与社区公益。成员之间早有职业或邻里联系。
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
         {MEMBERS.map(m => (
           <div key={m.no} style={{ ...ruledPaper(22, 0), display: 'flex', gap: 10, padding: 10, border: `1px solid ${alpha(C.ink, 0.45)}`, position: 'relative' }}>
             <Silhouette g={m.garb} />
@@ -284,22 +285,27 @@ function Archive({ onClose }: { onClose: () => void }) {
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () => void }): JSX.Element {
+export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
   injectGlobalUIStyles();
   const { onStart, onSettings } = props;
   const { portrait: vertical, w, h, safe } = useOrientation();
   const portrait = vertical || w < 650;
   const shallow = !portrait && h < 500;
+  const smallScreen = portrait && h < 735;
   const [tab, setTab] = useState<Tab>('main');
   const compact = portrait || w < 900;
-  const back = () => setTab('main');
+  const back = () => {
+    if (tab === 'practice') props.onTrainingChange?.(false);
+    setTab('main');
+  };
 
   const menu = (
     <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.15s' }}>
       <div style={{ ...smallLabel(alpha(C.cream, 0.7)), marginBottom: 2 }}>选择身份　/　单人行动　4 对 1</div>
       <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} />
       <RoleButton title="以监护者身份巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+      <PracticeButton onClick={() => { props.onTrainingChange?.(true); setTab('practice'); }} />
+      <div style={{ display: 'flex', gap: 8 }}>
         <SmallButton label="行动规则" onClick={() => setTab('rules')} />
         <SmallButton label="档案馆" onClick={() => setTab('archive')} />
         <SmallButton label="设置" onClick={onSettings} />
@@ -317,25 +323,26 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
       <div style={{
         minHeight: '100%', display: 'flex', flexDirection: portrait ? 'column' : 'row',
         alignItems: portrait ? 'stretch' : 'center', justifyContent: portrait ? 'flex-start' : 'space-between',
-        gap: portrait ? 12 : w < 900 ? 16 : 32,
+        gap: smallScreen ? 2 : portrait ? 12 : w < 900 ? 16 : 32,
         padding: `${safe.top + (portrait ? 18 : shallow ? 8 : 22)}px ${safe.right + (portrait || w < 900 ? 16 : 40)}px ${safe.bottom + 34}px ${safe.left + (portrait || w < 900 ? 16 : 40)}px`,
         maxWidth: portrait ? 520 : 1180, margin: '0 auto',
       }}>
-        <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: portrait ? '100%' : 'min(500px, 50vw)' }}>
+        <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: portrait ? '100%' : 'min(500px, 50vw)', maxWidth: smallScreen ? 'min(310px, 42vh)' : undefined, margin: smallScreen ? '0 auto' : undefined }}>
           <LedgerCover compact={compact || shallow} />
-          {!shallow && <Telegram />}
+          {!shallow && !smallScreen && <Telegram />}
         </div>
         {portrait && <div style={{ flex: 1, minHeight: 4 }} />}
         {menu}
       </div>
 
-      <div style={{ position: 'fixed', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>
-      <div aria-hidden="true" style={{ position: 'fixed', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>
+      <div aria-hidden="true" style={{ position: 'absolute', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
       </div>
 
       {tab === 'rules' && <RulesSheet onClose={back} />}
       {tab === 'archive' && <Archive onClose={back} />}
+      {tab === 'practice' && <Telegraph onClose={back} />}
     </div>
   );
 }

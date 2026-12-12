@@ -2,8 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { backdrop } from './theme';
 
 /** 原生模态层让菜单/HUD 在对话框打开时退出键盘焦点与触摸顺序。 */
-export function Overlay({ title, children, close, pause = false }: {
-  title: string; children: ReactNode; close?: () => void; pause?: boolean;
+export function Overlay({ title, children, close, pause = false, action }: {
+  title: string; children: ReactNode; close?: () => void; pause?: boolean; action?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -18,13 +18,17 @@ export function Overlay({ title, children, close, pause = false }: {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (!event.repeat) close?.();
+      } else if (action && (event.code === 'KeyE' || event.code === 'Space')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) action();
       } else if (event.code === 'Space' && event.target instanceof HTMLButtonElement) {
         event.stopImmediatePropagation();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [close, pause]);
+  }, [close, pause, action]);
   return (
     <dialog ref={ref} aria-label={title} className="eev-anim-fade eev-scroll"
       style={backdrop({ margin: 0, width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', border: 0 })}

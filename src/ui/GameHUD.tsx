@@ -8,6 +8,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
 import { input } from '../core/InputState';
+import { SkillDial } from './SkillDial';
 import { CAM_YAW } from '../core/GameView';
 import { C, FONT, alpha, fmtClock, hudPanel, enamelPlaque, injectGlobalUIStyles, useSettings } from './theme';
 import { useOrientation, type SafeInsets } from './useOrientation';
@@ -129,8 +130,7 @@ const Lamp = memo(function Lamp({ p, done, locked }: { p: number; done: boolean;
         return (
           <span key={i} style={{
             width: 7, height: 3,
-            background: on ? col : alpha(col, 0.12),
-
+            background: on ? col : alpha(col, 0.22),
           }} />
         );
       })}
@@ -142,9 +142,9 @@ function TaskLamps({ tasks, done, needed }: { tasks: TaskPoint[]; done: number; 
   return (
     <div style={hudPanel({ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 3 })}
       aria-label={`设施 ${Math.min(done, needed)} / ${needed}`}>
-      <span style={{ fontSize: 11, letterSpacing: '0.12em' }}>设施</span>
+      <span style={{ fontSize: 11, letterSpacing: '0.12em', whiteSpace: 'nowrap' }}>设施</span>
       {tasks.map(t => <Lamp key={t.id} p={q(t.progress, 0.05)} done={t.done} locked={t.lockedFor > 0} />)}
-      <span style={{ fontSize: 11, marginLeft: 4, fontFamily: FONT.mono, letterSpacing: '0.08em', whiteSpace: 'nowrap', color: alpha(C.cream, 0.85) }}>
+      <span style={{ fontSize: 13, marginLeft: 4, fontFamily: FONT.mono, letterSpacing: '0.08em', whiteSpace: 'nowrap', color: alpha(C.cream, 0.85) }}>
         {Math.min(done, needed)}/{needed}
       </span>
     </div>
@@ -160,9 +160,9 @@ const ExitRow = memo(function ExitRow({ label, p, open }: { label: string; p: nu
       {open
         ? <span style={{ color: '#78e090', fontWeight: 700, letterSpacing: '0.12em', fontFamily: FONT.mono, fontSize: 10 }}>▶▶ 已开启</span>
         : <>
-          <span style={{ display: 'flex', gap: 2 }}>
+          <span style={{ display: 'flex', gap: 2, flex: 1 }}>
             {Array.from({ length: segs }, (_, i) => (
-              <span key={i} style={{ width: 8, height: 6, background: i < lit ? C.warn : alpha(C.warn, 0.12) }} />
+              <span key={i} style={{ flex: 1, height: 6, background: i < lit ? C.warn : alpha(C.warn, 0.12) }} />
             ))}
           </span>
           <span style={{ fontFamily: FONT.mono, fontSize: 10, color: alpha(C.cream, 0.7), minWidth: 28, textAlign: 'right' }}>{Math.round(p * 100)}%</span>
@@ -173,7 +173,7 @@ const ExitRow = memo(function ExitRow({ label, p, open }: { label: string; p: nu
 
 function ExitStatus({ exits }: { exits: ExitPoint[] }) {
   return (
-    <div style={hudPanel({ padding: '5px 10px', display: 'flex', flexDirection: 'column', gap: 5, minWidth: 180 })}>
+    <div style={hudPanel({ padding: '5px 8px', display: 'flex', flexDirection: 'column', gap: 5, width: 202, maxWidth: '100%', minWidth: 0 })}>
       {exits.map(e => <ExitRow key={e.id} label={e.label} p={q(e.progress, 0.02)} open={e.open} />)}
     </div>
   );
@@ -206,13 +206,13 @@ const RosterCard = memo(function RosterCard({ e, compact, stamina }: { e: Roster
     : <StateIcon s={e.s} size={compact ? 15 : 17} color={col} />;
   return (
     <div style={hudPanel({
-      padding: compact ? '3px 5px' : '4px 8px',
+      padding: compact ? '3px 3px' : '4px 8px',
       borderLeft: e.local ? `3px solid ${C.warn}` : `3px solid ${alpha(C.paper, 0.2)}`,
       opacity: dim ? 0.62 : 1,
       minWidth: 0, flex: compact ? 1 : undefined,
     })}>
       <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 4 : 7, minWidth: 0 }}>
-        {icon}
+        {(!compact || window.innerWidth >= 360) && icon}
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: compact ? 12 : 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 4 }}>
             <span style={{ minWidth: 0, textOverflow: 'ellipsis', overflow: 'hidden' }}>{e.name}</span>
@@ -295,7 +295,7 @@ const StaticDial = memo(function StaticDial({ t }: { t: number }) {
         <line x1="22" y1="24" x2={nx} y2={ny} stroke={C.rustDark} strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="22" cy="24" r="2" fill={C.ink} />
       </svg>
-      <div style={{ lineHeight: 1.1 }}>
+      <div style={{ lineHeight: 1.1, whiteSpace: 'nowrap' }}>
         <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.15em' }}>静电 <span style={{ fontWeight: 400, fontSize: 11, color: t > 0.03 ? C.cyan : alpha(C.cream, 0.6) }}>{word}</span></div>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 11, marginTop: 2 }}>
           {[0, 1, 2, 3, 4].map(i => (
@@ -327,53 +327,13 @@ const ActionBar = memo(function ActionBar({ label, p }: { label: string; p: numb
   );
 });
 
-const G = { cx: 100, cy: 100, r: 72, a0: -125, a1: 125 };
-const gAng = (t: number) => (G.a0 + (G.a1 - G.a0) * clamp01(t)) * Math.PI / 180;
-const gPt = (r: number, a: number): [number, number] => [G.cx + r * Math.sin(a), G.cy - r * Math.cos(a)];
-function gArc(r: number, t0: number, t1: number): string {
-  const a0 = gAng(t0), a1 = gAng(t1);
-  const [x0, y0] = gPt(r, a0), [x1, y1] = gPt(r, a1);
-  const large = (a1 - a0) > Math.PI ? 1 : 0;
-  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
-}
-const TICKS = Array.from({ length: 21 }, (_, i) => i / 20);
-
-const GaugeFace = memo(function GaugeFace({ z0, z1 }: { z0: number; z1: number }) {
-  return (
-    <>
-      <circle cx={G.cx} cy={G.cy} r={95} fill={C.coalDark} stroke={alpha(C.cream, 0.85)} strokeWidth={3} />
-      <circle cx={G.cx} cy={G.cy} r={88} fill={C.paperLight} stroke={C.ink} strokeWidth={1} />
-      <path d={gArc(G.r, 0, 1)} fill="none" stroke={alpha(C.ink, 0.25)} strokeWidth={10} />
-      <path d={gArc(G.r, z0, z1)} fill="none" stroke={C.warn} strokeWidth={16} />
-      {[z0, z1].map((z, i) => {
-        const a = gAng(z); const [x0, y0] = gPt(G.r - 12, a); const [x1, y1] = gPt(G.r + 12, a);
-        return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.ink} strokeWidth={2.5} />;
-      })}
-      {TICKS.map(k => {
-        const a = gAng(k), major = Math.round(k * 20) % 5 === 0;
-        const [x0, y0] = gPt(major ? 50 : 55, a); const [x1, y1] = gPt(62, a);
-        return <line key={k} x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.ink} strokeWidth={major ? 2 : 1} />;
-      })}
-      <text x={G.cx} y={G.cy + 34} textAnchor="middle" fontSize="11" fill={C.inkDim} style={{ fontFamily: FONT.mono, letterSpacing: '0.2em' }}>RHYTHM</text>
-      <text x={G.cx} y={G.cy + 52} textAnchor="middle" fontSize="13" fill={C.ink} style={{ fontFamily: FONT.body, letterSpacing: '0.2em' }}>节奏校验</text>
-    </>
-  );
-});
-
 function SkillGauge({ t, z0, z1, size, touch }: { t: number; z0: number; z1: number; size: number; touch: boolean }) {
-  const a = gAng(t);
-  const [nx, ny] = gPt(G.r + 4, a);
-  const [tx, ty] = gPt(-14, a);
   const fire = () => { input.interactQueued = true; };
   return (
     <button type="button" className="eev-btn eev-touch eev-anim-fade" aria-label="节奏校验：指针进入黄色区域时按下"
       {...tapHandlers(fire)}
       style={{ pointerEvents: 'auto', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: touch ? 10 : 4, borderRadius: 12 }}>
-      <svg width={size} height={size * 0.92} viewBox="0 0 200 184" style={{ display: 'block', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }} aria-hidden="true">
-        <GaugeFace z0={z0} z1={z1} />
-        <line x1={tx} y1={ty} x2={nx} y2={ny} stroke={C.rust} strokeWidth={4} strokeLinecap="round" />
-        <circle cx={G.cx} cy={G.cy} r={8} fill={C.coal} stroke={C.cream} strokeWidth={1.5} />
-      </svg>
+      <SkillDial t={t} z0={z0} z1={z1} size={size} />
       <span style={{ ...hudPanel({ padding: '2px 12px', borderRadius: 12 }), fontSize: 12, letterSpacing: '0.12em', marginTop: -6 }}>
         {touch ? '指针进入黄区时点按' : '指针进入黄区时按 E'}
       </span>
@@ -384,7 +344,7 @@ function SkillGauge({ t, z0, z1, size, touch }: { t: number; z0: number; z1: num
 // ── 本地状态覆盖 ──────────────────────────────────────────────────────
 function LocalOverlay({ me, portrait }: { me: Unit; portrait: boolean }) {
   const s = me.state;
-  const top = portrait ? '33%' : '24%';
+  const top = portrait ? 'max(33%, 182px)' : 'max(24%, 127px)';
   const msgBox = (title: string, sub: string | null, extra?: JSX.Element) => (
     <div className="eev-anim-slide" role="status" style={{ position: 'absolute', left: '50%', top, transform: 'translateX(-50%)', textAlign: 'center', width: 'min(86vw, 360px)' }}>
       <div style={{ ...hudPanel({ padding: '10px 16px' }), fontSize: 17, fontWeight: 700, letterSpacing: '0.18em' }}>
@@ -552,7 +512,7 @@ function SprintButton({ size, stamina }: { size: number; stamina: number }) {
   useEffect(() => () => { input.sprint = false; }, []);
   const pct = Math.round(stamina * 100);
   return (
-    <CircleButton size={size} label="奔跑" sub="Shift" aria-label="奔跑（按住）"
+    <CircleButton size={size} label="奔跑" sub="按住" aria-label="奔跑（按住）"
       face={`linear-gradient(to top, ${alpha(C.olive, 0.95)} 0 ${pct}%, ${C.oliveDark} ${pct}% 100%)`}
       ink={C.cream} border={alpha(C.cream, 0.7)}
       onPointerDown={e => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ } set(true); }}
@@ -720,8 +680,8 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
         {!portrait && isCiv && active && <StaticDial t={threat} />}
       </div>
 
-      {banner && (
-        <div style={{ position: 'absolute', left: '50%', top: portrait ? '26%' : '23%', transform: 'translateX(-50%)' }}>
+      {banner && canAct && !sc && (
+        <div style={{ position: 'absolute', left: '50%', top: portrait ? 'max(26%, 188px)' : 'max(23%, 126px)', transform: 'translateX(-50%)' }}>
           <PoweredBanner role={role} />
         </div>
       )}
