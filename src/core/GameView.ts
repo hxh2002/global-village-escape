@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { PLATFORM } from '../world/MapData';
 import type { MatchState, GameEvent, Unit } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
@@ -232,6 +233,12 @@ export class GameView {
     this.time += dt;
     this.flashCd = Math.max(0, this.flashCd - dt);
     SharedUniforms.uTime.value = this.time;
+    if (this.audio) {
+      const x = this.focus.x, z = this.focus.z;
+      this.audio.setRoom(x > PLATFORM.x0 && x < PLATFORM.x1 && z > PLATFORM.z0 && z < PLATFORM.z1
+        ? 'platform' : (x > -21 && x < -11 && z > 3 && z < 11) || (x > 11 && x < 20 && z > -13 && z < -11)
+          ? 'interior' : x > -13 && x < -9 && z > -15 && z < -6 ? 'alley' : 'street');
+    }
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
     this.syncProps(dt, st);
@@ -644,6 +651,10 @@ export class GameView {
   }
 
   // ── 事件 ──────────────────────────────────────────────────────────
+  private pan(x: number, z: number) {
+    return (Math.cos(CAM_YAW) * (x - this.focus.x) - Math.sin(CAM_YAW) * (z - this.focus.z)) / 10;
+  }
+
   private vol(x: number, z: number, range = 22): number {
     const d = Math.hypot(x - this.focus.x, z - this.focus.z);
     return Math.max(0, 1 - d / range);
@@ -656,17 +667,17 @@ export class GameView {
     switch (e.type) {
       case 'step': {
         const v = this.vol(e.x, e.z, e.heavy ? 26 : 14);
-        if (v > 0.02) { A?.footstep(e.surface, e.heavy, v * (play ? 1 : 0.5)); if (v > 0.3) this.fx.splash(e.x, e.z, e.heavy); }
+        if (v > 0.02) { A?.footstep(e.surface, e.heavy, v * (play ? 1 : 0.5), this.pan(e.x, e.z)); if (v > 0.3) this.fx.splash(e.x, e.z, e.heavy); }
         break;
       }
       case 'taskTick': if (play && me && Math.hypot(me.x - (st.tasks.find(t => t.id === e.id)?.x ?? 99), me.z - (st.tasks.find(t => t.id === e.id)?.z ?? 99)) < 3) A?.taskTick(); break;
-      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); this.fx.steam(e.x, 1.3, e.z, 1.1); if (play) A?.taskDone();
+      case 'taskDone': this.fx.burst(e.x, 1.6, e.z); this.fx.ring(e.x, e.z, 4, 0xe1b65b, 1.0); this.fx.steam(e.x, 1.3, e.z, 1.1); if (play) A?.taskDone(this.pan(e.x, e.z));
         this.particles.emit({ type: 'spark', x: e.x, y: 1.6, z: e.z });
         this.particles.emit({ type: 'paper', x: e.x, y: 1.2, z: e.z });
         break;
       case 'exitsPowered': if (play) A?.exitsOpen(); for (const x of st.exits) this.fx.ring(x.x, x.z, 6, 0xe1b65b, 1.6); break;
       case 'gateOpen': { const x = st.exits.find(g => g.id === e.exitId); if (x) { this.fx.ring(x.x, x.z, 8, 0x7ac47a, 1.8); this.fx.burst(x.x, 2.5, x.z, 0x9ff0a0, 30); } break; }
-      case 'swing': { const u = st.units.find(u => u.id === e.id); if (u && this.vol(u.x, u.z) > 0.1 && play) A?.swing(); break; }
+      case 'swing': { const u = st.units.find(u => u.id === e.id); if (u && this.vol(u.x, u.z) > 0.1 && play) A?.swing(this.pan(u.x, u.z)); break; }
       case 'hit': {
         this.fx.impact(e.x, e.z);
         this.fx.sparks(e.x, 1.05, e.z, 0xffcf90, 12);
@@ -684,10 +695,10 @@ export class GameView {
       case 'removed': { const u = st.units.find(u => u.id === e.id); if (u) this.fx.ring(u.x, u.z, 5, 0x78b8b5, 2.2); if (play) A?.down(); break; }
       case 'rescued': case 'healed': case 'freed': { const u = st.units.find(u => u.id === e.id); if (u) this.fx.ring(u.x, u.z, 2.4, 0xf0e2b8, 0.9); break; }
       case 'escaped': if (play) A?.escape(); break;
-      case 'scan': this.fx.ring(e.x, e.z, e.r, 0x78b8b5, 1.4); this.fx.ring(e.x, e.z, e.r * 0.6, 0x78b8b5, 1.0); if (play) A?.scan();
+      case 'scan': this.fx.ring(e.x, e.z, e.r, 0x78b8b5, 1.4); this.fx.ring(e.x, e.z, e.r * 0.6, 0x78b8b5, 1.0); if (play) A?.scan(this.pan(e.x, e.z));
         this.particles.emit({ type: 'scan_wave', x: e.x, y: 0.3, z: e.z, radius: e.r });
         break;
-      case 'lock': { const t = st.tasks.find(t => t.id === e.taskId); if (t) { this.fx.ring(t.x, t.z, 2.5, 0x78b8b5, 0.8); this.arcs.strike(t.x, 1.9, t.z); if (play) A?.zap(0.5); } break; }
+      case 'lock': { const t = st.tasks.find(t => t.id === e.taskId); if (t) { this.fx.ring(t.x, t.z, 2.5, 0x78b8b5, 0.8); this.arcs.strike(t.x, 1.9, t.z); if (play) A?.zap(0.5, this.pan(t.x, t.z)); } break; }
       case 'hideIn': case 'lockerOpen': this.lockerAnim.set(e.lockerId, 0.5); break;
       case 'skillResult': if (play) { if (e.ok) A?.uiClick(); else { this.shake = Math.min(1, this.shake + 0.3); A?.hit(); } } break;
       default: break;

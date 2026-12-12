@@ -43,7 +43,85 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+export type Room = 'street' | 'interior' | 'alley' | 'platform';
+
 export class AudioEngine {
+  private readonly pans: StereoPannerNode[] = [];
+  private readonly rooms = new Map<Room, GainNode>();
+  private room: Room = 'street';
+  private readonly score: GainNode[] = [];
+  private tension = -1;
+  private lastThreat = -1;
+
+  // Fixed stereo buses preserve concurrent sounds from opposite directions.
+  private spatial(pan: number): AudioNode | null {
+    return this.pans[Math.round(8 + 8 * Math.max(-1, Math.min(1, pan)))] ?? this.sfxBus;
+  }
+
+  private buildRooms(ctx: AudioContext, bus: GainNode) {
+    const send = ctx.createGain();
+    this.persistent.push(send);
+    for (let i = -8; i <= 8; i++) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = i / 8;
+      p.connect(bus); p.connect(send);
+      this.pans.push(p); this.persistent.push(p);
+    }
+    // Early reflection delay and decay differ between the covered workshop,
+    // parallel warehouse walls, and the open station canopy.
+    for (const [name, delay, duration] of [
+      ['interior', 0.011, 0.46], ['alley', 0.029, 0.78], ['platform', 0.052, 1.45],
+    ] as const) {
+      const ir = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const data = ir.getChannelData(c);
+        for (let i = Math.floor(delay * ctx.sampleRate); i < data.length; i++) {
+          const t = i / ctx.sampleRate;
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-6 * t / duration) * 0.08;
+        }
+        for (let j = 1; j <= 4; j++) data[Math.floor((delay * j + c * .0017) * ctx.sampleRate)] += .55 / j;
+      }
+      const reverb = ctx.createConvolver(), gain = ctx.createGain();
+      reverb.normalize = false; reverb.buffer = ir; gain.gain.value = 0;
+      send.connect(gain); gain.connect(reverb); reverb.connect(bus);
+      this.rooms.set(name, gain); this.persistent.push(gain, reverb);
+    }
+  }
+
+  setRoom(room: Room) {
+    if (this.room === room || !this.ctx) return;
+    this.room = room;
+    this.rooms.forEach((gain, key) => gain.gain.setTargetAtTime(key === room ? 0.14 : 0, this.ctx!.currentTime, 0.22));
+  }
+
+  // Two bars on one clock. The tuned relay and the faster answering figure
+  // run silently until their respective threat ranges open up.
+  private buildScore(ctx: AudioContext, bus: GainNode) {
+    const start = ctx.currentTime + .05;
+    for (const notes of [
+      [46.25,0,0,0,69.3,0,0,0,46.25,0,0,0,54.99,0,0,0],
+      [185,0,0,277.18,0,0,220,0,185,0,0,0,164.81,0,0,0],
+      [369.99,0,277.18,0,369.99,277.18,0,329.63,369.99,0,277.18,0,220,277.18,0,0],
+    ]) {
+      const step = .375, layer = this.score.length;
+      const buf = ctx.createBuffer(1, ctx.sampleRate * step * notes.length, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      notes.forEach((freq, i) => {
+        if (!freq) return;
+        const offset = Math.round(i * step * ctx.sampleRate);
+        for (let j = 0; j < ctx.sampleRate * (layer ? .65 : 1.45) && j + offset < data.length; j++) {
+          const t = j / ctx.sampleRate, phase = 2 * Math.PI * freq * t;
+          data[offset + j] += (Math.sin(phase) + .23 * Math.sin(phase * 2.013)) *
+            Math.min(1, t * (layer ? 130 : 8)) * Math.exp(-t * [5, 11, 22][layer]);
+        }
+      });
+      const src = ctx.createBufferSource(), level = ctx.createGain();
+      src.buffer = buf; src.loop = true; level.gain.value = layer ? 0 : .04;
+      src.connect(level); level.connect(bus); src.start(start);
+      this.loops.push(src); this.persistent.push(level); this.score.push(level);
+    }
+  }
+
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
@@ -144,6 +222,8 @@ export class AudioEngine {
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
 
+    this.buildRooms(ctx, this.sfxBus);
+    this.buildScore(ctx, this.ambBus);
     this.buildRain();
     this.buildDrone();
     this.buildThreat();
@@ -178,7 +258,11 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || !this.staticLevel || !this.staticFilter) return;
     const t = clamp01(Number.isFinite(v) ? v : 0);
-    this.threat = t;
+    if (Math.abs(this.lastThreat - t) < 0.005 && t !== 0 || t === this.lastThreat) return;
+    this.lastThreat = this.threat = t;
+    this.score[0].gain.setTargetAtTime(.04 + t * .055, ctx.currentTime, .6);
+    this.score[1].gain.setTargetAtTime(clamp01((t - .22) * 2.5) * .068, ctx.currentTime, .3);
+    this.score[2].gain.setTargetAtTime(clamp01((t - .60) * 3) * .046, ctx.currentTime, .22);
     const now = ctx.currentTime;
     this.staticLevel.gain.setTargetAtTime(t * t * 0.16, now, 0.25);
     // static gets a touch brighter/narrower as it nears, still mid-band
@@ -191,17 +275,19 @@ export class AudioEngine {
     if (!ctx || !this.droneFilter || !this.droneGain) return;
     const t = clamp01(Number.isFinite(v) ? v : 0);
     const now = ctx.currentTime;
+    if (this.tension === t) return;
+    this.tension = t;
     this.droneFilter.frequency.setTargetAtTime(110 + t * 220, now, 1.2);
     this.droneGain.gain.setTargetAtTime(0.16 + t * 0.08, now, 1.2);
     for (let i = 0; i < this.droneOscs.length; i++) {
-      this.droneOscs[i].frequency.setTargetAtTime(this.droneBase[i] * (1 + t * 0.15), now, 1.5);
+      this.droneOscs[i].frequency.setTargetAtTime(this.droneBase[i] * (1 + t * 0.003), now, 1.5);
     }
   }
 
   /** footstep; heavy=true for custodian (lower, mechanical servo click). vol 0..1 */
-  footstep(surface: Surface, heavy: boolean, vol: number): void {
+  footstep(surface: Surface, heavy: boolean, vol: number, pan = 0): void {
     const ctx = this.ctx;
-    const dest = this.sfxBus;
+    const dest = this.spatial(pan);
     if (!ctx || !dest) return;
     const v = clamp01(vol);
     if (v < 0.01) return;
@@ -282,9 +368,9 @@ export class AudioEngine {
   }
 
   /** task finished: mechanical relay clunk + a soft two-note bell */
-  taskDone(): void {
+  taskDone(pan = 0): void {
     const ctx = this.ctx;
-    const dest = this.sfxBus;
+    const dest = this.spatial(pan);
     if (!ctx || !dest) return;
     const t = ctx.currentTime + 0.01;
     // relay clunk
@@ -376,9 +462,9 @@ export class AudioEngine {
   }
 
   /** custodian 'roll call' scan: sweeping radio sweep */
-  scan(): void {
+  scan(pan = 0): void {
     const ctx = this.ctx;
-    const dest = this.sfxBus;
+    const dest = this.spatial(pan);
     if (!ctx || !dest || !this.noiseBuf) return;
     const t = ctx.currentTime + 0.01;
     const dur = 1.8;
@@ -433,9 +519,9 @@ export class AudioEngine {
   }
 
   /** custodian lunge/swing whoosh */
-  swing(): void {
+  swing(pan = 0): void {
     const ctx = this.ctx;
-    const dest = this.sfxBus;
+    const dest = this.spatial(pan);
     if (!ctx || !dest || !this.noiseBuf) return;
     const t = ctx.currentTime + 0.005;
     const dur = 0.4;
@@ -477,9 +563,9 @@ export class AudioEngine {
   }
 
   /** 电弧 / 短路：短促的滋啦声，volume 0–1 */
-  zap(volume: number): void {
+  zap(volume: number, pan = 0): void {
     const ctx = this.ctx;
-    const dest = this.sfxBus;
+    const dest = this.spatial(pan);
     if (!ctx || !dest || !this.noiseBuf) return;
     const v = Math.max(0, Math.min(1, volume));
     if (v < 0.02) return;
@@ -562,6 +648,7 @@ export class AudioEngine {
     }
     this.loops = [];
     this.persistent = [];
+    this.rooms.clear(); this.pans.length = this.score.length = 0;
     this.droneOscs = [];
     this.droneBase = [];
     const ctx = this.ctx;
