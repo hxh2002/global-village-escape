@@ -51,6 +51,7 @@ export function Telegraph({ onClose }: { onClose: () => void }) {
   const size = wide ? Math.min(240, Math.max(148, h - 176)) : Math.min(235, w - 100, Math.max(145, h - 395));
   const needle = useRef<SVGGElement>(null);
   const [session] = useState(newSession);
+  const phase = session.phase;
   // 只有开始、判定及换字时更新 React，逐帧只改 SVG 指针。
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const next = useCallback(() => {
@@ -126,9 +127,9 @@ export function Telegraph({ onClose }: { onClose: () => void }) {
     raf = requestAnimationFrame(tick);
     document.addEventListener('visibilitychange', visibility);
     return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', visibility); };
-  }, [session, session.phase, press, next]);
+  }, [session, phase, press, next]);
 
-  const { phase, score, best, tape, line, check, feedback, hits, record } = session;
+  const { score, best, tape, line, check, feedback, hits, record } = session;
   const ready = phase === 'ready', active = phase === 'active', done = phase === 'done';
   const keyLabel = ready ? '开始练习' : done ? '再收一封' : active ? '按下电键' : '准备下一字';
   const tip = ready ? '指针进入两根黑线间的黄区时按键。连续收五字，每字只有一次机会。'
@@ -146,7 +147,7 @@ export function Telegraph({ onClose }: { onClose: () => void }) {
           <button type="button" className="eev-btn" onClick={onClose} style={{ padding: '0 12px', border: `1px solid ${C.inkDim}`, fontSize: 14 }}>返回</button>
         </header>
         <div style={{ display: 'grid', alignItems: 'center', gridTemplateColumns: wide ? '44% 1fr' : '1fr', gap: 10 }}>
-          <button type="button" className="eev-btn eev-touch" autoFocus aria-label={keyLabel}
+          <button type="button" className="eev-btn eev-touch" data-initial-focus aria-label={keyLabel}
             onPointerDown={e => { if (e.isPrimary && e.button === 0) { e.preventDefault(); press(); } }}
             onClick={e => { if (!e.detail) press(); }}
             style={enamelPlaque({ display: 'grid', justifyItems: 'center', alignContent: 'center',
@@ -171,12 +172,12 @@ export function Telegraph({ onClose }: { onClose: () => void }) {
                 </span>
               ))}
             </div>
-            <div aria-live="polite" style={{ fontSize: 14, lineHeight: 1.6, minHeight: 63 }}>
+            <div aria-live="polite" style={{ fontSize: 14, lineHeight: 1.6, minHeight: 68 }}>
               <b style={{ color: C.rustDark }}>{ready ? '点按仪表或按 E / 空格' : active ? '接收中' : feedback}</b>
               <div>{tip}</div>
             </div>
             <div style={{ fontSize: 12, lineHeight: 1.5, color: C.inkSoft, borderTop: `1px solid ${C.rule}`, paddingTop: 6 }}>
-              命中 100 分，正中 150 分。连续命中时，每多一字再加 10 分。
+              命中 100 分，正中 150 分。连中每字加 10 分。
             </div>
           </div>
         </div>

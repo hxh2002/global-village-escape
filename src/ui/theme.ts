@@ -201,6 +201,7 @@ const CSS = `
 .eev-scroll { touch-action: pan-y; overscroll-behavior: contain; }
 body[data-still] .eev-root * { animation: none !important; transition: none !important; }
 body[data-still] .eev-train { display: none; }
+body[data-still] .eev-btn:is(:active, :hover) { filter: none; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .eev-train { display: none; }
 

@@ -60,7 +60,7 @@ function LedgerCover({ compact }: { compact: boolean }) {
           fontSize: 'min(17cqw, 64px)', letterSpacing: '0.14em', textIndent: '0.14em', lineHeight: 1.1,
           textShadow: `1px 1px 0 ${alpha(C.paperLight, 0.8)}`,
         }}>逃离地球村</h1>
-        <div style={{ ...smallLabel(C.rustDark, { fontSize: 'clamp(10px, 3.2cqw, 13px)', letterSpacing: '0.12em', margin: '6px 0 12px' }) }}>Escape from the Global Village</div>
+        <div style={{ ...smallLabel(C.rustDark, { fontSize: 'clamp(8px, 4.3cqw, 13px)', letterSpacing: '0.12em', margin: '6px 0 12px' }) }}>Escape from the Global Village</div>
         <Station />
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, ...smallLabel(C.inkDim, { fontSize: 10 }) }}>
           <span>卷 一</span><span>行动证据册</span><span>GV-01</span>
@@ -324,7 +324,7 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
         minHeight: '100%', display: 'flex', flexDirection: portrait ? 'column' : 'row',
         alignItems: portrait ? 'stretch' : 'center', justifyContent: portrait ? 'flex-start' : 'space-between',
         gap: smallScreen ? 2 : portrait ? 12 : w < 900 ? 16 : 32,
-        padding: `${safe.top + (portrait ? 18 : shallow ? 8 : 22)}px ${safe.right + (portrait || w < 900 ? 16 : 40)}px ${safe.bottom + 34}px ${safe.left + (portrait || w < 900 ? 16 : 40)}px`,
+        padding: `${safe.top + (portrait ? 18 : shallow ? 8 : 22)}px ${safe.right + (portrait || w < 900 ? 16 : 40)}px ${safe.bottom + (smallScreen ? 12 : 34)}px ${safe.left + (portrait || w < 900 ? 16 : 40)}px`,
         maxWidth: portrait ? 520 : 1180, margin: '0 auto',
       }}>
         <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: portrait ? '100%' : 'min(500px, 50vw)', maxWidth: smallScreen ? 'min(310px, 42vh)' : undefined, margin: smallScreen ? '0 auto' : undefined }}>
@@ -335,10 +335,10 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
         {menu}
       </div>
 
-      <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>
-      <div aria-hidden="true" style={{ position: 'absolute', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
+      {!smallScreen && <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>}
+      {!smallScreen && <div aria-hidden="true" style={{ position: 'absolute', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
-      </div>
+      </div>}
 
       {tab === 'rules' && <RulesSheet onClose={back} />}
       {tab === 'archive' && <Archive onClose={back} />}

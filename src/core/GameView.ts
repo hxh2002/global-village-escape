@@ -33,7 +33,7 @@ interface UnitView {
   rig: CharacterRig;
   ring: THREE.Mesh | null;
   alert: THREE.Sprite;        // 透墙提示（队友倒地 / 被点名）
-  last: { x: number; z: number };
+  shadow: THREE.Mesh;
   fade: number;
   /** 当前脚底高度：站上站台 / 门廊 / 装卸台时抬高（平滑过渡） */
   y: number;
@@ -189,7 +189,7 @@ export class GameView {
   newMatch(st: MatchState) {
     for (const v of this.units.values()) {
       this.scene.remove(v.rig.root, v.alert); if (v.ring) this.scene.remove(v.ring);
-      v.rig.dispose(); v.ring?.geometry.dispose(); (v.ring?.material as THREE.Material | undefined)?.dispose(); v.alert.material.dispose();
+      v.shadow.geometry.dispose(); (v.shadow.material as THREE.Material).dispose(); v.rig.dispose(); v.ring?.geometry.dispose(); (v.ring?.material as THREE.Material | undefined)?.dispose(); v.alert.material.dispose();
     }
     this.units.clear();
     const me = st.units.find(u => u.isLocal);
@@ -313,10 +313,10 @@ export class GameView {
     blobMesh.rotation.x = -Math.PI / 2; blobMesh.position.y = 0.03;
     rig.root.add(blobMesh);
     let ring: THREE.Mesh | null = null;
-    if (u.isLocal || u.role === 'civilian') {
-      const g = new THREE.RingGeometry(0.48, 0.56, 32); g.rotateX(-Math.PI / 2);
+    if (u.isLocal) {
+      const g = new THREE.RingGeometry(0.54, 0.585, 28, 1, .35, Math.PI * 2 - .7); g.rotateX(-Math.PI / 2);
       const col = u.isLocal ? 0xf0e2b8 : 0x8fb0a8;
-      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(u.isLocal ? 1.6 : 0.9), transparent: true, opacity: u.isLocal ? 0.85 : 0.35, depthWrite: false });
+      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(0.8), transparent: true, opacity: u.isLocal ? 0.85 : 0.35, depthWrite: false });
       m.toneMapped = false;
       ring = new THREE.Mesh(g, m); ring.position.y = 0.05;
       this.scene.add(ring);
@@ -325,7 +325,7 @@ export class GameView {
     alert.material.toneMapped = false;
     alert.scale.setScalar(0.9); alert.renderOrder = 20; alert.visible = false;
     this.scene.add(alert);
-    return { rig, ring, alert, last: { x: u.x, z: u.z }, fade: 1, y: 0 };
+    return { rig, ring, alert, shadow: blobMesh, fade: 1, y: 0 };
   }
 
   /** 地面高度：站台、门廊、装卸台不在碰撞数据里，角色走上去时要把脚抬到台面上，否则会陷进台子里 */
@@ -348,7 +348,8 @@ export class GameView {
       const target = gone || !seen ? 0 : 1;
       v.fade += (target - v.fade) * Math.min(1, dt * (target ? 10 : 5));
       // 淡入淡出用缩放实现（角色材质是共享的，不能逐个改透明度）：出现/消失不再"啪"地跳一下
-      v.rig.root.visible = v.fade > 0.03;
+      v.rig.root.visible = !!target && v.fade > 0.03;
+      v.shadow.visible = u.state !== 'carried';
       v.rig.root.scale.setScalar(0.6 + 0.4 * v.fade);
       if (v.ring) {
         v.ring.visible = v.rig.root.visible && u.state !== 'carried';
@@ -364,12 +365,20 @@ export class GameView {
         y = this.groundY(cust.x, cust.z) + 1.35;
       } else y = this.groundY(x, z);
       v.y += (y - v.y) * Math.min(1, dt * 14);      // 上下台面时平滑过渡，不跳变
-      const speed = Math.hypot(x - v.last.x, z - v.last.z) / Math.max(dt, 1e-3);
-      v.last.x = x; v.last.z = z;
+      if (dt === 0) v.y = y;
       v.rig.root.position.set(x, v.y, z);
-      v.rig.update(dt, u.state === 'carried' ? 0 : Math.min(speed, 7), u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state);
-      if (v.ring) v.ring.position.set(x, v.y + 0.05, z);
-      if (u.role === 'custodian') v.rig.setFaceAlert(u.action === 'swing' || u.action === 'carry' ? 1 : st.threat > 0.6 ? 0.6 : 0.2);
+      if (u.role === 'custodian') {
+        const pursuing = st.units.some(c => c.role === 'civilian' && c.visible && !c.hidden &&
+          (c.state === 'healthy' || c.state === 'injured') && Math.hypot(c.x - x, c.z - z) < 9);
+        v.rig.setFaceAlert(u.action === 'swing' || pursuing ? 1 : 0);
+      }
+      v.rig.update(dt, u.state === 'carried' ? 0 : u.speedNow,
+        u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state,
+        Math.hypot(x - this.focus.x, z - this.focus.z), this.settings?.flashes, this.settings?.shake);
+      if (v.ring) {
+        v.ring.position.set(x, y + .045, z);
+        v.ring.rotation.y = u.rot - Math.PI / 2;
+      }
 
       // 透墙提示：本地平民看倒地/拘束的队友；本地监护者看被点名者
       let alert = false, col = 0xe1b65b;
@@ -379,9 +388,9 @@ export class GameView {
       }
       v.alert.visible = alert;
       if (alert) {
-        v.alert.position.set(u.x, 2.6 + Math.sin(this.time * 4) * 0.12, u.z);
+        v.alert.position.set(u.x, 2.6 + (this.settings?.flashes ? Math.sin(this.time * 4) * .12 : 0), u.z);
         v.alert.material.color.setHex(col).multiplyScalar(1.8);
-        v.alert.scale.setScalar(0.8 + Math.sin(this.time * 6) * 0.12);
+        v.alert.scale.setScalar(0.8 + (this.settings?.flashes ? Math.sin(this.time * 6) * .12 : 0));
       }
     }
   }
@@ -675,6 +684,10 @@ export class GameView {
     const A = this.audio;
     const me = st.units.find(u => u.isLocal);
     const play = this.mode === 'play';
+    if (e.type === 'scan' || e.type === 'lock') {
+      const cust = st.units.find(u => u.role === 'custodian');
+      if (cust && (cust.visible || !play)) this.units.get(cust.id)?.rig.signal(e.type);
+    }
     switch (e.type) {
       case 'step': {
         const v = this.vol(e.x, e.z, e.heavy ? 26 : 14);
@@ -719,7 +732,7 @@ export class GameView {
   dispose() {
     this.disposed = true;
     for (const v of this.units.values()) {
-      v.rig.dispose();
+      v.shadow.geometry.dispose(); (v.shadow.material as THREE.Material).dispose(); v.rig.dispose();
       v.ring?.geometry.dispose(); (v.ring?.material as THREE.Material | undefined)?.dispose();
       v.alert.material.dispose();
     }
