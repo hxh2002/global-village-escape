@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { FrameMeter } from './FrameMeter';
 import { PLATFORM } from '../world/MapData';
 import type { MatchState, GameEvent, Unit } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
@@ -39,6 +40,7 @@ interface UnitView {
 }
 
 export class GameView {
+  private readonly meter?: FrameMeter;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.OrthographicCamera;
@@ -92,6 +94,7 @@ export class GameView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    if (new URLSearchParams(location.search).get('perf') === '1') this.meter = new FrameMeter(this.renderer);
     // 按设备像素比渲染（上限 2）：高分屏上不再被浏览器拉伸成一片糊
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -297,7 +300,9 @@ export class GameView {
     P.tilt = this.mode === 'attract' ? 0.9 : 0.5;
     P.exposure = 1.18 + bolt.flash * 0.45;
     if (bolt.flash > 0.4 && (this.settings?.flashes ?? true)) P.flash = Math.max(P.flash, bolt.flash * 0.32);
+    this.meter?.begin();
     this.post.render(this.scene, this.camera, dt);
+    this.meter?.end();
   }
 
   // ── 单位 ──────────────────────────────────────────────────────────
@@ -727,6 +732,7 @@ export class GameView {
     this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry) m.geometry.dispose(); });
     this.scene.environment?.dispose();
     disposeMats(); disposeTextures();
+    this.meter?.dispose();
     this.renderer.dispose();
   }
 }
