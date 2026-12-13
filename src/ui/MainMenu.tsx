@@ -10,10 +10,12 @@ import { useOrientation } from './useOrientation';
 import { Overlay } from './Overlay';
 import { Station } from './Station';
 import { PracticeButton, Telegraph } from './Telegraph';
+import { InquiryDesk } from './InquiryDesk';
+import type { Investigator } from '../core/Inquiry';
 import { FieldDesk } from './FieldDesk';
 import { StationPlan } from './StationPlan';
 
-type Tab = 'main' | 'rules' | 'archive' | 'practice' | 'field';
+type Tab = 'case' | 'main' | 'rules' | 'archive' | 'practice' | 'field';
 
 function Telegram() {
   return (
@@ -292,7 +294,7 @@ function Archive({ onClose }: { onClose: () => void }) {
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function MainMenu(props: { loading: boolean; onField: (line:0|1)=>void; onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
+export function MainMenu(props: { onCase:(actor:Investigator)=>void; loading: boolean; onField: (line:0|1)=>void; onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
   injectGlobalUIStyles();
   const { onStart, onSettings } = props;
   const { portrait: vertical, w, h, safe } = useOrientation();
@@ -309,6 +311,10 @@ export function MainMenu(props: { loading: boolean; onField: (line:0|1)=>void; o
   const menu = (
     <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.04s' }}>
       <div aria-live="polite" style={{ ...smallLabel(C.cream), marginBottom: 2, textShadow:'0 1px 4px #000', background:alpha(C.coalDark,.86), padding:'6px 9px', alignSelf:'start' }}>{props.loading ? '选择身份　/　正在载入站区…' : '选择身份　/　单人行动　4 对 1'}</div>
+      <button className="eev-btn" onClick={()=>setTab('case')} style={enamelPlaque({display:'flex',alignItems:'center',gap:12,padding:'9px 14px',borderColor:C.warn})}>
+        <span style={smallLabel(C.warn)}>卷 一</span><b style={{fontFamily:FONT.title,fontSize:20,letterSpacing:'.22em'}}>夜班车</b>
+        <span style={{fontSize:13,marginLeft:'auto',color:C.warn}}>取证行动　→</span>
+      </button>
       <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} />
       <RoleButton title="以监护者身份巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
       <button className="eev-btn" style={enamelPlaque({ display:'flex', gap:10, alignItems:'center', padding:'4px 12px',
@@ -349,17 +355,18 @@ export function MainMenu(props: { loading: boolean; onField: (line:0|1)=>void; o
       }}>
         <div className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: portrait ? '100%' : 'min(500px, 50vw)', maxWidth: smallScreen ? 'min(310px, 42vh)' : undefined, margin: smallScreen ? '0 auto' : undefined }}>
           <LedgerCover compact={compact || shallow} />
-          {!shallow && !smallScreen && <Telegram />}
+          {!shallow && !smallScreen && (!portrait||h>910) && <Telegram />}
         </div>
         {portrait && <div style={{ flex: 1, minHeight: 4 }} />}
         {menu}
       </div>
 
-      {!smallScreen && <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.3.0</div>}
+      {!smallScreen && <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.4.0</div>}
       {!smallScreen && <div aria-hidden="true" style={{ position: 'absolute', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
       </div>}
 
+      {tab==='case' && <InquiryDesk enter={props.onCase} close={back}/>}
       {tab === 'rules' && <RulesSheet onClose={back} />}
       {tab === 'archive' && <Archive onClose={back} />}
       {tab === 'field' && <FieldDesk onStart={props.onField} onClose={back} />}

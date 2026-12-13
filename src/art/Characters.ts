@@ -653,9 +653,9 @@ export class CharacterRig {
     } else if (action === 'vault') {
       p.torsoRX=.65; p.armLX=-1.35;p.armRX=-.9;p.legL=-1.55;p.legR=-.9;
       p.kneeL=1.9;p.kneeR=1.45;p.hipsRZ=-.22;p.headRX=-.38;
-    } else if (action === 'work' || action === 'lever') {
+    } else if (action === 'send' || action === 'work' || action === 'lever') {
       // 操作设施：前倾，双手在台面上敲击 / 拉闸
-      const tap = action === 'work' ? Math.sin(t * 13) * 0.12 : Math.sin(t * 2.4) * 0.35;
+      const tap = action !== 'lever' ? Math.sin(t * 13) * 0.12 : Math.sin(t * 2.4) * 0.35;
       const shift = Math.sin(t * 0.8 + this.seed) * 0.03;
       p.torsoRX = 0.28; p.headRX = 0.35;
       p.armLX = -1.05 + tap; p.armRX = -1.05 - tap; p.elbL = -0.75; p.elbR = -0.75; p.armLZ = 0.15; p.armRZ = -0.15;

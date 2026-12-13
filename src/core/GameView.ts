@@ -403,7 +403,8 @@ export class GameView {
       const h = this.world.consoles.get(task.id);
       if (!h) continue;
       h.rotor.rotation.z = -task.progress*Math.PI*(task.id==='task_5'?2:10);
-      h.keyArm.rotation.x = task.workers ? .19 + Math.sin(this.time*17)*.17 : 0;
+      const sending=task.id==='task_0' && st.units.some(u=>u.action==='send');
+      h.keyArm.rotation.x = task.workers||sending ? .19 + Math.sin(this.time*17)*.17 : 0;
       h.needle.rotation.z = 1.2 - task.progress * 2.4;
       h.paper.scale.z = 0.05 + task.progress * 0.95;
       h.paper.position.z = 0.1 + task.progress * 0.22;
@@ -411,7 +412,9 @@ export class GameView {
       h.lockBars.visible = locked;
       const lampMat = h.lamp.material as THREE.MeshBasicMaterial;
       let col: number, inten: number;
-      if (task.done) { col = 0xfff0d0; inten = 1.6; }
+      if(st.inquiry?.outage){col=0x403321;inten=.45}
+      else if(sending){col=0xffa142;inten=2.2}
+      else if (task.done) { col = 0xfff0d0; inten = 1.6; }
       else if (locked) { col = 0x78b8b5; inten = 1.8 + Math.sin(t * 8) * 0.4; }
       else if (task.workers > 0 || task.progress > 0) { col = 0xe1b65b; inten = 1.2 + Math.sin(t * 6) * 0.6; }
       else { col = 0xe1b65b; inten = 0.9; }
@@ -546,7 +549,7 @@ export class GameView {
     scored.length = 0;
     this.emitterLevel.clear();
     for (const e of this.world.emitters) {
-      let lvl = e.on ? 1 : 0;
+      let lvl = e.on ? (st.inquiry?.outage ? .18 : 1) : 0;
       if (this.settings?.flashes && e.flicker > 0) {
         // 接触不良的灯：抖动量做平滑过渡，避免亮度在两帧之间硬跳
         const n = Math.sin(t * 23.1 + e.x) * Math.sin(t * 7.7 + e.z * 3.1);

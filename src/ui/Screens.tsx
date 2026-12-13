@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
 import { Overlay } from './Overlay';
+import { InquiryReport } from './InquiryDesk';
 import { Station } from './Station';
 import { useOrientation } from './useOrientation';
 import { C, FONT, alpha, paperCard, ruledPaper, stamp, smallLabel, fmtClock, injectGlobalUIStyles, useSettings } from './theme';
@@ -223,6 +224,7 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
               </div>
             ))}
           </div>
+          {state.inquiry&&<InquiryReport state={state}/>}
           <div aria-hidden="true" className="eev-anim-stamp" style={{ position: 'absolute', right: 16, top: 16, ['--eev-rot' as string]: '-14deg', ...stamp(stampColor, -14, { fontSize: 18 }) } as CSSProperties}>{good ? '存档' : o === 'draw' ? '待查' : '注销'}</div>
         </div>
         <div style={{ padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}>

@@ -1,6 +1,7 @@
 import { ok, equal, deepStrictEqual } from 'node:assert/strict';
 import { GameLogic, type Input, type Unit } from '../src/core/GameLogic';
-import { guideTarget, waypoint, range, landing } from '../src/core/Pursuit';
+import { guideTarget } from '../src/core/Guide';
+import { waypoint, range, landing } from '../src/core/Pursuit';
 import { LOCKERS, isWalkable } from '../src/world/MapData';
 
 const idle:Input={mx:0,mz:0,interact:false,sprint:false,skill1:false,skill2:false};

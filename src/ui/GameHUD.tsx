@@ -8,7 +8,10 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
-import { guideTarget, needsHelp, waypoint, mobile, departed } from '../core/Pursuit';
+import { guideTarget } from '../core/Guide';
+import { needsHelp, waypoint, mobile, departed } from '../core/Pursuit';
+import { CaseStatus } from './InquiryDesk';
+import { crew, sendPossible, exchangePartner, withinReach } from '../core/Inquiry';
 import { input } from '../core/InputState';
 import { SkillDial } from './SkillDial';
 import { CAM_YAW } from '../core/GameView';
@@ -24,7 +27,7 @@ const STATE_COLOR: Record<CivState, string> = {
   healthy: C.cream, injured: C.warn, down: '#D98A6E', carried: '#D98A6E',
   restrained: C.cyan, removed: '#8C8A84', escaped: '#AFC08F',
 };
-const ACTION_LABEL: Partial<Record<Action, string>> = { work: '操作设施', rescue: '解救', heal: '包扎', lever: '拉闸' };
+const ACTION_LABEL: Partial<Record<Action, string>> = { send:'发送副本', work: '操作设施', rescue: '解救', heal: '包扎', lever: '拉闸' };
 const DEADZONE = 0.12;
 const JOY_R = 56;
 
@@ -578,22 +581,27 @@ function Command({hotkey,label,fire,disabled=false}:{
   hotkey:string;label:string;fire:()=>void;disabled?:boolean;
 }){
   return <button className="eev-btn" {...tapHandlers(fire)} disabled={disabled}
-    style={hudPanel({pointerEvents:'auto',fontSize:13,padding:'4px 10px',whiteSpace:'nowrap'})}>
+    style={hudPanel({pointerEvents:'auto',fontSize:13,padding:'4px 7px',whiteSpace:'nowrap'})}>
     <b style={{color:C.warn,fontFamily:FONT.mono}}>{hotkey}</b>　{label}
   </button>;
 }
 
 function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
   if(departed(me))return <Command hotkey="F" label="快进至结算" fire={()=>input.skip=true}/>;
+  const c=s.inquiry;
+  const partner=c&&exchangePartner(c,me,s.units);
   const helping=s.units.some(needsHelp);
   const help=s.order?(s.order.helper===me.id||!mobile(me)?'取消指令':'我去救'):mobile(me)?'派人救援':'呼救';
-  const available=mobile(me)&&!['work','lever','rescue','heal','vault'].includes(me.action);
+  const available=mobile(me)&&!['send','work','lever','rescue','heal','vault'].includes(me.action);
   return <>
     {s.message && <div role="status" style={hudPanel({color:C.warn,padding:'6px 9px',fontSize:13})}>{s.message}</div>}
     {s.order && !s.message && <div style={hudPanel({padding:'4px 8px',fontSize:12})}>
       {s.units.find(u=>u.id===s.order?.helper)?.name} → 救援 {s.units.find(u=>u.id===s.order?.target)?.name}
     </div>}
-    {(available||helping)&&<div style={{display:'flex',justifyContent:'center',gap:5}}>
+    {(available||helping||c&&mobile(me))&&<div style={{display:'flex',justifyContent:'center',gap:4,flexWrap:'wrap',width:'min(96vw,450px)',maxWidth:window.innerWidth>window.innerHeight&&window.innerHeight<520?'calc(100vw - 328px)':undefined}}>
+      {c&&available&&sendPossible(c,me,s.tasks[0])&&<Command hotkey="T" label="发副本" fire={()=>input.send=true}/>}
+      {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):'召集'} fire={()=>input.exchange=true}/>}
+      {c&&mobile(me)&&<Command hotkey="X" label={crew[c.actor].skill+(c.effect>0?' '+Math.ceil(c.effect)+'s':c.checks?' ×'+c.checks:c.skillCd>0?' '+Math.ceil(c.skillCd)+'s':'')} fire={()=>input.ability=true} disabled={c.skillCd>0}/>}
       {available&&<Command hotkey="Q" label={s.lureCd>0?'响片 '+Math.ceil(s.lureCd)+'s':'投响片'} disabled={s.lureCd>0} fire={()=>input.skill1Queued=true}/>}
       {s.canVault&&<Command hotkey="V" label="翻越" fire={()=>input.vault=true}/>}
       {helping&&<Command hotkey="R" label={help} fire={()=>input.skill2Queued=true}/>}
@@ -691,6 +699,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
     <div style={{ position: 'absolute', top, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
       <Clock sec={Math.ceil(state.timeLeft)} compact={portrait} />
       <TaskLamps tasks={state.tasks} done={state.tasksDone} needed={state.tasksNeeded} />
+      {state.inquiry&&!portrait&&<CaseStatus state={state}/>}
       {powered && !portrait && <ExitStatus exits={state.exits} />}
     </div>
   );
@@ -708,7 +717,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
           <Roster entries={roster} role={role} portrait stamina={me?.stamina ?? 1} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 6, gap: 6 }}>
             {isCiv && active ? <StaticDial t={threat} /> : <span />}
-            {powered && <ExitStatus exits={state.exits} />}
+            {state.inquiry?<CaseStatus state={state}/>:powered && <ExitStatus exits={state.exits} />}
           </div>
         </div>
       ) : (
@@ -723,7 +732,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
         {!portrait && isCiv && active && <StaticDial t={threat} />}
       </div>
 
-      {banner && canAct && !sc && (
+      {banner && !state.inquiry && canAct && !sc && (
         <div style={{ position: 'absolute', left: '50%', top: portrait ? 'max(26%, 188px)' : 'max(23%, 126px)', transform: 'translateX(-50%)' }}>
           <PoweredBanner role={role} />
         </div>

@@ -15,6 +15,7 @@ import { consumeInput, attachKeyboard, input } from './core/InputState';
 import { getSettings, subscribeSettings } from './core/Settings';
 import { AudioEngine } from './audio/AudioEngine';
 import { MainMenu } from './ui/MainMenu';
+import type { Investigator } from './core/Inquiry';
 import { FieldRun } from './core/FieldRun';
 import { FieldReceipt } from './ui/FieldDesk';
 import { GameHUD } from './ui/GameHUD';
@@ -201,10 +202,11 @@ export default function App() {
     screenRef.current='game';
   }, []);
 
-  const startMatch = useCallback((r: Role, auto = false, seed?: number, ff = 0) => {
+  const startMatch = useCallback((r: Role, auto = false, seed?: number, ff = 0, actor?:Investigator) => {
     const view = viewRef.current; if (!view) return;
     setRun(null);
-    const g = new GameLogic(r, seed, auto);
+    setRole(r);
+    const g = new GameLogic(r, seed, auto,actor);
     for (let i = 0; i < Math.min(600, ff) * 30; i++) {
       g.update(1 / 30, NO_INPUT);
       if (i % 30 === 0 && g.getState().phase === 'ended') break;
@@ -241,12 +243,12 @@ export default function App() {
 
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>
-      {screen === 'menu' && <MainMenu loading={!ready} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen === 'menu' && <MainMenu onCase={actor=>{click();enterWorld(()=>startMatch('civilian',false,undefined,0,actor))}} loading={!ready} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {screen === 'game' && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
-      {screen === 'result' && hud && !run && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role); }} onMenu={() => { click(); toMenu(); }} />}
+      {screen === 'result' && hud && !run && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role,false,undefined,0,hud.inquiry?.actor); }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel onClose={() => { click(); setShowSettings(false); }} />}
       </>}
       <PerfOverlay renderer={glRenderer} />
