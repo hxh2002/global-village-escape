@@ -10,9 +10,10 @@ import { useOrientation } from './useOrientation';
 import { Overlay } from './Overlay';
 import { Station } from './Station';
 import { PracticeButton, Telegraph } from './Telegraph';
+import { FieldDesk } from './FieldDesk';
 import { StationPlan } from './StationPlan';
 
-type Tab = 'main' | 'rules' | 'archive' | 'practice';
+type Tab = 'main' | 'rules' | 'archive' | 'practice' | 'field';
 
 function Telegram() {
   return (
@@ -285,7 +286,7 @@ function Archive({ onClose }: { onClose: () => void }) {
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
+export function MainMenu(props: { onField: (line:0|1)=>void; onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
   injectGlobalUIStyles();
   const { onStart, onSettings } = props;
   const { portrait: vertical, w, h, safe } = useOrientation();
@@ -301,9 +302,16 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
 
   const menu = (
     <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.15s' }}>
-      <div style={{ ...smallLabel(alpha(C.cream, 0.7)), marginBottom: 2 }}>选择身份　/　单人行动　4 对 1</div>
+      <div style={{ ...smallLabel(C.cream), marginBottom: 2, textShadow:'0 1px 4px #000', background:alpha(C.coalDark,.86), padding:'6px 9px', alignSelf:'start' }}>选择身份　/　单人行动　4 对 1</div>
       <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} />
       <RoleButton title="以监护者身份巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
+      <button className="eev-btn" style={enamelPlaque({ display:'flex', gap:10, alignItems:'center', padding:'4px 12px',
+          border:'1px solid '+C.warn, fontSize:15, letterSpacing:'.1em' })} onClick={()=>setTab('field')}>
+        <svg aria-hidden="true" width="42" height="28" viewBox="0 0 42 28" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M2 6l12-4 14 4 12-4v20l-12 4-14-4-12 4zm12-4v20m14 4V6M5 19l6-7 13 4 11-8"/>
+        </svg>
+        <b>站区实习</b><span style={{...smallLabel(C.warn), marginLeft:'auto',fontSize:12}}>双线跑图　→</span>
+      </button>
       <PracticeButton onClick={() => { props.onTrainingChange?.(true); setTab('practice'); }} />
       <div style={{ display: 'flex', gap: 8 }}>
         <SmallButton label="行动规则" onClick={() => setTab('rules')} />
@@ -342,6 +350,7 @@ export function MainMenu(props: { onStart: (role: Role) => void; onSettings: () 
 
       {tab === 'rules' && <RulesSheet onClose={back} />}
       {tab === 'archive' && <Archive onClose={back} />}
+      {tab === 'field' && <FieldDesk onStart={props.onField} onClose={back} />}
       {tab === 'practice' && <Telegraph onClose={back} />}
     </div>
   );

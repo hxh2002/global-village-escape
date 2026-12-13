@@ -7,6 +7,7 @@
  */
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
+import type { FieldRun } from '../core/FieldRun';
 import { input } from '../core/InputState';
 import { SkillDial } from './SkillDial';
 import { CAM_YAW } from '../core/GameView';
@@ -607,9 +608,9 @@ function DirectionSign({ me, state, powered }: { me: Unit; state: MatchState; po
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function GameHUD(props: { state: MatchState; onPause: () => void; forceTouch?: boolean }): JSX.Element {
+export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPause: () => void; forceTouch?: boolean }): JSX.Element {
   injectGlobalUIStyles();
-  const { state, onPause } = props;
+  const { state, onPause, run } = props;
   const o = useOrientation();
   const settings = useSettings();
   const me = state.units.find(u => u.isLocal);
@@ -640,6 +641,38 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
   const top = safe.top + 8, L = safe.left + 10, R = safe.right + 10, B = safe.bottom + 12;
   const sc = state.skillCheck;
 
+  // 底部中轴：动作进度 + 校验仪表 + （桌面）情境提示
+  const centerBottom = touch ? (portrait ? B + (sc ? 130 : 153) : B + 6) : B + 8;
+  const gaugeSize = touch ? (portrait ? 160 : 140) : 150;
+
+  if (run && me) return <div className="eev-root" style={{position:'fixed',inset:0,pointerEvents:'none',zIndex:10,fontFamily:FONT.body,color:C.cream}}>
+    <div style={{position:'absolute',top,left:L,right:R,display:'flex',alignItems:'start',gap:8}}>
+      <div style={hudPanel({padding:'8px 13px',fontSize:14,maxWidth:'calc(100% - 54px)'})}>
+        <b style={{color:C.cyan}}>{run.route.name}</b>　{state.time.toFixed(1)} 秒
+        <div style={{display:'flex',alignItems:'center',marginTop:6,gap:8}}>
+          {run.route.tasks.map((task,i)=><span key={task} style={{border:'1px solid '+C.paperDark,padding:'1px 5px',fontSize:12,
+            color:i<state.tasksDone?C.ink:C.cream,background:i<state.tasksDone?C.warn:'transparent'}}>{i<state.tasksDone?'✓':i+1}</span>)}
+          <span>失误 {run.misses}</span>
+        </div>
+      </div>
+      <div style={{marginLeft:'auto'}}><PauseButton onPause={onPause}/></div>
+    </div>
+    <div style={{position:'absolute',left:'50%',transform:'translateX(-50%)',bottom:centerBottom,display:'grid',justifyItems:'center',gap:8}}>
+      {run.note && <div role="status" style={hudPanel({padding:'5px 10px',whiteSpace:'nowrap',fontSize:13,color:C.cyan})}>{run.note}</div>}
+      {sc ? <SkillGauge t={sc.t} z0={sc.z0} z1={sc.z1} size={gaugeSize} touch={touch}/> :
+        me.action==='lever' ? <ActionBar label="拉闸" p={me.actionProgress}/> :
+        <div style={hudPanel({display:'flex',alignItems:'center',gap:8,padding:'8px 14px',fontSize:14,whiteSpace:'nowrap'})}>
+          {state.prompt ? <b style={{color:C.warn}}>{touch?'点交互':'按 E'} · {state.prompt}</b> : <>
+            <svg width="20" height="20" viewBox="-10 -10 20 20" style={{transform:`rotate(${run.bearing+CAM_YAW}rad)`}}>
+              <path d="M0 -9L7 8 0 5 -7 8Z" fill={C.warn}/>
+            </svg>
+            <b>{run.target.label}</b><span>{Math.ceil(run.distance)} m</span>
+          </>}
+        </div>}
+    </div>
+    {touch && <TouchControls role="civilian" portrait={portrait} safe={safe} stamina={me.stamina} cd={state.cd} prompt={null}/>}
+  </div>;
+
   const topCenter = (
     <div style={{ position: 'absolute', top, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
       <Clock sec={Math.ceil(state.timeLeft)} compact={portrait} />
@@ -647,10 +680,6 @@ export function GameHUD(props: { state: MatchState; onPause: () => void; forceTo
       {powered && !portrait && <ExitStatus exits={state.exits} />}
     </div>
   );
-
-  // 底部中轴：动作进度 + 校验仪表 + （桌面）情境提示
-  const centerBottom = touch ? (portrait ? B + (sc ? 130 : 153) : B + 6) : B + 8;
-  const gaugeSize = touch ? (portrait ? 160 : 140) : 150;
 
   return (
     <div className="eev-root" style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 10, fontFamily: FONT.body, color: C.cream, overflow: 'hidden' }}>
