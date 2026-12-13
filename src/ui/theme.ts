@@ -8,24 +8,24 @@ import { useEffect, useState } from 'react';
 import { getSettings, subscribeSettings, type Settings } from '../core/Settings';
 
 export const C = {
-  paper: '#D8CCAF',
-  paperLight: '#E8DFC8',
+  paper: '#e1cba5',
+  paperLight: '#f8e9cd',
   paperDark: '#C4B692',
-  ink: '#2A1F14',
+  ink: '#21222a',
   inkSoft: '#4A3D2E',
   inkDim: '#6B6050',
   rule: '#B8A888',
   olive: '#5a7054',
   oliveDark: '#3a4e38',
-  coal: '#243840',
-  coalDark: '#13232B',     // 更深青黑
+  coal: '#142938',
+  coalDark: '#071620',     // 更深青黑
   rust: '#A45D48',
   rustDark: '#7E4434',
-  warn: '#E5B760',
+  warn: '#f7c781',
   cyan: '#85CCC0',         // 青绿（与新场景色温一致）
-  shadow: '#09141B',       // 深青黑背景
-  enamel: '#214348',       // 青色搪瓷
-  cream: '#ECE4CF',
+  shadow: '#050f18',       // 深青黑背景
+  enamel: '#183340',       // 青色搪瓷
+  cream: '#fff0d2',
 } as const;
 
 export const FONT = {
@@ -58,8 +58,9 @@ export function paperCard(extra?: CSSProperties): CSSProperties {
     background: `${PAPER_FIBER}, linear-gradient(180deg, ${C.paperLight} 0%, ${C.paper} 100%)`,
     color: C.ink,
     border: `1px solid ${alpha(C.ink, 0.45)}`,
-    borderRadius: 2,
-    boxShadow: `inset 0 0 0 4px ${alpha(C.paperLight, 0.9)}, inset 0 0 0 5px ${alpha(C.ink, 0.28)}, 0 8px 24px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.15)`,
+    borderRadius: 1,
+    borderTop:'4px solid '+C.rust,
+    boxShadow:'0 18px 72px #010810a8',
     ...extra,
   };
 }
@@ -102,9 +103,9 @@ export function enamelPlaque(extra?: CSSProperties): CSSProperties {
   return {
     background: `linear-gradient(180deg, rgba(255,255,255,0.10) 0%, transparent 40%), linear-gradient(180deg, ${C.enamel} 0%, ${C.coal} 100%)`,
     color: C.cream,
-    border: `2px solid ${alpha(C.cream, 0.82)}`,
-    borderRadius: 6,
-    boxShadow: `inset 0 0 0 2px ${C.coalDark}, inset 0 0 0 3px ${alpha(C.cream, 0.25)}, 0 3px 10px rgba(0,0,0,0.5)`,
+    border:'1px solid '+C.coal,
+    borderRadius:1,
+    boxShadow:'0 4px 8px #10233332',
     ...extra,
   };
 }
@@ -114,9 +115,9 @@ export function hudPanel(extra?: CSSProperties): CSSProperties {
   return {
     background: `linear-gradient(180deg, ${alpha(C.enamel, 0.88)} 0%, ${alpha(C.shadow, 0.90)} 100%)`,
     color: C.cream,
-    border: `1px solid ${alpha(C.cyan, 0.35)}`,
-    borderRadius: 4,
-    boxShadow: `0 2px 8px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06)`,
+    border:'1px solid '+alpha(C.paper,.35),
+    borderRadius:2,
+    boxShadow:'0 5px 12px #02081266',
     ...extra,
   };
 }
@@ -139,6 +140,7 @@ export function backdrop(extra?: CSSProperties): CSSProperties {
     position: 'fixed', inset: 0,
     background: `radial-gradient(ellipse at 50% 45%, ${alpha(C.shadow, 0.55)} 0%, ${alpha(C.shadow, 0.88)} 100%)`,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
+    color:C.cream,
     padding: 'max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
     fontFamily: FONT.body,
     pointerEvents: 'auto',

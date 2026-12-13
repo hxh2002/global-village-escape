@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { input } from '../core/InputState';
-import { crew, type Investigator, paperLabel, progressTitle, bypass } from '../core/Inquiry';
+import { documents, ending, finales, finds } from '../core/NightShift';
+
+import { crew, type Investigator, paperLabel } from '../core/Inquiry';
 import type { MatchState } from '../core/GameLogic';
-import { C, FONT, enamelPlaque, hudPanel, paperCard, smallLabel } from './theme';
+import { C, FONT, enamelPlaque, paperCard, smallLabel } from './theme';
 import { Overlay } from './Overlay';
+import { Platform } from './Platform';
 import { Station } from './Station';
 
 export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;close:()=>void}){
@@ -16,7 +18,7 @@ export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;clos
         <button className="eev-btn" onClick={close} style={{marginLeft:'auto'}}>返回</button>
       </header>
       <Station depart/>
-      <p style={{fontSize:14,lineHeight:1.75}}>刘先生一夜没回家。查客运名册，取临运单，再查电报回执。最后任选一处中继站通电，拉闸撤离。</p>
+      <p style={{fontSize:14,lineHeight:1.75}}><b>平民视角　·　选择同行者</b><br/>{documents[0].body}<br/><b>入夜后，先去设备登记处核对客运名册。</b></p>
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6}}>
         {crew.map((person,i)=><button className="eev-btn" key={person.name} aria-pressed={i===actor}
           onClick={()=>select(i as Investigator)} style={{textAlign:'left',padding:'8px 10px',border:'1px solid '+C.coal,
@@ -28,27 +30,38 @@ export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;clos
       <div style={{fontSize:13,lineHeight:1.7,borderTop:'1px solid '+C.rule,paddingBlock:10}}>
         停下按 E 操作，指针进入黄区再按。Q 投响片，V 翻越，R 救援。G 招呼队友，靠近交接原件。持原件在电报机旁按 T 发送副本，电键声会引来校长。触屏点同名按钮。
       </div>
-      <button className="eev-btn" onClick={()=>enter(actor)} style={enamelPlaque({width:'100%',fontSize:17,fontWeight:800})}>进入站区</button>
+      <button className="eev-btn" onClick={()=>enter(actor)} style={enamelPlaque({width:'100%',fontSize:17,fontWeight:800})}>从序幕开始</button>
     </section>
   </Overlay>;
 }
 
-export function CaseStatus({state:s}:{state:MatchState}){
+export function InquiryReport({state:s,saved,onRetry,onMenu}:{
+  state:MatchState;saved:boolean;onRetry:()=>void;onMenu:()=>void
+}){
   const c=s.inquiry!;
-  const grid=c.outage>0?(bypass(c)?'备用电源':'停电 '+Math.ceil(c.outage)+'s'):c.nextOutage<7?'即将停电 '+Math.ceil(c.nextOutage)+'s':'';
-  const pick=s.tasks[0].done&&!c.relay;
-  const Title=pick?'button':'div';
-  return <Title className={pick?'eev-btn':undefined} onClick={pick?()=>input.route=true:undefined}
-    style={hudPanel({fontSize:12,textAlign:'center',padding:'4px 9px',maxWidth:'min(54vw,260px)',pointerEvents:pick?'auto':'none'})}>
-    <b style={{color:C.warn}}>{pick?'B · ':''}{progressTitle(s.tasks,c)}</b>
-    <div style={{marginTop:3}}>{paperLabel(c,s.units)}{c.sent?' · 副本已到':''}{grid?'　'+grid:''}</div>
-  </Title>;
-}
-
-export function InquiryReport({state:s}:{state:MatchState}){
-  const c=s.inquiry!;
-  return <section style={{marginTop:12,fontSize:14,borderTop:'1px solid '+C.rule,paddingTop:10}}>
-    <b>夜班车　/　{c.sent||c.paper==='safe'?'证据保全':'未带回原件'}</b>
-    <div style={{marginTop:5}}>{paperLabel(c,s.units)}　交接 {c.handoffs} 次　{c.sent?'副本已送达':'未发报'}</div>
-  </section>
+  const story=finales[ending(c,s.stats.escaped)];
+  const notes=finds.filter((_,i)=>c.finds&(1<<i));
+  const kept=c.sent||c.paper==='safe';
+  return <Overlay title="结算" close={onMenu}>
+    <article className="ns-report eev-scroll eev-anim-slide">
+      <header>
+        <Platform dawn={kept} empty={s.units[0].state!=='escaped'}/>
+        <div><small>第一章　/　夜班车　 ·　 {kept?'已结案':'待查'}</small>
+          <h1>{story.title}</h1></div>
+      </header>
+      <section>
+        <p>{story.line}</p>
+        {c.sent&&c.paper==='safe'&&s.stats.escaped<3&&<p>原件也送到了。刘老师留下空椅子，等没回来的人。</p>}
+        <div className="ns-list">{s.units.filter(u=>u.role==='civilian').map(u=>
+          <div key={u.id}><b>{u.name}</b><br/><span style={{color:u.state==='escaped'?C.cyan:'#f4a881'}}>{u.state==='escaped'?'已撤离':'已转运'}</span></div>)}</div>
+        <div>{paperLabel(c,s.units)}　{c.sent?'副本已送达':'未发报'}　交接 {c.handoffs} 次</div>
+        <div>撤离 {s.stats.escaped} 人　救援 {s.stats.rescues} 次　拾记 {notes.length} / {finds.length}</div>
+        <small>{saved?'已归档，可在主菜单的证据册回看。':'无法写入浏览器，记录仅保留到本次会话结束。'}</small>
+        <footer>
+          <button className="eev-btn" onClick={onMenu}>返回菜单</button>
+          <button className="eev-btn" onClick={onRetry}>再走一次　→</button>
+        </footer>
+      </section>
+    </article>
+  </Overlay>;
 }

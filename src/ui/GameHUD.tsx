@@ -10,7 +10,8 @@ import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } f
 import type { FieldRun } from '../core/FieldRun';
 import { guideTarget } from '../core/Guide';
 import { needsHelp, waypoint, mobile, departed } from '../core/Pursuit';
-import { CaseStatus } from './InquiryDesk';
+import { fieldLine } from '../core/NightShift';
+import { paperLabel, progressTitle, bypass } from '../core/Inquiry';
 import { crew, sendPossible, exchangePartner, withinReach } from '../core/Inquiry';
 import { input } from '../core/InputState';
 import { SkillDial } from './SkillDial';
@@ -581,7 +582,7 @@ function Command({hotkey,label,fire,disabled=false}:{
   hotkey:string;label:string;fire:()=>void;disabled?:boolean;
 }){
   return <button className="eev-btn" {...tapHandlers(fire)} disabled={disabled}
-    style={hudPanel({pointerEvents:'auto',fontSize:13,padding:'4px 7px',whiteSpace:'nowrap'})}>
+    style={hudPanel({pointerEvents:'auto',fontSize:13,padding:'4px 9px',whiteSpace:'nowrap',background:'#061724dc'})}>
     <b style={{color:C.warn,fontFamily:FONT.mono}}>{hotkey}</b>　{label}
   </button>;
 }
@@ -627,6 +628,46 @@ function DirectionSign({me,state}:{me:Unit;state:MatchState}){
       <span style={{ fontFamily: FONT.mono }}>{Math.ceil(metres)} m</span>
     </div>
   );
+}
+
+function ChapterHUD({state:s,me,touch,hints,onPause}:{state:MatchState;me:Unit;touch:boolean;hints:boolean;onPause:()=>void}){
+  const c=s.inquiry!,pick=s.tasks[0].done&&!c.relay;
+  const grid=c.outage>0?(bypass(c)?'备用供电':'停电 '+Math.ceil(c.outage)+'s'):c.nextOutage<7?'停电倒计时 '+Math.ceil(c.nextOutage)+'s':'';
+  const strength=Math.ceil(s.threat*5);
+  const line=fieldLine(s);
+  const counsel=s.time===0?
+    (touch?'拖动左侧摇杆出发。到达后停下，点「交互」。':'用 WASD 或方向键出发，按住 Shift 奔跑。靠近设施后停下按 E。'):
+    me.action==='work'&&!s.tasksDone?(touch?'指针进入黄区，点一下仪表。':'指针进入黄区，再按一次 E。'):'';
+  const progress=s.tasks.reduce((max,t)=>t.done?max:Math.max(t.progress,max),0);
+  const Goal=pick?'button':'div';
+  return <div className="ns-hud">
+    <div className="ns-status">
+      <Goal className="ns-goal" onClick={pick?()=>input.route=true:undefined}>
+        <div className="ns-label">01　夜班车 <span>{s.tasksDone} / 4</span>
+          <i><em style={{width:(s.tasksDone+progress)*25+'%'}}/></i></div>
+        <b>{pick?(touch?'切换 · ':'B · '):''}{progressTitle(s.tasks,c)}</b>
+        <div className="ns-evidence">{c.paper==='missing'?crew[c.actor].job+' · '+me.name:paperLabel(c,s.units)}
+          {c.sent?'　副本已送达':''}{grid&&<strong>　{grid}</strong>}</div>
+      </Goal>
+      <div className="ns-timer">
+        <div>
+          <time role="timer" aria-label={'剩余时间 '+fmtClock(s.timeLeft)} style={{color:s.timeLeft<60?C.warn:C.cream}}>{fmtClock(s.timeLeft)}</time>
+          <div className="ns-threat" style={{color:strength>3?'#ff946c':C.warn}}>静电 {Array.from({length:5},(_,i)=><i key={i} style={{height:5+i*2,opacity:i<strength?1:.26}}/>)}</div>
+        </div>
+        <PauseButton onPause={onPause}/>
+      </div>
+    </div>
+    <div className="ns-crew">{s.units.filter(u=>u.role==='civilian').map(u=>
+      <div key={u.id} style={{color:STATE_COLOR[u.state]}}>
+        <span><StateIcon s={u.state} size={13} color={STATE_COLOR[u.state]}/>{u.name}</span>
+        <small>{u.isLocal?'你 · ':''}{u.hidden?'藏匿':STATE_LABEL[u.state]}{u.state==='restrained'?' '+Math.ceil(u.restraintLeft)+'s':''}</small>
+        {u.isLocal&&<i style={{width:100*u.stamina+'%'}}/>}
+      </div>)}</div>
+    {!s.skillCheck&&!departed(me)&&((hints&&counsel)||line)&&<div className="ns-subtitle" role="status">
+      {hints&&counsel||line}
+      {s.time===0&&<div>{touch?'点':'按 X 使用'}「{crew[c.actor].skill}」　{crew[c.actor].detail}</div>}
+    </div>}
+  </div>
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
@@ -699,7 +740,6 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
     <div style={{ position: 'absolute', top, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
       <Clock sec={Math.ceil(state.timeLeft)} compact={portrait} />
       <TaskLamps tasks={state.tasks} done={state.tasksDone} needed={state.tasksNeeded} />
-      {state.inquiry&&!portrait&&<CaseStatus state={state}/>}
       {powered && !portrait && <ExitStatus exits={state.exits} />}
     </div>
   );
@@ -709,15 +749,15 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
       {isCiv && <ThreatVignette t={threat} flashes={settings.flashes} />}
       {me && isCiv && <LocalOverlay me={me} portrait={portrait} />}
 
+      {state.inquiry&&me?<ChapterHUD state={state} me={me} onPause={onPause} touch={touch} hints={settings.showHints}/>:<>
       {topCenter}
-
       {/* 名单 */}
       {portrait ? (
         <div style={{ position: 'absolute', left: L, right: R, top: top + 78 }}>
           <Roster entries={roster} role={role} portrait stamina={me?.stamina ?? 1} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 6, gap: 6 }}>
             {isCiv && active ? <StaticDial t={threat} /> : <span />}
-            {state.inquiry?<CaseStatus state={state}/>:powered && <ExitStatus exits={state.exits} />}
+            {powered && <ExitStatus exits={state.exits} />}
           </div>
         </div>
       ) : (
@@ -731,6 +771,8 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
         <PauseButton onPause={onPause} />
         {!portrait && isCiv && active && <StaticDial t={threat} />}
       </div>
+
+      </>}
 
       {banner && !state.inquiry && canAct && !sc && (
         <div style={{ position: 'absolute', left: '50%', top: portrait ? 'max(26%, 188px)' : 'max(23%, 126px)', transform: 'translateX(-50%)' }}>

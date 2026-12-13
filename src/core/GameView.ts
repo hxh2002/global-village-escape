@@ -16,6 +16,7 @@ import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
 import { WindowLight, blobTexture } from '../art/FX';
+import { Clues } from '../world/Clues';
 import { Rain, Lightning } from '../art/Weather';
 import { ParticleSystem } from '../art/Particles';
 import { Vision } from '../art/Vision';
@@ -48,6 +49,7 @@ export class GameView {
   readonly camera: THREE.OrthographicCamera;
   private post: PostFX;
   private world: World;
+  private clues: Clues;
   private rain: Rain;
   private lightning = new Lightning();
   private particles: ParticleSystem;
@@ -143,6 +145,8 @@ export class GameView {
     this.scene.add(this.world.root);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);
+    this.clues=new Clues(floor);
+    this.scene.add(this.clues);
     this.rain = new Rain(floor, this.post.lamps, this.world.covers);
     this.post.setShelter(this.rain.shelter);
     this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
@@ -263,6 +267,7 @@ export class GameView {
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
     this.syncProps(dt, st);
+    this.clues.sync(st.inquiry?.finds,this.time);
     this.updateCamera(dt, st);
     this.world.updateLOD(this.focus.x, this.focus.z, Math.hypot(this.camera.right, this.camera.top / .8) + 5);
     this.updateLights(dt, st);
@@ -373,6 +378,7 @@ export class GameView {
           (c.state === 'healthy' || c.state === 'injured') && Math.hypot(c.x - x, c.z - z) < 9);
         v.rig.setFaceAlert(u.action === 'swing' || pursuing ? 1 : 0);
       }
+      v.rig.setDocument(st.inquiry?.holder===u.id);
       v.rig.update(dt, u.state === 'carried' ? 0 : u.speedNow,
         u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state,
         Math.hypot(x - this.focus.x, z - this.focus.z), this.settings?.flashes, this.settings?.shake);
@@ -517,7 +523,8 @@ export class GameView {
     this.camera.position.y += (Math.random() - .5) * sh;
     this.camera.lookAt(this.focus.x, 0.6, this.focus.z);
     // 横竖屏切换后视野
-    const want = (this.mode === 'attract' ? 1.25 : 1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
+    const sending=st.inquiry&&this.settings?.shake&&st.units.some(u=>u.isLocal&&u.action==='send');
+    const want = (this.mode === 'attract' ? 1.25 : sending ? .85 : 1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
       ? Math.min(30, 11.5 / (this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight))) : 13.5);
     if (Math.abs(want - this.viewH) > 0.01) {
       this.viewH += (want - this.viewH) * Math.min(1, dt * 2);
@@ -732,6 +739,15 @@ export class GameView {
       if (cust && (cust.visible || !play)) this.units.get(cust.id)?.rig.signal(e.type);
     }
     switch (e.type) {
+      case 'chime': if(play)A?.chapter(e.cue);break;
+      case 'passPaper': {
+        const a=st.units.find(u=>u.id===e.from)!,b=st.units.find(u=>u.id===e.to)!;
+        const angle=Math.atan2(b.x-a.x,b.z-a.z);
+        this.units.get(a.id)?.rig.exchange(angle);
+        this.units.get(b.id)?.rig.exchange(angle+Math.PI);
+        if(play)A?.chapter('note');
+        break;
+      }
       case 'clank': {
         if(!play) break;
         const volume=this.vol(e.x,e.z,e.source==='decoy'?34:e.source==='wall'?17:5);
@@ -749,6 +765,8 @@ export class GameView {
       }
       case 'taskTick': if (play && me && Math.hypot(me.x - (st.tasks.find(t => t.id === e.id)?.x ?? 99), me.z - (st.tasks.find(t => t.id === e.id)?.z ?? 99)) < 3) A?.taskTick(); break;
       case 'taskDone': {
+        if(st.inquiry&&e.taskId==='task_1'&&st.inquiry.holder)
+          this.units.get(st.inquiry.holder)?.rig.readSlip();
         if (play) A?.taskDone(this.pan(e.x, e.z));
         const y = this.groundY(e.x,e.z);
         this.particles.emit('spark',e.x,y+1.6,e.z,18);

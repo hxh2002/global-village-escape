@@ -1,10 +1,10 @@
 /**
  * App.tsx — 总装
  *
- * 单一常驻 <canvas>：主菜单时背后实时运行一局 AI 对 AI 的演示（GameLogic autopilot），
+ * 单一常驻 <canvas>：标题和过场时暂停对局，
  * 开始行动后切到本地操控。渲染（GameView）只读对局状态；React 只画 DOM 界面。
  *
- * 流程：菜单 → 简报 → 对局（可暂停）→ 结算 → 再来一局 / 菜单
+ * 主线从平民序幕进入站区，现场记录与过场冻结计时，结案后回到证据册。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -16,6 +16,10 @@ import { getSettings, subscribeSettings } from './core/Settings';
 import { AudioEngine } from './audio/AudioEngine';
 import { MainMenu } from './ui/MainMenu';
 import type { Investigator } from './core/Inquiry';
+import { StoryFilm, type Film } from './ui/StoryFilm';
+import { canPlayInfinite, readJournal, saveJournal } from './core/NightShift';
+import { departed } from './core/Pursuit';
+import { ChapterPage, type Decision } from './ui/Chapter';
 import { FieldRun } from './core/FieldRun';
 import { FieldReceipt } from './ui/FieldDesk';
 import { GameHUD } from './ui/GameHUD';
@@ -35,13 +39,19 @@ export default function App() {
   const training = useRef(false);
   const compiled = useRef(false);
   const queued = useRef<(() => void) | null>(null);
-  const [waiting, setWaiting] = useState(() => {
-    const role = new URLSearchParams(location.search).get('autoplay');
-    return role === 'civilian' || role === 'custodian';
-  });
+  const [waiting, setWaiting] = useState(false);
+  const [film,setFilm]=useState<Film|null>(null);
+  const filmRef=useRef<Film|null>(null);
+  const [series,setSeries]=useState({rounds:0,wins:0});
+  const [actor,setActor]=useState<Investigator>(0);
   const screenRef = useRef<Screen>('menu');
   const pausedRef = useRef(false);
 
+  const awaitingAction=useRef(false);
+  const [page,setPage]=useState(0);
+  const chapter=useRef({seen:0,finds:0});
+  const decision=useRef<Decision|undefined>(undefined);
+  const [saved,setSaved]=useState(true);
   const [run, setRun] = useState<FieldRun | null>(null);
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<Screen>('menu');
@@ -54,7 +64,8 @@ export default function App() {
 
   injectGlobalUIStyles();
   screenRef.current = screen;
-  pausedRef.current = paused || showSettings;
+  filmRef.current=film;
+  pausedRef.current = paused || showSettings || !!page || !!film;
 
   // ── 初始化渲染器 + 主循环（只执行一次）──────────────────────────────
   useEffect(() => {
@@ -118,11 +129,7 @@ export default function App() {
         const g = new GameLogic('civilian', Math.floor(Math.random() * 1e5), true);
         logicRef.current = g; view.setMode('attract'); view.newMatch(g.getState());
       };
-      const qs = new URLSearchParams(location.search);
-      const q = qs.get('autoplay');
-      if (q === 'civilian' || q === 'custodian') {
-        startMatch(q, true, qs.has('seed') ? Number(qs.get('seed')) : undefined, Number(qs.get('ff')));
-      } else attract();
+      attract();
 
       const detachKb = attachKeyboard();
       const onResize = () => view.resize();
@@ -136,23 +143,37 @@ export default function App() {
         const elapsed = now - last;
         const dt = Math.max(0, Math.min(0.05, elapsed / 1000)); last = now;
         const g = logicRef.current; if (!g) return;
-        if (training.current) { consumeInput(); return; }
+        if (training.current||filmRef.current||screenRef.current==='menu'||screenRef.current==='result') {
+          consumeInput();input.pauseQueued=false;
+          return;
+        }
         const sc = screenRef.current;
 
-        if (input.pauseQueued) { input.pauseQueued = false; if (sc === 'game') setPaused(p => !p); }
+        if (input.pauseQueued) { input.pauseQueued = false; if (sc === 'game' && !pausedRef.current) setPaused(true); }
 
-        const playing = sc === 'game' && !pausedRef.current;
-        if (sc === 'menu' || sc === 'briefing') {
+        if(pausedRef.current&&sc==='game'){
+          consumeInput();audioRef.current?.setThreat(0);
+          return;
+        }
+        const playing = sc === 'game';
+        if (sc === 'briefing') {
           g.update(dt, NO_INPUT);
           if (g.getState().phase === 'ended') attract();
         } else if (playing) {
           const raw = consumeInput();
+          if(decision.current){
+            raw[decision.current]=true;
+            raw.mx=raw.mz=0;
+            decision.current=undefined;
+          }
           GameView.orientInput(raw);
-          g.update(dt, raw);
+          if(awaitingAction.current&&(raw.mx||raw.mz||raw.interact||raw.ability||raw.skill1||raw.vault))
+            awaitingAction.current=false;
+          if(!awaitingAction.current)g.update(dt, raw);
         } else consumeInput();
 
         const st = g.getState();
-        view.frame(playing || sc === 'menu' || sc === 'briefing' ? dt : 0, st, g.drainEvents(), elapsed);
+        view.frame(dt, st, g.drainEvents(), elapsed);
 
         if (g instanceof FieldRun) g.events.length=0;
         const a = audioRef.current;
@@ -167,7 +188,33 @@ export default function App() {
         if (sc === 'game') {
           hudAcc += dt;
           if (hudAcc > 1 / 15 || st.skillCheck) { hudAcc = 0; setHud(g instanceof FieldRun ? {...st} : st); }
-          if (st.phase === 'ended') { setHud(st); a?.endSting(g instanceof FieldRun || st.outcome === (st.units.find(u => u.isLocal)?.role === 'custodian' ? 'custodian_win' : 'civilian_win')); setScreen('result'); }
+          const record=chapter.current;
+          if(playing && st.inquiry && (record.finds!==st.inquiry.finds||st.tasksDone>record.seen||st.phase==='ended')){
+            const next=st.tasksDone>record.seen;
+            record.finds=st.inquiry.finds;
+            record.seen=st.tasksDone;
+            setSaved(saveJournal(st));
+            if(next&&st.phase==='playing'&&!departed(st.units.find(u=>u.isLocal)!)){
+              input.mx=input.mz=0; input.sprint=false;
+              pausedRef.current=true;
+              setHud(st);setPage(st.tasksDone);
+              if(st.tasksDone===3){a?.setThreat(0);setFilm('wire')}
+            }
+          }
+          if (st.phase === 'ended') {
+            screenRef.current='result';
+            setHud(st);
+            const role=st.units.find(u=>u.isLocal)?.role;
+            const win=st.outcome===(role==='custodian'?'custodian_win':'civilian_win');
+            const kept=st.inquiry&&(st.inquiry.sent||st.inquiry.paper==='safe');
+            if(st.inquiry)setFilm('morning');
+            else if(!(g instanceof FieldRun)){
+              setSeries(prev=>({rounds:prev.rounds+1,wins:prev.wins+Number(win)}));
+            }
+            a?.setThreat(0);
+            a?.endSting(g instanceof FieldRun || (kept??win));
+            setScreen('result');
+          }
         }
       };
       view.precompile(logicRef.current!.getState()).catch(console.warn).then(() => {
@@ -194,6 +241,7 @@ export default function App() {
   const startField = useCallback((line:0 | 1) => {
     const view=viewRef.current;
     if(!view)return;
+    awaitingAction.current=false;
     const session = new FieldRun(line);
     logicRef.current=session;
     view.setMode('play'); view.newMatch(session.state); view.resize();
@@ -202,16 +250,17 @@ export default function App() {
     screenRef.current='game';
   }, []);
 
-  const startMatch = useCallback((r: Role, auto = false, seed?: number, ff = 0, actor?:Investigator) => {
+  const startMatch = useCallback((r: Role, actor?:Investigator) => {
+    if(actor===undefined&&!canPlayInfinite())return;
+    if(actor!==undefined&&(r!=='civilian'||actor!==0&&readJournal().runs===0))return;
     const view = viewRef.current; if (!view) return;
     setRun(null);
+    awaitingAction.current=actor!==undefined;
+    chapter.current={seen:0,finds:0};
+    decision.current=undefined;
+    setPage(0);setSaved(true);
     setRole(r);
-    const g = new GameLogic(r, seed, auto,actor);
-    for (let i = 0; i < Math.min(600, ff) * 30; i++) {
-      g.update(1 / 30, NO_INPUT);
-      if (i % 30 === 0 && g.getState().phase === 'ended') break;
-    }
-    if (ff > 0) g.drainEvents();
+    const g = new GameLogic(r, undefined, false,actor);
     logicRef.current = g;
     view.setMode('play'); view.newMatch(g.getState()); view.resize();
     input.mx = 0; input.mz = 0; input.sprint = false; consumeInput();
@@ -223,7 +272,10 @@ export default function App() {
     const view = viewRef.current; if (!view) return;
     const g = new GameLogic('civilian', Math.floor(Math.random() * 1e5), true);
     logicRef.current = g; view.setMode('attract'); view.newMatch(g.getState()); view.resize();
-    setRun(null); setPaused(false); setScreen('menu');
+    decision.current=undefined;
+    audioRef.current?.setThreat(0);
+    audioRef.current?.setTension(.15);
+    setPage(0);setRun(null); setPaused(false); setScreen('menu');
   }, []);
 
   // Opening the ledger, practice and briefings does not require a WebGL frame.
@@ -234,6 +286,11 @@ export default function App() {
     setWaiting(true);
   };
   const click = () => audioRef.current?.uiClick();
+  const finishFilm=()=>{
+    click();input.pauseQueued=false;consumeInput();
+    setFilm(null);
+    if(film==='opening')enterWorld(()=>startMatch('civilian',actor));
+  };
 
   return (
     <div className="eev-root" style={{ position: 'fixed', inset: 0, background: '#0b1016', overflow: 'hidden', touchAction: 'none' }}>
@@ -243,12 +300,16 @@ export default function App() {
 
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>
-      {screen === 'menu' && <MainMenu onCase={actor=>{click();enterWorld(()=>startMatch('civilian',false,undefined,0,actor))}} loading={!ready} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {film&&<StoryFilm kind={film} actor={actor} state={hud} done={finishFilm} cue={key=>audioRef.current?.chapter(key)}/>}
+      {!film && screen === 'menu' && <MainMenu onCase={chosen=>{click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
-      {screen === 'game' && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
-      {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
+      {!film && screen==='game' && !!page && hud?.inquiry && <ChapterPage state={hud} page={page} resume={choice=>{
+        click();consumeInput();decision.current=choice;setPage(0);
+      }}/>}
+      {screen === 'game' && !page && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
+      {screen === 'game' && paused && !page && !showSettings && <PauseMenu state={hud} saved={saved} onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
-      {screen === 'result' && hud && !run && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role,false,undefined,0,hud.inquiry?.actor); }} onMenu={() => { click(); toMenu(); }} />}
+      {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => { click(); startMatch(role,hud.inquiry?.actor); }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel onClose={() => { click(); setShowSettings(false); }} />}
       </>}
       <PerfOverlay renderer={glRenderer} />

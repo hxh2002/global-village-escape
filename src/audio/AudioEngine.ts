@@ -582,6 +582,18 @@ export class AudioEngine {
     this.tone({ type: 'square', freq: 50, t: t0, a: 0.002, d: 0.3, peak: 0.06 * v, dest, lp: 400 });
   }
 
+  chapter(cue:'note'|'school'|'power'|'radio'){
+    const ctx=this.ctx,dest=this.sfxBus;
+    if(!ctx||!dest)return;
+    const t=ctx.currentTime+.004;
+    const notes={note:[554,830],school:[466,349,233],radio:[392,523,659],power:[294,220,110]}[cue];
+    this.noise({t,a:.01,d:cue==='note'?.12:.46,peak:.04,filter:'bandpass',freq:1600,q:2,dest});
+    notes.forEach((freq,i)=>{
+      this.tone({type:cue==='school'?'triangle':'sine',freq,t:t+.19*i,a:.008,d:.56,peak:.085,dest});
+      this.tone({type:'sine',freq:freq*2.02,t:t+.19*i,a:.01,d:.24,peak:.016,dest});
+    });
+  }
+
   /** UI click: small paper/typewriter click */
   uiClick(): void {
     const ctx = this.ctx;

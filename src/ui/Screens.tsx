@@ -6,6 +6,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
 import { Overlay } from './Overlay';
+import { Casebook } from './Chapter';
+import { progressTitle, crew } from '../core/Inquiry';
 import { InquiryReport } from './InquiryDesk';
 import { Station } from './Station';
 import { useOrientation } from './useOrientation';
@@ -77,12 +79,12 @@ export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void;
   return (
     <Overlay title="行动简报" close={onBack}>
       <Sheet width={wide ? 810 : 480} style={{ display: 'flex', flexDirection: 'column' }}>
-        <Header tag={civ ? '简报' : '巡查令'} title={civ ? '夜班车' : '夜间巡查'} right={civ ? 'No.0087-A' : 'EDU-07'} />
+        <Header tag={civ ? '简报' : '巡查令'} title={civ ? '无限模式 · 平民' : '无限模式 · 监管者'} right={civ ? 'No.0087-A' : 'EDU-07'} />
         <div className="eev-scroll" style={{ overflowY: 'auto', display: 'grid', gridTemplateColumns: wide ? '2fr 3fr' : '1fr' }}>
           <div style={{ background: C.coal, color: C.cream, alignContent: 'center' }}>
             <Station depart />
             <div style={{ padding: '10px 20px', fontSize: 14, letterSpacing: '0.04em' }}>
-              {civ ? '末班车已走。拿到调度记录，带队友离站。' : '「今晚没有开往南岸的客车。」'}
+              {civ ? '自由对抗。任选四处设施，和队友一起离站。' : '「今晚没有开往南岸的客车。」'}
             </div>
           </div>
           <div style={{ padding: wide ? '6px 12px' : '8px 20px 14px' }}>
@@ -108,18 +110,36 @@ export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void;
 }
 
 // ── 暂停 ────────────────────────────────────────────────────────────
-export function PauseMenu({ onResume, onSettings, onQuit }: { onResume: () => void; onSettings: () => void; onQuit: () => void }) {
+export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { state:MatchState|null; saved:boolean; onResume: () => void; onSettings: () => void; onQuit: () => void }) {
   injectGlobalUIStyles();
+  const [open,show]=useState(false);
+  const chapter=state?.inquiry;
+  if(open)return <Overlay title="证据册" close={()=>show(false)} pause>
+    <Sheet width={490} style={{padding:18}}>
+      <Btn label="返回暂停菜单" onClick={()=>show(false)}/>
+      {!saved&&<p>浏览器无法保存，本页仅在当前会话保留。</p>}
+      <div style={{marginTop:12}}><Casebook/></div>
+    </Sheet>
+  </Overlay>
   return (
     <Overlay title="暂停" close={onResume} pause>
-      <Sheet width={340}>
+      {chapter?<article className="ns-pause eev-anim-slide eev-scroll">
+        <small>第一章　/　夜班车　 ·　 行动暂停</small>
+        <h2>{progressTitle(state.tasks,chapter)}</h2>
+        <p>{crew[chapter.actor].name}　·　{crew[chapter.actor].skill}<br/>{crew[chapter.actor].detail}</p>
+        <p>校验时等指针进入黄区再交互。投响片引开校长，靠近矮墙翻越。同伴遇险可派人救援。</p>
+        <button className="eev-btn" data-initial-focus onClick={onResume}>继续　→</button>
+        <button className="eev-btn" onClick={()=>show(true)}>证据册</button>
+        <button className="eev-btn" onClick={onSettings}>设置</button>
+        <button className="eev-btn" onClick={onQuit}>退出行动</button>
+      </article>:<Sheet width={340}>
         <Header tag="暂停" title="行动暂停" />
         <div style={{ padding: 16, display: 'grid', gap: 10 }}>
           <Btn primary autoFocus label="继续" sub="Esc" onClick={onResume} />
           <Btn label="设置" onClick={onSettings} />
           <Btn label="退出行动" sub="返回主菜单" onClick={onQuit} color={C.rustDark} />
         </div>
-      </Sheet>
+      </Sheet>}
     </Overlay>
   );
 }
@@ -189,24 +209,29 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 }
 
 // ── 结算 ────────────────────────────────────────────────────────────
-export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; onMenu: () => void; onRetry: () => void }) {
+export function ResultScreen({ state, series, saved, onMenu, onRetry }: { series:{rounds:number;wins:number}; saved:boolean; state: MatchState; onMenu: () => void; onRetry: () => void }) {
   injectGlobalUIStyles();
   const me = state.units.find(u => u.isLocal);
   const civ = me?.role !== 'custodian';
   const o = state.outcome ?? 'draw';
   const [show, setShow] = useState(false);
-  useEffect(() => { const t = window.setTimeout(() => setShow(true), 900); return () => window.clearTimeout(t); }, []);
+  useEffect(() => {
+    if(state.inquiry)return;
+    const t=window.setTimeout(()=>setShow(true),900);
+    return ()=>window.clearTimeout(t);
+  }, [state.inquiry]);
   const label = civ
     ? { civilian_win: '行动成功', draw: '部分撤离', custodian_win: '行动失败' }[o]
     : { civilian_win: '巡查失败', draw: '部分拦截', custodian_win: '巡查完成' }[o];
   const good = civ ? o === 'civilian_win' : o === 'custodian_win';
   const stampColor = o === 'draw' ? C.olive : good ? C.rust : C.coal;
   const civs = state.units.filter(u => u.role === 'civilian');
+  if(state.inquiry)return <InquiryReport state={state} saved={saved} onMenu={onMenu} onRetry={onRetry}/>;
   if (!show) return null;
   return (
     <Overlay title="结算" close={onMenu}>
       <Sheet width={460}>
-        <Header tag={civ ? '学会记录' : '巡查报告'} title={`村历87年 · 转运站`} right={fmtClock(state.time)} />
+        <Header tag={civ ? '学会记录' : '巡查报告'} title={`无限模式 · 第 ${series.rounds} 局`} right={fmtClock(state.time)} />
         <div style={{ ...ruledPaper(30, 30), padding: '14px 18px 12px 40px', position: 'relative' }}>
           <div style={{ fontFamily: FONT.title, fontWeight: 900, fontSize: 'clamp(23px, 7vw, 30px)', letterSpacing: '0.23em', margin: '4px 0 10px' }}>{label}</div>
           {civs.map(u => (
@@ -224,11 +249,10 @@ export function ResultScreen({ state, onMenu, onRetry }: { state: MatchState; on
               </div>
             ))}
           </div>
-          {state.inquiry&&<InquiryReport state={state}/>}
           <div aria-hidden="true" className="eev-anim-stamp" style={{ position: 'absolute', right: 16, top: 16, ['--eev-rot' as string]: '-14deg', ...stamp(stampColor, -14, { fontSize: 18 }) } as CSSProperties}>{good ? '存档' : o === 'draw' ? '待查' : '注销'}</div>
         </div>
         <div style={{ padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}>
-          <Btn primary autoFocus label="再来一局" onClick={onRetry} />
+          <Btn primary autoFocus label="下一局" sub={series.wins+' 胜 / '+series.rounds+' 局'} onClick={onRetry} />
           <Btn label="返回菜单" onClick={onMenu} />
         </div>
       </Sheet>

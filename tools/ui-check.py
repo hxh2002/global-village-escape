@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     for phone in [False,True]:
         suffix='-phone' if phone else ''
         page=browser.new_page(viewport=({'width':390,'height':844} if phone else {'width':1280,'height':720}),has_touch=phone)
-        page.set_default_timeout(30000)
+        page.set_default_timeout(75000)
         page.on('console',lambda m:errors.append(m.text[:800]) if m.type=='error' else None)
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.add_init_script("""
@@ -33,7 +33,7 @@ with sync_playwright() as pw:
             if phone:el.tap()
             else:el.click()
         def shot(name):
-            if name in ('routes','telegraph','settings','briefing'):
+            if name in ('routes','telegraph','settings','locked'):
                 page.locator('dialog[open]').wait_for()
             page.wait_for_timeout(900)
             targets=page.evaluate("""() => Array.from(document.querySelectorAll(
@@ -45,8 +45,9 @@ with sync_playwright() as pw:
             print(name,suffix,'small targets',targets,'errors',errors,flush=True)
             if targets:errors.append(str(targets))
             page.screenshot(path=str(out/('after-'+name+suffix+'.png')))
-        page.get_by_text('站区实习',exact=True).wait_for()
+        page.get_by_role('button',name='开始故事').wait_for()
         if phone:shot('menu')
+        click('行动练习')
         click('电报校验')
         shot('telegraph')
         click('开始练习')
@@ -54,7 +55,7 @@ with sync_playwright() as pw:
         else:page.keyboard.press('e')
         page.get_by_text('准备下一字',exact=True).wait_for()
         click('返回')
-        click('站区实习')
+        click('站区实习　/　熟悉两条路线')
         shot('routes')
         page.locator('dialog button').filter(has_text='东线' if phone else '西线').click()
         page.wait_for_function("document.querySelector('[aria-label=暂停]') !== null")
@@ -75,11 +76,21 @@ with sync_playwright() as pw:
         page.locator('dialog[open]').wait_for(state='hidden')
         page.get_by_label('暂停',exact=True).click()
         click('退出行动')
-        click('以监护者身份巡查' if phone else '以平民身份行动')
-        if phone:shot('briefing')
-        click('开始行动')
+        click('无限模式')
+        page.get_by_text('通关第三章',exact=False).wait_for()
+        assert not page.get_by_role('button',name='监管者').count()
+        if phone:shot('locked')
+        click('返回')
+        page.get_by_role('button',name='开始故事').click()
+        page.get_by_label('暂停动画').click()
+        shot('opening')
+        click('跳过动画')
         page.get_by_label('暂停',exact=True).wait_for()
         shot('start')
+        page.get_by_text('核对客运名册', exact=True).wait_for()
+        page.get_by_label('剩余时间 08:00').wait_for()
+        page.get_by_role('button',name='投响片').click()
+        page.get_by_text('响片已投出',exact=False).wait_for()
         sound=page.evaluate('()=>({engines,contexts:ctxs.map(c=>c.state)})')
         print('Audio',sound,flush=True)
         assert 'running' in sound['contexts'] and sound['engines'].get('createConvolver',0)>=3

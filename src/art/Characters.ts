@@ -90,6 +90,10 @@ export class CharacterRig {
   private kneeL!: THREE.Bone; private kneeR!: THREE.Bone;
   private armL!: THREE.Bone; private armR!: THREE.Bone;
   private elbowL!: THREE.Bone; private elbowR!: THREE.Bone;
+  private folder?: THREE.Bone;
+  private reading=0;
+  private handing=0;
+  private toward=0;
   private readonly covers: THREE.Bone[] = [];
   private visor?: THREE.Bone;
   private readonly trade: Outfit['kind'] | null;
@@ -134,6 +138,7 @@ export class CharacterRig {
     else this.buildCivilian(OUTFITS[outfitIndex % 4]);
     this.skin = new CharacterSkin(this.root, this.parts);
     this.height = this.skin.height;
+    this.setDocument(false);
     this.parts.length = 0;
   }
 
@@ -244,6 +249,13 @@ export class CharacterRig {
     };
     [this.armL, this.elbowL] = mkArm(-1);
     [this.armR, this.elbowR] = mkArm(1);
+
+    // 临运单随左手，封条与纸页共用手臂的蒙皮。
+    this.folder=pivot(this.elbowL,[-.02,-.385,.054]);
+    new Kit(this.folder,this.parts)
+      .box({color:0xffdfa0,rough:.8,light:.18},.32,.24,.035,0,-.066,0)
+      .box({color:0xac4025,rough:.6},.043,.244,.041,.069,-.066,0)
+      .box({color:0xfff6cc,rough:.85},.116,.045,.04,-.064,-.089,0);
 
     // ── 头：颈 / 下颌（略窄）/ 颅 / 鼻梁 / 耳 / 嘴 ──
     this.head = pivot(this.torso, [0, 0.6, 0.018]);
@@ -566,10 +578,23 @@ export class CharacterRig {
    * @param speed 实际移动速度（世界单位/秒）
    * @param yaw   目标朝向
    */
+  setDocument(held:boolean){
+    this.folder?.scale.setScalar(held?1:.001);
+  }
+  exchange(yaw:number){
+    this.handing=.78;
+    this.toward=yaw;
+  }
+  readSlip(){this.reading=1.45}
+
   update(dt: number, speed: number, yaw: number, action: Action, state: CivState,
          distance = 0, flashes = true, shake = true): void {
     // 首帧 dt 可能为零，避开位移除以零后将整棵骨架污染为 NaN。
     if (!Number.isFinite(speed)) speed = 0;
+    this.handing=Math.max(0,this.handing-dt);
+    this.reading=Math.max(0,this.reading-dt);
+    if(speed>.5||state!=='healthy'&&state!=='injured'||action!=='idle'&&action!=='walk')this.reading=0;
+    if(this.handing&&speed<.5)yaw=this.toward;
     if (this.time === 0) this.headYaw = this.torsoYaw = this.yawPrev = yaw;
     this.time += dt;
     const t = this.time;
@@ -763,6 +788,23 @@ export class CharacterRig {
         const press = Math.sin(this.lockGesture * Math.PI);
         p.armRX -= 1.39 * press; p.elbR -= 0.43 * press;
         p.torsoRX += 0.17 * press;
+      }
+    }
+
+    if(!cust&&(state==='healthy'||state==='injured')){
+      if(action==='send'){
+        const tap=Math.sin(t*24);
+        p.armLX=-.68; p.elbL=-1.5; leftYaw=.44;
+        p.armRX=-.94; p.elbR=-.77+.16*tap;
+        p.torsoRX=.18; p.headRX=.22+.04*tap;
+      }else if(this.handing&&(action==='walk'||action==='idle'||action==='run')){
+        const reach=Math.sin(Math.PI*this.handing/.78);
+        p.armLX=-.56-.96*reach; p.elbL=-1+.86*reach;
+        leftYaw=.33; p.torsoRY=-.24*reach; p.headRX=.21;
+      }else if(this.reading){
+        p.armLX=-.78; p.elbL=-1.38; leftYaw=.42;
+        p.armRX=-.8; p.elbR=-1.25;
+        p.headRX=.36; p.headRZ=.1*Math.sin(t*4);
       }
     }
 

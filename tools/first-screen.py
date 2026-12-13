@@ -1,7 +1,7 @@
 """Measure the rendered main menu, independently of WebGL submission.
 Usage: python tools/first-screen.py dist docs/v22/menu-after.json
 Each sample launches a new profile. The proxy is the frame following a visible,
-hit-testable civilian button (menu opacity >= 90%). It includes animation and
+hit-testable start story button (menu opacity >= 90%). It includes animation and
 software-renderer stalls, and does not measure physical display scan-out.
 """
 import json, shutil, sys, threading
@@ -29,7 +29,7 @@ with sync_playwright() as pw:
               window.measure={};
               const tag=new MutationObserver(()=>{
                 const nav=document.querySelector('nav[aria-label="主菜单"]');
-                const button=nav?.querySelector('button');
+                const button=nav?.querySelector('.ns-primary');
                 if(!button)return;
                 tag.disconnect();
                 measure.dom=performance.now();

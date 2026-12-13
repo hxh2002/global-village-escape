@@ -1,3 +1,4 @@
+import { finds } from './NightShift';
 import { type Inquiry, type Investigator, type Relay, newInquiry, crew, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
 import { departed, mobile, needsHelp, range, landing, soundTarget, type Order, type Jump, type Point } from './Pursuit';
 import { createSkillCheck } from './SkillCheck';
@@ -65,6 +66,8 @@ export type Outcome = 'civilian_win' | 'draw' | 'custodian_win';
 export interface SkillCheck { t: number; dur: number; z0: number; z1: number }
 
 export type GameEvent =
+  | { type:'passPaper'; from:string; to:string }
+  | { type:'chime'; cue:'note'|'school'|'power'|'radio' }
   | { type: 'clank'; x:number; z:number; source:'wall'|'decoy'|'locker' }
   | { type: 'step'; id: string; x: number; z: number; heavy: boolean; surface: Surface }
   | { type: 'taskTick'; id: string }
@@ -316,8 +319,24 @@ export class GameLogic {
   }
 
   private advanceInquiry(c:Inquiry,dt:number){
-    const last=c.relayTime;
+    const last=c.relayTime,off=c.outage;
     advanceGrid(c,dt);
+    c.captionLeft=Math.max(0,c.captionLeft-dt);
+    if(!c.captionLeft)c.caption='';
+    const me=this.unit(this.localId)!;
+    if(!departed(me)){
+      const say=(text:string,cue:'note'|'school'|'power'|'radio')=>{
+        c.caption=text;c.captionLeft=3.8;this.emit({type:'chime',cue});
+      };
+      if(off<=0&&c.outage>0)say('站务广播　“切换线路，请勿离开工位。”','power');
+      else if(off>0&&!c.outage)say('站务广播　“供电恢复。”','radio');
+      else if(this.time>=1.6&&this.time-dt<1.6)say('站务广播　“末班客车已发出。明晨七时开门。”','radio');
+      else if(mobile(me)&&!c.caption){
+        const i=finds.findIndex((p,j)=>!(c.finds & (1<<j)) && range(p,me)<3.4 &&
+          hasLineOfSight(me.x,me.z,p.x,p.z));
+        if(i>=0){c.finds|=1<<i;say('拾记 · '+finds[i].name+'　已收进证据册','note')}
+      }
+    }
     if(c.relay==='task_5'&&Math.floor(last/5)>Math.floor(c.relayTime/5)){
       this.clank(this.tasks[5],'decoy',65);
     }
@@ -355,7 +374,9 @@ export class GameLogic {
       this.unit(friend.id)!.think=0;
       this.tell(friend.name+' · 正在赶来，靠近后再交接');return;
     }
+    const from=c.holder!;
     c.holder=c.holder===u.id?friend.id:u.id;
+    this.emit({type:'passPaper',from,to:c.holder});
     c.handoffs++;c.call=null;c.callLeft=0;
     this.tell('原件已交给'+this.unit(c.holder)!.name);
     this.emit({type:'skillResult',ok:true});
@@ -753,6 +774,11 @@ export class GameLogic {
 
   private doScan(u: Internal) {
     if (this.scanCd > 0 || (this.inquiry?.relay==='task_3'&&this.inquiry.relayTime>0)) return;
+    if(this.inquiry){
+      this.inquiry.caption='校长　“点名。请留在原地。”';
+      this.inquiry.captionLeft=2.6;
+      this.emit({type:'chime',cue:'school'});
+    }
     this.scanCd = SCAN_CD;
     this.emit({ type: 'scan', x: u.x, z: u.z, r: SCAN_R });
     for (const c of this.civs) {

@@ -17,6 +17,9 @@ export const relays:Record<Relay,string>={
   task_5:'广播塔连续播放交班铃，吸引校长'
 };
 export type Inquiry={
+  finds:number;
+  caption:string;
+  captionLeft:number;
   actor:Investigator;
   holder:string|null;
   paper:Paper;
@@ -34,7 +37,7 @@ export type Inquiry={
   callLeft:number;
 };
 export function newInquiry(actor:Investigator):Inquiry{
-  return {actor,holder:null,paper:'missing',sent:false,handoffs:0,skillCd:0,effect:0,checks:0,
+  return {finds:0,caption:'',captionLeft:0,actor,holder:null,paper:'missing',sent:false,handoffs:0,skillCd:0,effect:0,checks:0,
     outage:0,nextOutage:48,relay:null,destination:null,relayTime:0,call:null,callLeft:0};
 }
 export function objectives(tasks:TaskPoint[]){

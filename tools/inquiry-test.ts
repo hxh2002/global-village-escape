@@ -45,6 +45,9 @@ for(const actor of [0,1,2,3] as const){
   const mate=units[1];mate.x=u.x;mate.z=u.z+.6;
   tick({exchange:true});assert.equal(c.holder,mate.id);
   tick({exchange:true});assert.equal(c.holder,u.id);assert.equal(c.handoffs,2);
+  assert.deepEqual(g.drainEvents().filter(e=>e.type==='passPaper'),[
+    {type:'passPaper',from:u.id,to:mate.id},{type:'passPaper',from:mate.id,to:u.id}
+  ]);
   complete(0);
   tick({send:true});tick({},30);
   tick({mx:1});assert.equal(c.sent,false);assert.notEqual(u.action,'send');
@@ -95,6 +98,8 @@ export function playInquiry(seed:number,actor:Investigator){
   }
   throw Error('chapter never concluded');
 }
-const full=playInquiry(7,3);
-assert.ok(full.tasksDone===4&&full.inquiry?.sent&&full.inquiry.paper==='safe'&&full.stats.escaped>=3);
-console.log('Night Shift · input-only route to extraction',full.stats);
+for(const [seed,actor] of [[7,3],[18,0]] as const){
+  const full=playInquiry(seed,actor);
+  assert.ok(full.tasksDone===4&&full.inquiry?.sent&&full.inquiry.paper==='safe'&&full.stats.escaped>=3);
+  console.log('Night Shift · input-only route to extraction',actor,full.stats);
+}
