@@ -90,7 +90,6 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
         <span>{Math.min(s.tasksDone,s.tasksNeeded)} / {s.tasksNeeded}</span>
       </div>
       <div className="fg-content">
-        {aim&&<Compass angle={aim.bearing+CAM_YAW} danger={danger}/>}
         <div className="fg-route">
           <Goal className="fg-goal" onClick={pick?()=>input.route=true:undefined}>
             {pick&&<small>{touch?'切换':'B'} ↻ </small>}<b>{title}</b>
@@ -101,8 +100,9 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
           </div>}
           {status&&<strong>{status}</strong>}
         </div>
+        {aim&&<Compass angle={aim.bearing+CAM_YAW} danger={danger}/>}
       </div>
-      {c&&<div className="fg-paper">
+      {c&&(intro||c.paper!=='missing'||grid)&&<div className="fg-paper">
         {c.paper==='missing'?<span>{crew[c.actor].job} · {me.name}</span>:
           <span>{paperLabel(c,s.units)}{c.sent?' · 副本已送达':''}</span>}
         {grid&&<strong>{grid}</strong>}

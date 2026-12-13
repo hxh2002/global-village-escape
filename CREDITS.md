@@ -1,4 +1,4 @@
-# 《逃离地球村》2.7.0 制作与授权
+# 《逃离地球村》2.8.0 制作与授权
 
 ## 随游戏分发的外部材料
 
@@ -12,10 +12,15 @@
 
 构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台矢量动画、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
 
+## 2.8.0 同行者
+
+- 四名平民的[版画肖像](src/art/plates/crew.webp)由 OpenAI 内置 imagegen 生成。行动界面使用[小尺寸图集](src/art/plates/crew-small.webp)，从同一张原画导出。车站徽记、图标、车票和界面排版由项目代码绘制。见[画面、提示词及制作记录](docs/v280/README.md)。
+- 本版 [21 段普通话对白及旁白](public/voice/)为合成语音。使用 [Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) 的 [MLX BF16 版本](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16)，两份模型卡标注 Apache-2.0。制作使用 mlx-audio、MLX、NumPy 和 lameenc，游戏只分发结果 MP3。使用预设音色，未采样真实演员。
+
 ## 2.7.0 第三十七页
 
 - 林秋的手臂、手指、服装、药包、车厢和蒸汽由项目程序生成。图书室的[红枫插页](src/art/plates/maple.webp)由 OpenAI 内置 imagegen 生成，压缩后作为书页上的静态印刷图。[完整提示词与画面](docs/v270/README.md#红枫插页)。
-- [21 段普通话合成音频](public/voice/)取自项目的[分镜台词](src/cinema/Direction.ts)。离线制作使用 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)及 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的 ONNX 转换版，MP3 由 lameenc 编码。只随包发布渲染好的音频。模型权重、语音库和合成工具无需随游戏安装。配音为合成样音，未经真人演播。
+- 旧版配音取自项目的[分镜台词](src/cinema/Direction.ts)。离线制作使用 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)及 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的 ONNX 转换版，MP3 由 lameenc 编码。只随包发布渲染好的音频。模型权重、语音库和合成工具无需随游戏安装。配音为合成样音，未经真人演播。
 
 ## 2.6.0 实时三维演出
 

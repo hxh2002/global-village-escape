@@ -29,7 +29,7 @@ with sync_playwright() as pw:
               window.measure={};
               const tag=new MutationObserver(()=>{
                 const nav=document.querySelector('nav[aria-label="主菜单"]');
-                const button=nav?.querySelector('.ns-primary');
+                const button=nav?.querySelector('.term-ticket');
                 if(!button)return;
                 tag.disconnect();
                 measure.dom=performance.now();

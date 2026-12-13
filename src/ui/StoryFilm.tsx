@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Mark } from './Marks';
 import { review } from '../core/Playtest';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { WebGLRenderer } from 'three';
@@ -25,7 +26,7 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
   const gesture=useRef<Gesture>();
   const drag=useRef(0),snap=useRef<number>();
   const voice=useRef<ReturnType<AudioEngine['speak']>>();
-  const voiced=!!audio&&getSettings().narration&&!getSettings().muted&&getSettings().volume>0;
+  const voiced=!!audio&&getSettings().narration&&!getSettings().muted&&getSettings().volume>0&&getSettings().speechVolume>0;
   const released=useRef(0);
   const callbacks=useRef({cue,done});
   callbacks.current={cue,done};
@@ -49,7 +50,7 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
     if(!renderer)return;
     view.current?.render(shot.cut,0,0,0);
     const cueFrame=requestAnimationFrame(()=>callbacks.current.cue(shot.cue));
-    voice.current=voiced?audio?.speak(shot.voice??shot.cut):undefined;
+    voice.current=voiced?audio?.speak(shot.voice??shot.cut,getSettings().speechVolume):undefined;
     return ()=>{
       cancelAnimationFrame(cueFrame);
       voice.current?.dispose();voice.current=undefined;
@@ -124,23 +125,27 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         if(!paused&&drag.current>.61)go();else clear();
       }}
       onPointerCancel={clear}/>}
-    <header className="ns-row"><span>{shot.place}</span>
+    <header className="ns-row">
+      <div className="ns-slate"><span>{shot.place}</span>
+        <span className="ns-frames" aria-label={'第'+(index+1)+'幕，共'+reel.length+'幕'}>{reel.map((_,j)=><i key={j} className={j<=index?'lit':''}/>)}</span>
+      </div>
       <div className="ns-links">
-        {renderer&&voiced&&<button onClick={()=>{voice.current?.replay();pause(false)}} title="重听本句" aria-label="重听本句">重听</button>}
-        <button onClick={()=>{clear();pause(v=>!v)}} aria-label={paused?'播放动画':'暂停动画'}>{paused?'▷':'Ⅱ'}</button>
-        <button onClick={skip} title={kind==='morning'?'查看结案':'自动核对，保留后续行动选择'}>跳过动画</button>
+        {renderer&&voiced&&<button onClick={()=>{voice.current?.replay();pause(false)}} title="重听本句" aria-label="重听本句"><Mark name="replay" size={19}/><span>重听</span></button>}
+        <button onClick={()=>{clear();pause(v=>!v)}} aria-label={paused?'播放动画':'暂停动画'}><Mark name={paused?'play':'pause'}/></button>
+        <button onClick={skip} title={kind==='morning'?'查看结案':'自动核对，保留后续行动选择'}><span>跳过动画</span><Mark name="skip" size={16}/></button>
       </div>
     </header>
     <footer>
-      <div key={index} className="eev-anim-fade" aria-live="polite">
-        <b>{shot.who}</b><p>{shot.text}</p>
+      <div key={index} className="ns-dialogue eev-anim-fade" aria-live="polite">
+        <b>{shot.who}</b>
+        <p>{shot.text}</p>
       </div>
-      <div className="ns-row">
-        {helpText?<small>{help?'也可以点右侧按钮':helpText}</small>:
-          <span className="ns-frames">{reel.map((_,j)=><i key={j} className={j<=index?'lit':''}/>)}</span>}
+      <div className="ns-next">
+        {helpText&&!paused&&<small>{help?'也可点击按钮':helpText}</small>}
         <button className={shot.action?'ns-action':'ns-text'} disabled={!renderer}
           onClick={paused?()=>pause(false):go}>
-          {paused?'继续':shot.action??(last?kind==='opening'?'进入站区':kind==='wire'?'核对回执':'查看结案':'下一幕')}　→
+          {paused?'继续':shot.action??(last?kind==='opening'?'进入站区':kind==='wire'?'核对回执':'查看结案':'下一幕')}
+          <Mark name="arrow" size={20}/>
         </button>
       </div>
     </footer>

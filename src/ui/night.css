@@ -13,51 +13,10 @@
 @keyframes ns-ember {0%,100%{opacity:0}25%{opacity:.86}70%{opacity:.5}100%{transform:translate(8vw,-36vh) scale(.4)}}
 body[data-still] .ns-platform * {animation:none}
 body[data-still] .ns-ember {display:none}
-.ns-front footer svg {width:18px;height:18px;fill:none;stroke:#f9cc84;stroke-width:1.4}
-.ns-home .ns-row:first-child button {padding:0 12px;background:#07132bbd;border:1px solid #f9d89c73}
-.ns-home .ns-start .ns-primary {
-  position:relative;background:linear-gradient(105deg,#ffde96,#f7ac57);color:#1b1521;
-  box-shadow:inset 0 0 0 3px #fbd38f,inset 0 0 0 4px #995a2c;
-  mask:radial-gradient(circle at 0 50%,transparent 5px,#000 6px) left/52% 100% no-repeat,
-    radial-gradient(circle at 100% 50%,transparent 5px,#000 6px) right/50% 100% no-repeat;
-}
-.ns-start .ns-primary:before {content:"";position:absolute;inset:5px 77px 5px auto;border-left:2px dotted #995a2c94}
-.ns-start .ns-primary span {display:flex}
-.ns-home .ns-start .ns-primary:focus-visible {box-shadow:inset 0 0 0 5px white,inset 0 0 0 7px #995a2c}
-.ns-home .ns-title h1 {font-family:"Noto Serif SC","Songti SC",serif;color:#fff3d0;filter:drop-shadow(0 4px 0 #321c22) drop-shadow(0 0 14px #f68c2533)}
-.ns-home .ns-title .ns-rule {text-shadow:0 1px 4px #071220}
-.ns-home .ns-emblem {border:1px solid #ffc26e;color:#ffce85;box-shadow:inset 0 0 0 2px #111b32,inset 0 0 0 3px #edbc7955}
-
-.ns-art,.ns-veil {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden}
-.ns-veil {background:linear-gradient(90deg,#030818a1,#04091a70 26%,transparent 54%),linear-gradient(0deg,#020819f2,transparent 21%,transparent 90%,#030d212e)}
-.ns-front {position:relative; min-height:100%;display:flex; flex-direction:column;padding: max(3vh,env(safe-area-inset-top)) var(--gutter) max(3vh,env(safe-area-inset-bottom));}
-.ns-row,.ns-links,.ns-code,.ns-text,.ns-primary,.ns-rule {display:flex;align-items:center}
-.ns-row,.ns-primary {justify-content:space-between}
-.ns-links {gap:clamp(20px,3vw,52px)}
-.ns-code,.ns-version,.ns-start p,.ns-film header,.ns-en,.ns-rule {font:500 13px/1.6 "PingFang SC",system-ui,sans-serif;letter-spacing:.18em}
-.ns-code,.ns-version {text-shadow:0 1px 5px #071620}
-.ns-emblem {border:1px solid currentColor; font:700 18px Georgia; padding:3px 8px; margin-right:16px;box-shadow:inset 0 0 0 2px #16232b}
-.ns-home button:not(.eev-btn),.ns-film button {font:inherit;min-height:44px;padding:0;cursor:pointer;border:none;background:none;color:inherit;letter-spacing:.12em;touch-action:manipulation}
-.ns-text {gap:8px; position:relative; white-space:nowrap; font-size:16px; text-shadow:0 2px 6px #000}
-.ns-text:after {position:absolute;content:"";height:1px;bottom:3px;background:var(--butter);left:0;right:0;transform-origin:left;transform:scaleX(0);transition:transform .26s}
-.ns-text:hover:after,.ns-text:focus-visible:after {transform:scaleX(1)}
-.ns-home button:focus-visible,.ns-film button:focus-visible {outline:2px solid var(--butter);outline-offset:4px}
-.ns-title {margin-top:auto; padding-top:4vh; width:max-content; text-shadow:0 3px 22px #071620}
-.ns-en {font:500 clamp(10px,1vw,16px)/1.5 Georgia,serif;color:#dfcba8;word-spacing:.24em;letter-spacing:.24em}
-.ns-title h1 {margin:1.4vh 0 2vh; font-size:min(7.3vw,14vh);font-weight:900;line-height:1.18;letter-spacing:.095em}
-.ns-rule {color:var(--butter);font-size:clamp(15px,1.5vw,24px);letter-spacing:.33em}
-.ns-rule i {position:relative;width:7vw;height:1px;background:currentColor;margin-right:23px}
-.ns-rule i:after {content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;background:currentColor;transform:rotate(45deg)}
-.ns-start {padding:7vh 0 5vh;margin-bottom:auto;width:min(310px,34vw)}
-.ns-start p {margin:0 0 12px;color:#e9decd}
-.ns-film .ns-primary {background:#f7ce90;color:#1b2326}
-.ns-home .ns-start .ns-primary,.ns-film .ns-primary { padding:0 24px; color:#1b2326; height:clamp(52px,7vh,68px);font-weight:bold; font-size:20px;letter-spacing:.24em; width:100%;transition:background .3s}
-.ns-primary span {font:28px Georgia;transition:transform .25s}
-.ns-home .ns-start .ns-primary:hover,.ns-film .ns-primary:hover {background:#ffe0aa}
-.ns-primary:hover span {transform:translateX(8px)}
-.ns-start .ns-text {margin-top:8px;font-size:14px}
-.ns-front footer {border-top:1px solid #e8ddc045;padding-top:2vh}
-.ns-version {font-size:12px;color:#d4c8af}
+.ns-art,.ns-veil {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.ns-film .ns-row,.ns-film .ns-links {display:flex;align-items:center;justify-content:space-between}
+.ns-film button {font:inherit;min-height:44px;padding:0;cursor:pointer;border:none;background:none;color:inherit;touch-action:manipulation}
+.ns-film button:focus-visible {outline:2px solid var(--butter);outline-offset:3px}
 .ns-stack {display:grid;gap:14px;line-height:1.7}
 .ns-route {display:flex; gap:12px;flex-wrap:wrap;padding:10px 0 16px}
 .ns-route div {flex:1 1 128px;border-left:2px solid #a85036;padding-left:14px;line-height:1.9}
@@ -71,107 +30,57 @@ body[data-still] .ns-ember {display:none}
 @keyframes ns-train {to{transform:translateX(-395px)}}
 @keyframes ns-exit {from{transform:translateX(0)} to{transform:translateX(-2180px)}}
 @keyframes ns-rain {to{transform:translate(-47px,190px)}}
-@media(max-aspect-ratio: 11/10) {
-  .ns-platform img {position:absolute;height:80%;top:11%;object-position:68% 50%;mask-image:linear-gradient(transparent,#000 16%,#000 74%,transparent)}
-  .ns-veil {background:linear-gradient(#040c1d 8%,#040c1d99 23%,transparent 37%,transparent 59%,#040c1df5 84%)}
-  .ns-home .ns-title {margin-top:1.2vh}
-  .ns-home .ns-title h1 {font-size:min(14vw,8.5vh)}
-  .ns-front footer .ns-text {font-size:clamp(13px,3.6vw,16px);gap:4px}
-  .ns-front footer svg {width:16px}
-  .ns-home .ns-row:first-child button {padding-inline:6px;font-size:14px}
-  .ns-title {margin:3vh 0 auto; padding:0}
-  .ns-title h1 {font-size:min(13vw,8.5vh);margin:1vh 0}
-  .ns-front {padding: max(2vh,env(safe-area-inset-top)) 6vw max(2vh,env(safe-area-inset-bottom))}
-  .ns-start {margin-top:26vh;margin-bottom:0;width:100%;padding:3vh 0 2vh}
-  .ns-code {font-size:11px;letter-spacing:.12em}
-  .ns-start p {margin-bottom:7px;text-shadow:0 1px 4px #000}
-  .ns-front footer {padding-top:1vh}
-  .ns-links {width:100%;justify-content:space-between;gap:4px}
-  .ns-version {display:none}
-  .ns-start .ns-text {margin-top:0}
-  .ns-en {font-size:min(10px,2.4vw)}
-}
-@media(max-height:510px) and (orientation:landscape){
- .ns-title {padding:0}
- .ns-front {padding-block:1vh}
- .ns-title h1 {font-size:min(7vw,12vh);margin-block:4px}
- .ns-start {padding-block:3vh}
- .ns-start p,.ns-version {display:none}
- .ns-home .ns-start .ns-primary {height:44px;font-size:17px}
- .ns-front footer {padding-top:0}
-}
 @media(prefers-reduced-motion:reduce){.ns-art *,.ns-film *,.ns-front *{animation:none!important;transition:none!important}}
-.ns-film {isolation:isolate}
-.ns-film:before {content:"";position:absolute;inset:0;background:linear-gradient(#020d18b3,transparent 25%,transparent 55%,#030e19c9 77%,#020e1a 98%);z-index:-1}
-.ns-film header {padding: max(3vh,env(safe-area-inset-top)) 5vw; color:#fff1d7; text-shadow:0 2px 6px #000}
-.ns-film header button {min-width:44px;font-size:14px}
-.ns-film footer {position:absolute;bottom:max(4vh,env(safe-area-inset-bottom));left:50%;width:min(900px,86vw);transform:translateX(-50%);text-shadow:0 2px 6px #000}
-.ns-film footer b {color:var(--butter);letter-spacing:.2em; font-size:clamp(16px,1.7vw,26px)}
-.ns-film p {font:500 clamp(18px,2vw,30px)/1.68 "Songti SC","Noto Serif SC",serif;letter-spacing:.04em; margin:1.2vh 0 2.6vh}
-.ns-film .ns-frames {display:flex;gap:8px}
-.ns-frames i {width:29px;height:2px;background:#f2e4ce52}
-.ns-frames i.lit {background:var(--butter)}
+.ns-film {isolation:isolate;background:transparent;--edge:max(5vw,env(safe-area-inset-left),env(safe-area-inset-right))}
+.ns-film:before {content:"";position:absolute;inset:0;background:linear-gradient(#020b17d6,transparent 24%,transparent 57%,#04101a9c 78%,#020a14f7);z-index:-1}
 .ns-film.is-paused * {animation-play-state:paused!important}
-@media(max-height:510px) and (orientation:landscape) {
-  .ns-film footer {bottom:4px;width:90vw}
-  .ns-film header {padding-block:2px}
-  .ns-film p {line-height:1.45;margin-block:4px;font-size:16px}
-}
-@media(max-width:510px){
-  .ns-film header {font-size:12px;letter-spacing:0;gap:6px}
-  .ns-film header .ns-links {width:auto;gap:4px}
-  .ns-film header button {font-size:12px}
-}
-
-.ns-report,.ns-pause {width:min(512px,100%);max-height:100%;overflow:auto;background:#091b28;color:#fff0d2;box-shadow:0 15px 60px #020810ab;font:14px/1.8 system-ui,sans-serif;border:1px solid #e7c18a57}
-.ns-report header {height:clamp(106px,21vh,182px);position:relative;border-bottom:1px solid #fed2977d}
-.ns-report .ns-art {object-fit:cover}
-.ns-report header>div {position:absolute;inset:0;padding:24px;display:flex;justify-content:end;flex-direction:column;background:linear-gradient(90deg,#091722e8,#0b172111),linear-gradient(transparent,#06152090)}
-.ns-report header small,.ns-pause small {color:#fec988;letter-spacing:.14em}
-.ns-report h1,.ns-pause h2 {font:700 clamp(24px,6vw,34px)/1.3 "Songti SC","STSong",serif;letter-spacing:.13em;margin:6px 0 0}
-.ns-report section {padding:16px 24px 22px}
-.ns-report p {font:16px/1.76 "Songti SC","STSong",serif;margin:0 0 12px}
-.ns-list {display:flex;justify-content:space-between;gap:6px;margin-block:12px;padding-block:9px;border-block:1px solid #e7c18a4a}
-.ns-list span,.ns-report section small {font-size:12px;color:#bec8c4}
-.ns-report footer {margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.ns-report button,.ns-pause button {font-size:16px;border:1px solid #d9bf8988;letter-spacing:.06em;padding:9px}
-.ns-report button:last-child,.ns-pause button:first-of-type {background:#f7ce90;color:#101d26;border-color:transparent;font-weight:700}
-.ns-pause {width:min(380px,100%);padding:24px}
-.ns-pause p {color:#e7dcc8;line-height:1.65}
-.ns-pause h2 {font-size:25px}
-.ns-pause button {display:block;width:100%;text-align:left;padding-left:15px;margin-top:8px;background:#142834;border:none}
-.ns-pause button:hover {box-shadow:inset 3px 0 #fff0d2}
-.ns-pause {background:linear-gradient(#050c18a3,#0a192bfa 27%),center top / 100% auto no-repeat url('../art/plates/valley.webp'),#0a192b}
-.ns-pause small,.ns-pause h2 {text-shadow:0 2px 4px #020615}
-.ns-pause button {background:#142a3e;border-left:2px solid #99d6d65c}
-.ns-pause button:first-of-type,.ns-report button:last-child {background:linear-gradient(105deg,#ffdf99,#f6ad57)}
-@media(max-width:370px){
-  .ns-code {font-size:10px;letter-spacing:.03em}
-  .ns-emblem {margin-right:9px;font-size:15px}
-  .ns-front {padding-inline:5vw}
-  .ns-report section,.ns-pause {padding:14px}.ns-report,.ns-pause {font-size:13px}}
-.ns-film {background:transparent}
 .ns-film .ns-preparing {position:absolute;inset:0;display:grid;place-items:center;z-index:-2;background:linear-gradient(#02091899,#031024ce),center/cover url('../art/plates/desk.webp')}
-.ns-film header,.ns-film footer {position:absolute;z-index:1}
-.ns-film header {width:100%;box-sizing:border-box}
 .ns-film .ns-grab {position:absolute;inset:0;touch-action:none;cursor:grab}
 .ns-film .ns-grab:active {cursor:grabbing}
-.ns-film footer {width:min(844px,89vw);bottom:max(3.2vh,env(safe-area-inset-bottom))}
-.ns-film footer small {font:500 clamp(12px,1.5vw,16px)/1.4 system-ui,sans-serif;color:#ffdb94}
-.ns-film footer .ns-action {padding-inline:clamp(8px,2vw,24px);background:#ffcf8c;color:#121b2c;font-size:clamp(14px,1.6vw,19px);font-weight:700;letter-spacing:.06em}
-.ns-film .ns-action:hover {background:#ffe8c4}
-.ns-film .ns-frames i {width:clamp(18px,4vw,31px)}
-.ns-film p {font-size:clamp(17px,1.79vw,26px);margin-block:.7vh 1.3vh}
-.ns-film:before {background:linear-gradient(#020d18a6,transparent 21%,transparent 56%,#030e19cb 82%,#020e1a 100%)}
-@media(max-height:530px) {
-  .ns-film footer {bottom:3px;width:91vw}
-  .ns-film p {font-size:14px;line-height:1.42;margin:1px 0}
-  .ns-film footer b {font-size:14px}
-  .ns-film:before {background:linear-gradient(#030c19a3,transparent 23%,transparent 53%,#030b1ad9 72%,#020b1b)}
+.ns-film header,.ns-film footer {position:absolute;z-index:1;left:var(--edge);right:var(--edge);gap:20px;text-shadow:0 2px 5px #020914}
+.ns-film header {top:max(3vh,env(safe-area-inset-top));font:500 14px/1.45 var(--sans);letter-spacing:.09em}
+.ns-slate {display:grid;gap:9px}
+.ns-frames {display:flex;gap:5px}
+.ns-frames i {height:2px;width:clamp(12px,2.1vw,29px);background:#ffedc850}
+.ns-frames i.lit {background:var(--brass);box-shadow:0 0 8px #ffb84455}
+.ns-film .ns-links {flex:none;gap:7px}
+.ns-film button {min-width:44px;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.06em}
+.ns-film .ns-links button {padding:0 10px;background:#06142185;border:1px solid #ffebc230}
+.ns-film button:hover {color:#fff;background:#163045c9;border-color:var(--brass)}
+.ns-film footer {bottom:max(5vh,env(safe-area-inset-bottom));display:flex;align-items:end;justify-content:space-between;max-width:1150px;margin:auto}
+.ns-dialogue {max-width:36em;font:500 clamp(18px,1.9vw,27px)/1.6 var(--serif);letter-spacing:.055em}
+.ns-dialogue b {display:flex;align-items:center;gap:13px;font-size:.83em;color:var(--butter);letter-spacing:.18em}
+.ns-dialogue b:before {content:"";background:var(--brass);width:6px;height:6px;transform:rotate(45deg);outline:1px solid #cfa5689c;outline-offset:3px;margin-left:4px}
+.ns-dialogue p {margin:.32em 0 0;text-wrap:pretty;color:#fff5e3}
+.ns-next {display:flex;flex:none;flex-direction:column;gap:9px;align-items:end}
+.ns-next small {font:500 14px/1.4 var(--sans);color:#ffe2a4;letter-spacing:.07em}
+.ns-next button {font:700 16px var(--serif);padding:0 16px;border:1px solid #ffda9169;background:#091828a6}
+.ns-next button.ns-action {background:var(--brass);color:#101e2a}
+.ns-next button.ns-action:hover {background:#ffe2af;color:#071620}
+@media(max-width:680px) and (orientation:portrait){
+  .ns-film {--edge:max(5.5vw,env(safe-area-inset-left),env(safe-area-inset-right))}
+  .ns-film:before {background:linear-gradient(#041024c9,transparent 24%,transparent 58%,#061121e0 80%,#020b14)}
+  .ns-film footer {display:grid;grid-template-columns:1fr;bottom:max(2.5vh,env(safe-area-inset-bottom));gap:1.2vh}
+  .ns-dialogue {font-size:clamp(16px,4.6vw,23px)}
+  .ns-dialogue p {min-height:3.2em;text-wrap:balance}
+  .ns-next {flex-direction:row;align-items:center;justify-content:space-between}
+  .ns-next button {margin-left:auto;font-size:15px;padding-inline:12px}
+  .ns-next small {font-size:12px}
 }
-@media(max-width:410px) {
-  .ns-film header {padding-inline:3vw;letter-spacing:0}
-  .ns-film header>span {line-height:1.5;flex:1}
-  .ns-film header .ns-links {flex-shrink:0}
-  .ns-film p {font-size:16px;line-height:1.6}
+@media(max-width:760px),(max-height:500px) {
+  .ns-film header {letter-spacing:.02em;font-size:12px;gap:6px}
+  .ns-film .ns-links {gap:2px}
+  .ns-film .ns-links button {padding:0 5px;gap:0;border-color:transparent}
+  .ns-film .ns-links button:first-child:not(:last-child) span,.ns-film .ns-links button:last-child svg {display:none}
+  .ns-slate {gap:5px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  .ns-film:before {background:linear-gradient(#020918c9,transparent 26%,transparent 54%,#020b18e8 98%)}
+  .ns-film header {top:max(1vh,env(safe-area-inset-top))}
+  .ns-film footer {bottom:max(3vh,env(safe-area-inset-bottom));gap:12px}
+  .ns-dialogue {font-size:15px;line-height:1.43}
+  .ns-dialogue p {margin-top:2px}
+  .ns-next {gap:2px}
+  .ns-next button {font-size:14px;padding-inline:8px}
+  .ns-next small {font-size:12px}
 }

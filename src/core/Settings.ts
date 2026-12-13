@@ -24,6 +24,7 @@ export interface Settings {
   volume: number;        // 0–1
   muted: boolean;
   narration: boolean;
+  speechVolume: number;
   showHints: boolean;    // 交互提示文字
 }
 
@@ -41,7 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: detectQuality(), dither: true, crt: false, grain: false,
   flashes: true, shake: true, pixel: false, outline: true, palette: true, vision: true, lights: true,
   smaa: true, autoExposure: true, kawaseBloom: true, particles: true,
-  volume: 0.8, muted: false, narration: true, showHints: true,
+  volume: 0.8, muted: false, narration: true, speechVolume: 1, showHints: true,
 };
 
 let current: Settings = (() => {

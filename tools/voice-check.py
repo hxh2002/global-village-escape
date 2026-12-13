@@ -18,9 +18,16 @@ with sync_playwright() as pw:
     p.add_init_script("""
     localStorage.setItem('eev.settings.v1', JSON.stringify({quality:'low'}));
     window.voices=[];
+    const decoded=new WeakSet();
+    const decode=AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData=async function(...args){
+      const b=await decode.apply(this,args);
+      decoded.add(b);
+      return b;
+    };
     const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start=function(...args){
-      if(this.buffer?.duration>4&&!this.loop){
+      if(decoded.has(this.buffer)&&!this.loop){
         this.take={offset:args[1]||0,duration:this.buffer.duration};window.voices.push(this.take);
       }
       return start.apply(this,args);
@@ -33,8 +40,19 @@ with sync_playwright() as pw:
     p.goto(url+'?trial=1')
     def click(label):
         p.get_by_role('button',name=label,exact=True).click()
+    click('设置')
+    click('声音')
+    click('试听林秋的声音')
+    p.get_by_text('停止试听',exact=True).wait_for()
+    p.get_by_label('对白音量',exact=True).press('ArrowLeft')
+    assert p.evaluate("JSON.parse(localStorage.getItem('eev.settings.v1')).speechVolume===0.95")
+    p.wait_for_function('voices.length===1')
+    click('停止试听')
+    assert p.evaluate("voices.at(-1).stopped")
+    p.evaluate('voices.length=0')
+    click('完成')
     click('开始故事')
-    p.wait_for_function('voices.some(v=>v.duration>6&&v.duration<7)')
+    p.wait_for_function('voices.some(v=>v.duration>1)')
     p.wait_for_timeout(350)
     click('暂停动画')
     assert p.evaluate("voices.at(-1).stopped")

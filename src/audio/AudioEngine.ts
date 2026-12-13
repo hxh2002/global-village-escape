@@ -584,9 +584,9 @@ export class AudioEngine {
     this.tone({ type: 'square', freq: 50, t: t0, a: 0.002, d: 0.3, peak: 0.06 * v, dest, lp: 400 });
   }
 
-  speak(key:string){
+  speak(key:string,volume=1,onEnd?:(failed:boolean)=>void){
     if(this.muted||!this.ctx||!this.master||!this.ambBus||this.disposed)return;
-    return dialogue(this.ctx,this.master,this.ambBus,key);
+    return dialogue(this.ctx,this.master,this.ambBus,key,volume,onEnd);
   }
 
   chapter(cue:Sound){

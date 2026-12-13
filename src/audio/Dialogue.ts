@@ -1,6 +1,9 @@
 // The chapter owns one line at a time. Stop even an undecoded line on a cut.
 // Use the game's existing context so mute, volume and mobile unlock all apply.
-export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:string){
+export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:string, volume=1, onEnd?:(failed:boolean)=>void){
+  const speech=ctx.createGain();
+  speech.gain.value=volume;
+  speech.connect(master);
   const cancel=new AbortController();
   let active:AudioBufferSourceNode|null=null;
   let buffer:AudioBuffer|null=null;
@@ -21,10 +24,10 @@ export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:s
     if(closed||paused||!buffer||active||finished||ctx.state==='closed')return;
     const source=ctx.createBufferSource();
     source.buffer=buffer;
-    source.connect(master);
+    source.connect(speech);
     source.onended=()=>{
       if(source!==active)return;
-      source.disconnect();active=null;finished=true;duck(false);
+      source.disconnect();active=null;finished=true;duck(false);onEnd?.(false);
     };
     active=source;
     start=ctx.currentTime+.08;
@@ -36,9 +39,10 @@ export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:s
     .then(response=>{if(!response.ok)throw Error('voice');return response.arrayBuffer()})
     .then(bytes=>ctx.decodeAudioData(bytes))
     .then(decoded=>{if(!closed){buffer=decoded;play()}})
-    .catch(()=>{finished=true}) // Subtitles always remain playable offline.
+    .catch(()=>{finished=true;if(!closed)onEnd?.(true)}) // Subtitles always remain playable offline.
     .finally(()=>clearTimeout(timeout));
   return {
+    setVolume(value:number){speech.gain.setTargetAtTime(value,ctx.currentTime,.03)},
     get speaking(){return !!active&&ctx.state==='running'},
     pause(value:boolean){
       paused=value;
@@ -49,7 +53,7 @@ export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:s
     },
     replay(){stop();offset=0;finished=false;play()},
     dispose(){
-      closed=true;clearTimeout(timeout);cancel.abort();stop();buffer=null;
+      closed=true;clearTimeout(timeout);cancel.abort();stop();speech.disconnect();buffer=null;
     }
   };
 }

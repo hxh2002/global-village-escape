@@ -40,19 +40,19 @@ const narration:Record<Ending,string>={
 
 export function direct(kind:Film, actor:Investigator, dawn?:Dawn):Shot[]{
   if(kind==='opening')return [
-    {cut:'book',place:'十月十九日 · 周五　图书室',who:'刘先生',cue:'school',seconds:6.7,
+    {cut:'book',place:'十月十九日 · 周五　图书室',who:'刘先生',cue:'school',seconds:5.1,
       text:'三十七页还湿着。修电机那本，帮我留到周一。'},
-    {cut:'portrait',place:'次日傍晚 · 闭馆前',who:'刘老师',cue:'note',seconds:6.4,
+    {cut:'portrait',place:'次日傍晚 · 闭馆前',who:'刘老师',cue:'note',seconds:6.3,
       text:'林秋，村里说我弟周三就去培训了。你真见过他？'},
     {cut:'lift',place:'周六 · 注销申请',who:'林秋',cue:'paper',seconds:2.4,action:'移开注销章',
       text:'周三？'},
-    {cut:'align',place:'图书室 · 核对日期',who:'林秋',cue:'wood',seconds:3,action:'对齐日期栏',
+    {cut:'align',place:'图书室 · 核对日期',who:'林秋',cue:'wood',seconds:3.3,action:'对齐日期栏',
       text:'等等，让我对一下借阅卡。'},
-    {cut:'proof',place:'图书室 · 留书',who:'林秋',cue:'paper',seconds:5.3,
+    {cut:'proof',place:'图书室 · 留书',who:'林秋',cue:'paper',seconds:6.1,
       text:'周三离村，周五还书……这水渍，我和他一起擦的。'},
-    {cut:'parcel',place:'图书室 · 临走前',who:'刘老师',cue:'paper',seconds:4.4,
+    {cut:'parcel',place:'图书室 · 临走前',who:'刘老师',cue:'paper',seconds:5.45,
       text:'见到他，叫他先吃口饭，再吃药。'},
-    {cut:'station',voice:'station-'+actor,place:'当晚 · 第七示范村转运站',who:crew[actor].name,cue:'steam',seconds:6.3,text:[
+    {cut:'station',voice:'station-'+actor,place:'当晚 · 第七示范村转运站',who:crew[actor].name,cue:'steam',seconds:5.8,text:[
       '我得给他留书。先去村委后院，查客车名册。',
       '林秋，纸带没剪断。跟我去查名册。',
       '那只钟我修过。找到名册，就能核对时间。',
@@ -70,8 +70,8 @@ export function direct(kind:Film, actor:Investigator, dawn?:Dawn):Shot[]{
   const [cue,subtitle]=notes[id];
   const safe=original||id==='wire'||id==='echo';
   return [
-    {cut:'delivery',voice:'delivery-'+id,place:'次日 · 清晨　'+subtitle,who:finales[id].title,cue,seconds:7.6,text:narration[id]},
-    {cut:'window',voice:!returned?'message':safe?'reserve':'again',place:'图书室 · 窗边的书',who:returned?'林秋':'林秋 · 出发前的留言',cue:returned?'wood':'paper',seconds:6.8,
+    {cut:'delivery',voice:'delivery-'+id,place:'次日 · 清晨　'+subtitle,who:finales[id].title,cue,seconds:8.15,text:narration[id]},
+    {cut:'window',voice:!returned?'message':safe?'reserve':'again',place:'图书室 · 窗边的书',who:returned?'林秋':'林秋 · 出发前的留言',cue:returned?'wood':'paper',seconds:6.6,
       text:returned?(safe?'替刘先生保留，归期不限。去南岸，带上这本书。':'他的借阅卡还在，书也还在。今晚，再去一趟车站。'):
         '如果我没回来，书就留在窗边。他记得那个位置。'}
   ];

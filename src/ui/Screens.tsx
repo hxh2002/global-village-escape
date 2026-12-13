@@ -2,8 +2,10 @@
  * Screens.tsx — 行动简报 / 暂停 / 设置 / 结算
  * 文案取自设定集 附录A（公开内容），不出现第五至七章的内部设定。
  */
+import type { AudioEngine } from '../audio/AudioEngine';
+import { Mark } from './Marks';
 import { review } from '../core/Playtest';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
 import { Overlay } from './Overlay';
@@ -124,24 +126,25 @@ export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { stat
   </Overlay>
   return (
     <Overlay title="暂停" close={onResume} pause>
-      {chapter?<article className="ns-pause eev-anim-slide eev-scroll">
-        <small>第一章　/　夜班车　 ·　 行动暂停</small>
-        <h2>{progressTitle(state.tasks,chapter)}</h2>
-        <p>{crew[chapter.actor].name}　·　{crew[chapter.actor].skill}<br/>{crew[chapter.actor].detail}</p>
-        <p>校验时等指针进入黄区再交互。投响片引开校长，靠近矮墙翻越。同伴遇险可派人救援。</p>
-        <button className="eev-btn" data-initial-focus onClick={onResume}>继续　→</button>
-        <button className="eev-btn" onClick={()=>show(true)}>证据册</button>
-        <button className="eev-btn" onClick={onSettings}>设置</button>
-        {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
-        <button className="eev-btn" onClick={onQuit}>退出行动</button>
-      </article>:<Sheet width={340}>
-        <Header tag="暂停" title="行动暂停" />
-        <div style={{ padding: 16, display: 'grid', gap: 10 }}>
-          <Btn primary autoFocus label="继续" sub="Esc" onClick={onResume} />
-          <Btn label="设置" onClick={onSettings} />
-          <Btn label="退出行动" sub="返回主菜单" onClick={onQuit} color={C.rustDark} />
-        </div>
-      </Sheet>}
+      <article className="ns-pause eev-anim-slide eev-scroll">
+        <section className="ns-pause-scene">
+          <small>{chapter?'第一章　/　夜班车':'第七示范村　/　转运站'}</small>
+          <h2>行动暂停</h2>
+          {state&&<div className="ns-stop-time"><Mark name="pause"/>{fmtClock(chapter?state.timeLeft:state.time)}</div>}
+          {chapter&&<>
+            <h3>{progressTitle(state.tasks,chapter)}</h3>
+            <p>{crew[chapter.actor].name}　·　{crew[chapter.actor].skill}<br/>{crew[chapter.actor].detail}</p>
+          </>}
+        </section>
+        <section className="ns-pause-options">
+          <button className="eev-btn" data-initial-focus onClick={onResume}><Mark name="play"/>继续</button>
+          {chapter&&<button className="eev-btn" onClick={()=>show(true)}><Mark name="ledger"/>证据册</button>}
+          <button className="eev-btn" onClick={onSettings}><Mark name="settings"/>设置</button>
+          {review&&chapter&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
+          <button className="eev-btn" onClick={onQuit}><Mark name="close"/>退出行动</button>
+          {chapter&&<p>离开会保留已归档的证据。当前行动无法续玩。</p>}
+        </section>
+      </article>
     </Overlay>
   );
 }
@@ -149,66 +152,91 @@ export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { stat
 // ── 设置 ────────────────────────────────────────────────────────────
 function Toggle({ label, note, value, onChange }: { label: string; note?: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button className="eev-btn" role="switch" aria-checked={value} onClick={() => onChange(!value)} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '9px 0', borderBottom: `1px dashed ${alpha(C.ink, 0.3)}`, textAlign: 'left' }}>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 14, fontWeight: 700 }}>{label}</div>
-        {note && <div style={{ fontSize: 11, color: C.inkDim, marginTop: 2 }}>{note}</div>}
-      </div>
-      <div style={{ width: 46, height: 24, borderRadius: 12, border: `2px solid ${C.ink}`, background: value ? C.olive : C.paperDark, position: 'relative', flexShrink: 0 }}>
-        <div style={{ position: 'absolute', top: 2, left: value ? 24 : 2, width: 16, height: 16, borderRadius: 8, background: value ? C.cream : C.inkDim, transition: 'left .15s' }} />
-      </div>
+    <button className="eev-btn ns-toggle" role="switch" aria-checked={value} onClick={()=>onChange(!value)}>
+      <span><b>{label}</b>{note&&<small>{note}</small>}</span><i aria-hidden/>
     </button>
   );
 }
 
-export function SettingsPanel({ onClose }: { onClose: () => void }) {
-  injectGlobalUIStyles();
-  const s = useSettings();
+const groups=['常用','声音','光影','风格'] as const;
+export function SettingsPanel({ audio,onClose }: { audio:AudioEngine|null;onClose: () => void }) {
+  const s=useSettings();
+  const [tab,change]=useState<typeof groups[number]>('常用');
+  const clip=useRef<ReturnType<AudioEngine['speak']>>();
+  const [playing,setPlaying]=useState(false),[failed,setFailed]=useState(false);
+  const volume=s.muted||!s.narration||!s.volume||tab!=='声音'?0:s.speechVolume;
+  const stop=()=>{
+    clip.current?.dispose();clip.current=undefined;
+    setPlaying(false);
+  };
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden)stop()};
+    document.addEventListener('visibilitychange',hide);
+    return ()=>{document.removeEventListener('visibilitychange',hide);clip.current?.dispose()};
+  },[]);
+  useEffect(()=>{
+    if(!volume)stop();
+    else clip.current?.setVolume(volume);
+  },[volume]);
+  const sample=()=>{
+    if(clip.current){stop();return}
+    clip.current=audio?.speak('proof',volume,error=>{stop();setFailed(error)});
+    setFailed(!clip.current);setPlaying(!!clip.current);
+  };
   const q: { k: Quality; l: string; n: string }[] = [{ k: 'low', l: '流畅', n: '降低负载' }, { k: 'medium', l: '均衡', n: '中端手机' }, { k: 'high', l: '精细', n: '桌面' }];
-  return (
-    <Overlay title="设置" close={onClose}>
-      <Sheet width={440} style={{ maxHeight: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Header tag="设置" title="画面 · 声音 · 无障碍" />
-        <div className="eev-scroll" style={{ padding: '6px 18px 14px', overflowY: 'auto' }}>
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 10 }}>画质</div>
-          <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, margin: '6px 0 4px' }}>
-            {q.map(o => (
-              <button key={o.k} className="eev-btn" role="radio" aria-checked={s.quality === o.k} onClick={() => updateSettings({ quality: o.k })} style={{
-                padding: '8px 4px', border: `2px solid ${C.ink}`, background: s.quality === o.k ? C.ink : 'transparent', color: s.quality === o.k ? C.cream : C.ink, borderRadius: 2,
-              }}>
-                <div style={{ fontFamily: FONT.title, fontWeight: 900, fontSize: 15, letterSpacing: '0.2em' }}>{o.l}</div>
-                <div style={{ fontSize: 10, opacity: 0.75, marginTop: 2 }}>{o.n}</div>
-              </button>
-            ))}
+  return <Overlay title="设置" close={onClose}>
+    <section className="ns-preferences eev-anim-slide">
+      <header><h2>设置</h2><button className="eev-btn" onClick={onClose} data-initial-focus>完成<Mark name="arrow" size={17}/></button></header>
+      <nav aria-label="设置分类">{groups.map(g=>
+        <button className="eev-btn" key={g} aria-pressed={tab===g} onClick={()=>change(g)}>{g}</button>)}</nav>
+      <section key={tab} className="eev-scroll eev-anim-fade">
+        {tab==='常用'&&<>
+          <h3>画质</h3>
+          <div role="radiogroup" aria-label="画质" className="ns-quality">
+            {q.map(o=><button key={o.k} className="eev-btn" role="radio" aria-checked={s.quality===o.k} onClick={()=>updateSettings({quality:o.k})}>
+              {o.l}<small>{o.n}</small>
+            </button>)}
           </div>
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>无障碍</div>
-          <Toggle label="闪烁与闪光" note="关闭后仍显示静电表、边框预警和状态图标" value={s.flashes} onChange={v => updateSettings({ flashes: v })} />
-          <Toggle label="镜头震动" value={s.shake} onChange={v => updateSettings({ shake: v })} />
-          <Toggle label="新手引导与交互提示" note="指向最近的目标，靠近后显示操作说明" value={s.showHints} onChange={v => updateSettings({ showHints: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 14 }}>音量 · {Math.round(s.volume * 100)}</div>
-          <input className="eev-range" type="range" min={0} max={1} step={0.05} value={s.volume} aria-label="音量" onChange={e => updateSettings({ volume: Number(e.target.value) })} />
-          <Toggle label="普通话对白" note="合成配音 · 关闭后仍显示字幕" value={s.narration} onChange={v => updateSettings({ narration: v })} />
-          <Toggle label="静音" value={s.muted} onChange={v => updateSettings({ muted: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>视野</div>
-          <Toggle label="有限视野" note="压暗墙后与远处的场景，保留已探索区域的记忆" value={s.vision} onChange={v => updateSettings({ vision: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>光影</div>
-          <Toggle label="动态光影" note="控制额外的环境光照效果" value={s.lights} onChange={v => updateSettings({ lights: v })} />
-          <Toggle label="自动曝光" value={s.autoExposure} onChange={v => updateSettings({ autoExposure: v })} />
-          <Toggle label="双重 Kawase 泛光" note="均衡、精细画质下可用" value={s.kawaseBloom} onChange={v => updateSettings({ kawaseBloom: v })} />
-          <Toggle label="SMAA 抗锯齿" note="均衡、精细画质下可用" value={s.smaa} onChange={v => updateSettings({ smaa: v })} />
-          <Toggle label="粒子特效" value={s.particles} onChange={v => updateSettings({ particles: v })} />
-          <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>画面风格</div>
-          <Toggle label="像素栅格" note="保留低分辨率的像素边缘" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
-          <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
-          <Toggle label="雨夜油彩" note="世界笔触、靛蓝阴影与琥珀灯光" value={s.palette} onChange={v => updateSettings({ palette: v })} />
-          <Toggle label="去色带" note="用细微噪点平滑明暗过渡" value={s.dither} onChange={v => updateSettings({ dither: v })} />
-          <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
-          <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />
-        </div>
-        <div style={{ padding: 14, borderTop: `1px solid ${alpha(C.ink, 0.4)}` }}><Btn primary autoFocus label="完成" onClick={onClose} /></div>
-      </Sheet>
-    </Overlay>
-  );
+          <h3>辅助功能</h3>
+          <Toggle label="闪烁与闪光" note="关闭后保留静电表、边框预警与状态图标" value={s.flashes} onChange={v=>updateSettings({flashes:v})}/>
+          <Toggle label="镜头震动" value={s.shake} onChange={v=>updateSettings({shake:v})}/>
+          <Toggle label="新手引导与交互提示" note="在右上角显示目标方向和操作提示" value={s.showHints} onChange={v=>updateSettings({showHints:v})}/>
+        </>}
+        {tab==='声音'&&<>
+          <h3>总音量　{Math.round(s.volume*100)}%</h3>
+          <input className="eev-range" type="range" min={0} max={1} step={0.05} value={s.volume} aria-label="音量" onChange={e=>updateSettings({volume:Number(e.target.value)})}/>
+          <Toggle label="静音" value={s.muted} onChange={v=>updateSettings({muted:v})}/>
+          <Toggle label="普通话对白" note="关闭后仍显示全部字幕" value={s.narration} onChange={v=>updateSettings({narration:v})}/>
+          <h3>对白音量　{Math.round(s.speechVolume*100)}%</h3>
+          <input className="eev-range" type="range" min={0} max={1} step={0.05} value={s.speechVolume} aria-label="对白音量"
+            disabled={!s.narration} onChange={e=>updateSettings({speechVolume:Number(e.target.value)})}/>
+          <button className="eev-btn ns-listen" onClick={sample} disabled={!s.narration||!s.speechVolume||s.muted||!s.volume}>
+            <Mark name={playing?'pause':'sound'}/>{playing?'停止试听':'试听林秋的声音'}
+          </button>
+          {failed&&<p role="status">试听加载失败，请检查网络后重试。</p>}
+        </>}
+        {tab==='光影'&&<>
+          <h3>视野与照明</h3>
+          <Toggle label="有限视野" note="压暗墙后与远处的场景，保留探索记忆" value={s.vision} onChange={v=>updateSettings({vision:v})}/>
+          <Toggle label="动态光影" note="控制环境光照、窗灯与反射" value={s.lights} onChange={v=>updateSettings({lights:v})}/>
+          <Toggle label="自动曝光" value={s.autoExposure} onChange={v=>updateSettings({autoExposure:v})}/>
+          <Toggle label="粒子特效" value={s.particles} onChange={v=>updateSettings({particles:v})}/>
+          <h3>均衡与精细画质</h3>
+          <Toggle label="双重 Kawase 泛光" value={s.kawaseBloom} onChange={v=>updateSettings({kawaseBloom:v})}/>
+          <Toggle label="SMAA 抗锯齿" value={s.smaa} onChange={v=>updateSettings({smaa:v})}/>
+        </>}
+        {tab==='风格'&&<>
+          <h3>绘画与胶片</h3>
+          <Toggle label="雨夜油彩" note="世界笔触、靛蓝阴影与琥珀灯光" value={s.palette} onChange={v=>updateSettings({palette:v})}/>
+          <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v=>updateSettings({outline:v})}/>
+          <Toggle label="像素栅格" note="保留低分辨率的像素边缘" value={s.pixel} onChange={v=>updateSettings({pixel:v})}/>
+          <Toggle label="去色带" value={s.dither} onChange={v=>updateSettings({dither:v})}/>
+          <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v=>updateSettings({crt:v})}/>
+          <Toggle label="胶片颗粒" value={s.grain} onChange={v=>updateSettings({grain:v})}/>
+        </>}
+      </section>
+    </section>
+  </Overlay>;
 }
 
 // ── 结算 ────────────────────────────────────────────────────────────

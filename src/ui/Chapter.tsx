@@ -42,14 +42,15 @@ export function ChapterPage({state:s,page,resume}:{state:MatchState;page:number;
     <button className="eev-btn" style={{...(main?enamelPlaque():{border:'1px solid '+C.coal}),fontWeight:800,fontSize:15,flex:'1 1 120px',padding:'10px 5px'}} onClick={action}>{label}</button>;
   const [who,line]=remarks[c.actor];
   return <Overlay title="夜班车 · 现场记录" close={page===2?undefined:close}>
-    <article className="eev-anim-slide eev-scroll" style={paperCard({width:'min(460px,100%)',padding:22,maxHeight:'100%',overflowY:'auto'})}>
+    <article className="ns-record eev-anim-slide eev-scroll" style={paperCard({maxHeight:'100%',overflowY:'auto'})}>
       <header style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <span style={smallLabel(C.rustDark)}>GV · 01　/　0{page}</span>
         <small>行动暂停</small>
       </header>
-      <Slip page={page}/>
+      <aside><Slip page={page}/>
       <span style={smallLabel(C.inkSoft)}>{d.source}</span>
       <h2 style={{fontFamily:FONT.title,fontSize:'clamp(20px,5vw,26px)',margin:'5px 0'}}>{d.title}</h2>
+      </aside><section>
       <div style={{...ruledPaper(26,7),fontSize:15,padding:'0 4px 0 14px',lineHeight:'26px'}}>{d.body}</div>
       <div style={{marginBlock:14,lineHeight:1.7,fontSize:14}}>
         {page===1&&<><b>{who}</b>　{line}<br/>值班员说，周五另有一班货车。去仓库查临运单。</>}
@@ -59,6 +60,7 @@ export function ChapterPage({state:s,page,resume}:{state:MatchState;page:number;
           send?'按下电键会引来校长。保持不动直到收到回音，或带着原件直接走。':'持原件在电报机旁按 T 可另发副本。按 G 招呼持有人，靠近后再交接。'}<br/>在三处中继中任选一处通电。</>}
         {page===4&&c.relay&&<><b>{relays[c.relay]}。</b><br/>{c.sent?'副本已送达。':c.paper==='held'?'还可以回电报所发送副本。':'记住今晚看到的一切。'}拉闸后穿过出口，尽量让三人以上离开。</>}
       </div>
+      </section>
       <footer style={{display:'flex',flexWrap:'wrap',gap:8}}>
         {page===2?<>{choice('19:40　客运',()=>hint(true))}{choice('20:12　临运',close)}</>:
           <>{page===3&&send&&choice('立即发报',()=>resume('send'),true)}

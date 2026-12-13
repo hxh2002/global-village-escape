@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Role } from '../core/GameLogic';
-import { C, FONT, alpha, paperCard, ruledPaper, enamelPlaque, smallLabel } from './theme';
+import { C, FONT, alpha, ruledPaper, enamelPlaque, smallLabel, useSettings } from './theme';
 import { Overlay } from './Overlay';
 import { PracticeButton, Telegraph } from './Telegraph';
 import { Casebook } from './Chapter';
@@ -10,7 +10,10 @@ import { canPlayInfinite, chapters, readJournal } from '../core/NightShift';
 import { FieldDesk } from './FieldDesk';
 import { StationPlan } from './StationPlan';
 import { TrainArt } from './TrainArt';
+import { Mark, Crest, Portrait } from './Marks';
+import { updateSettings } from '../core/Settings';
 import './night.css';
+import './station-ui.css';
 
 type Tab = 'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
 
@@ -18,17 +21,12 @@ type Tab = 'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
 function Sheet({ title, code, onClose, children }: { title: string; code: string; onClose: () => void; children: ReactNode }) {
   return (
     <Overlay title={title} close={onClose}>
-      <div className="eev-anim-slide eev-scroll"
-        style={{ ...paperCard({ width: 'min(720px, 100%)', margin: 'auto 0', maxHeight: '100%', overflowY: 'auto' }), userSelect: 'text' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: `2px solid ${C.ink}`, position: 'sticky', top: 0, background: C.paperLight, zIndex: 1 }}>
-          <span style={smallLabel(C.rustDark)}>{code}</span>
-          <h2 style={{ margin: 0, flex: 1, fontFamily: FONT.title, fontSize: 20, fontWeight: 900, letterSpacing: '0.18em' }}>{title}</h2>
-          <button autoFocus type="button" className="eev-btn" onClick={onClose} style={{
-            padding: '8px 14px', minHeight: 44, border: `1px solid ${C.ink}`, borderRadius: 3, fontSize: 14, background: alpha(C.paper, 0.6),
-          }}>返回</button>
-        </div>
-        <div style={{ padding: '14px 16px 18px' }}>{children}</div>
-      </div>
+      <section className="ns-sheet eev-anim-slide">
+        <header><small>{code}</small><h2>{title}</h2>
+          <button data-initial-focus type="button" className="eev-btn" onClick={onClose}>返回<Mark name="close" size={15}/></button>
+        </header>
+        <div className="ns-paper eev-scroll">{children}</div>
+      </section>
     </Overlay>
   );
 }
@@ -144,13 +142,9 @@ function Archive({ onClose }: { onClose: () => void }) {
   const [section, open] = useState(3);
   return (
     <Sheet title="学会档案" code="卷 01" onClose={onClose}>
-      <nav aria-label="档案分类" style={{ display: 'flex', gap: 5, marginBottom: 16 }}>
-        {['站区图','学会名册','设备记录','证据册'].map((label, i) =>
-          <button key={label} className="eev-btn" onClick={() => open(i)} aria-pressed={section===i}
-            style={{ flex: 1, border: `1px solid ${C.coal}`, padding: '0 3px', fontWeight: 700, fontSize: 14,
-              color: section===i ? C.cream : C.coal, background: section===i ? C.coal : 'transparent' }}>
-            {label}
-          </button>)}
+      <nav className="ns-file-tabs" aria-label="档案分类">
+        {['站区图','学会名册','设备记录','证据册'].map((label,i)=>
+          <button key={label} className="eev-btn" onClick={e=>{open(i);e.currentTarget.closest('.ns-paper')?.scrollTo(0,0)}} aria-pressed={section===i}>{label}</button>)}
       </nav>
       {section === 3 && <Casebook/>}
       {section === 0 && <StationPlan />}
@@ -159,9 +153,9 @@ function Archive({ onClose }: { onClose: () => void }) {
         第七示范村分会。地方读书学习小组，活动包括朗读、旧书整理、识字辅导与社区公益。成员之间早有职业或邻里联系。
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
-        {MEMBERS.map(m => (
+        {MEMBERS.map((m,i) => (
           <div key={m.no} style={{ ...ruledPaper(22, 0), display: 'flex', gap: 10, padding: 10, border: `1px solid ${alpha(C.ink, 0.45)}`, position: 'relative' }}>
-            <Silhouette g={m.garb} />
+            <Portrait index={i}/>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                 <span style={smallLabel(C.rustDark)}>No.{m.no}</span>
@@ -211,6 +205,7 @@ export function MainMenu(props:Props) {
   const [tab,setTab]=useState<Tab>('main');
   const [book]=useState(readJournal);
   const unlocked=canPlayInfinite(book);
+  const prefs=useSettings();
   const back=()=>{
     if(tab==='practice')props.onTrainingChange(false);
     setTab(tab==='practice'||tab==='field'||tab==='rules'?'study':'main');
@@ -219,38 +214,35 @@ export function MainMenu(props:Props) {
     <TrainArt/>
     <div className="ns-veil"/>
     <nav aria-label="主菜单" className="ns-front eev-anim-fade">
-      <header className="ns-row">
-        <span className="ns-code"><span className="ns-emblem">07</span> 第七示范村　·　村历 87 年</span>
-        <button className="ns-text" onClick={props.onSettings}>
-          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M2 7h6m5 0h9M2 17h11m5 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/>
-          </svg>设置
-        </button>
-      </header>
-      <section className="ns-title">
-        <div className="ns-en">ESCAPE FROM THE GLOBAL VILLAGE</div>
-        <h1>逃离地球村</h1>
-        <div className="ns-rule"><i/>卷 一　·　夜班车</div>
-      </section>
-      <section className="ns-start">
-        <p>林秋　/　图书管理员</p>
-        <button className="ns-primary" onClick={()=>props.onCase(0)}>
-          {book.runs?'重返站台':'开始故事'} <span aria-hidden><svg width="36" height="18" viewBox="0 0 36 18" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M0 9H33L25 2M33 9L25 16"/></svg></span>
-        </button>
-        {book.runs>0&&<button className="ns-text" onClick={()=>setTab('case')}>其他平民视角　↗</button>}
-      </section>
-      <footer className="ns-row">
-        <div className="ns-links">
-          <button className="ns-text" onClick={()=>setTab('archive')}>
-            <svg aria-hidden viewBox="0 0 20 20"><path d="M4 3h13v14H4zM7 3v14M2 6h3m-3 4h3m-3 4h3M10 7h4"/></svg>证据册</button>
-          <button className="ns-text" onClick={()=>setTab('study')}>
-            <svg aria-hidden viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="m14 5-2.4 6.5L6 15l2.5-6.4Z"/></svg>行动练习</button>
-          <button className="ns-text" onClick={()=>setTab('endless')}>
-            {!unlocked&&<svg width="15" height="18" viewBox="0 0 16 18" stroke="currentColor" strokeWidth="1.45" fill="none" aria-hidden><rect x="1" y="7" width="14" height="10" rx="1"/><path d="M4 7V5a4 4 0 0 1 8 0v2M8 11v3"/></svg>}
-            无限模式
-          </button>
+      <header className="term-top">
+        <div className="term-brand"><Crest/><span>第七示范村<small>转运站　/　07</small></span></div>
+        <div className="term-quick">
+          <button className="eev-btn" aria-label={prefs.muted?'打开声音':'静音'} title={prefs.muted?'打开声音':'静音'}
+            onClick={()=>updateSettings({muted:!prefs.muted})}><Mark name={prefs.muted?'mute':'sound'}/></button>
+          <button className="eev-btn" onClick={props.onSettings} aria-label="设置"><Mark name="settings"/><span>设置</span></button>
         </div>
-        <span className="ns-version">试玩版　/　2.7.0</span>
+      </header>
+      <section className="term-title">
+        <div className="term-en" lang="en">Escape from the Global Village</div>
+        <h1>逃离地球村</h1>
+        <div className="term-chapter"><i/>第一章 <span/> 夜班车<i/></div>
+      </section>
+      <section className="term-deck">
+        <button className="term-ticket eev-btn" onClick={()=>props.onCase(0)} aria-label={book.runs?'重返站台':'开始故事'}>
+          <span aria-hidden="true">01</span>
+          <b>{book.runs?'重返站台':'开始故事'}<small>林秋　·　图书管理员</small></b>
+          <Mark name="arrow" size={28}/>
+        </button>
+        {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>其他平民视角<Mark name="arrow" size={17}/></button>}
+        <div className="term-links">
+          <button className="eev-btn" onClick={()=>setTab('archive')}><Mark name="ledger"/>证据册</button>
+          <button className="eev-btn" onClick={()=>setTab('study')}><Mark name="compass"/>行动练习</button>
+          <button className="eev-btn" onClick={()=>setTab('endless')}><Mark name={unlocked?'infinity':'lock'}/>无限模式</button>
+        </div>
+      </section>
+      <footer className="term-bottom">
+        <span>村历 87 年　·　十月二十日</span>
+        <i aria-hidden="true"/><span className="ns-version">试玩版　/　2.8.0</span>
       </footer>
     </nav>
     {tab==='case'&&book.runs>0&&<InquiryDesk enter={props.onCase} close={back}/>}

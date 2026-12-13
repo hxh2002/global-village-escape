@@ -318,7 +318,7 @@ export default function App() {
       {screen === 'game' && paused && !page && !showSettings && <PauseMenu state={hud} saved={saved} onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
       {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => { click(); startMatch(role,hud.inquiry?.actor); }} onMenu={() => { click(); toMenu(); }} />}
-      {showSettings && <SettingsPanel onClose={() => { click(); setShowSettings(false); }} />}
+      {showSettings && <SettingsPanel audio={audioRef.current} onClose={() => { click(); setShowSettings(false); }} />}
       </>}
       <PerfOverlay renderer={glRenderer} />
     </div>

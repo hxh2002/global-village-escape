@@ -8,6 +8,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
+import { Mark, Portrait, type MarkName } from './Marks';
 import { FieldGuide } from './FieldGuide';
 import { needsHelp, mobile, departed } from '../core/Pursuit';
 import { crew, sendPossible, exchangePartner, withinReach } from '../core/Inquiry';
@@ -62,7 +63,7 @@ const StateIcon = memo(function StateIcon({ s, size = 16, color }: { s: CivState
 
 // 只展示当前身份可知的队友信息。
 function Crew({state:s,me}:{state:MatchState;me:Unit}) {
-  return <div className="fg-crew">
+  return <div className="fg-crew" aria-label="同行者">
     {s.units.filter(u=>u.role==='civilian').map(u=>{
       const guard=me.role==='custodian';
       const unknown=guard&&!u.visible&&!u.revealed&&!['restrained','removed','escaped','carried'].includes(u.state);
@@ -70,12 +71,12 @@ function Crew({state:s,me}:{state:MatchState;me:Unit}) {
       const color=state==='unknown'?'#a3abba':STATE_COLOR[state];
       const label=state==='unknown'?'未知':state==='restrained'?'拘束 '+Math.ceil(u.restraintLeft)+'s':
         guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':STATE_LABEL[state];
-      return <div key={u.id} className={u.isLocal?'fg-you':''} style={{color}}>
-        <StateIcon s={state} size={14} color={color}/>
+      return <div key={u.id} className={u.isLocal?'fg-you':''} data-state={state} style={{color}}>
+        <Portrait index={u.charIndex}/>
         <span>{s.inquiry?.holder===u.id&&<svg viewBox="0 0 14 17" width="12" height="14" style={{verticalAlign:'middle',marginRight:2}} aria-label="原件" role="img">
           <path fill="#ffdf9a" d="M1 1H9L13 5V16H1Z"/><path fill="#95381c" d="M3 7H11V9H3ZM8 1H9V16H8Z"/>
         </svg>}{u.name}{u.isLocal&&<em>你</em>}</span>
-        <small>{label}</small>
+        <small aria-label={label}><StateIcon s={state} size={12} color={color}/>{label}</small>
         {u.isLocal&&<i aria-label="体力" style={{width:Math.round(100*u.stamina)+'%'}}/>}
       </div>
     })}
@@ -166,7 +167,7 @@ const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean;
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp}
         onContextMenu={e => e.preventDefault()}
         style={{ position: 'absolute', left: 0, bottom: 0, width: '50%', top: portrait ? '30%' : '22%', pointerEvents: 'auto' }} />
-      <div ref={baseRef} aria-hidden="true" style={{
+      <div ref={baseRef} className="fg-stick" aria-hidden="true" style={{
         position: 'absolute', left: homeLeft, bottom: homeBottom, width: JOY_R * 2, height: JOY_R * 2, borderRadius: '50%', opacity: 0.45,
         border: `2px solid ${alpha(C.cream, 0.55)}`, background: `radial-gradient(circle, ${alpha(C.coal, 0.35)} 0%, ${alpha(C.shadow, 0.55)} 100%)`,
         boxShadow: `inset 0 0 0 6px ${alpha(C.cream, 0.06)}`, pointerEvents: 'none',
@@ -186,7 +187,7 @@ function CircleButton({ size, label, sub, face, ink, border, children, ...rest }
   size: number; label: string; sub?: string; face: string; ink: string; border: string; children?: React.ReactNode;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="eev-btn eev-touch" {...rest} style={{
+    <button type="button" className="eev-btn eev-touch fg-orb" {...rest} style={{
       width: size, height: size, borderRadius: '50%', position: 'relative', overflow: 'hidden', pointerEvents: 'auto',
       background: face, color: ink, border: `2px solid ${border}`,
       boxShadow: `inset 0 0 0 3px ${alpha('#000000', 0.18)}, inset 0 2px 0 rgba(255,255,255,0.25), 0 4px 12px rgba(0,0,0,0.5)`,
@@ -281,10 +282,10 @@ function PauseButton({ onPause }: { onPause: () => void }) {
 }
 
 function Command({hotkey,label,fire,disabled=false}:{
-  hotkey:string;label:string;fire:()=>void;disabled?:boolean;
+  hotkey:MarkName;label:string;fire:()=>void;disabled?:boolean;
 }){
   return <button className="eev-btn fg-cmd" {...tapHandlers(fire)} disabled={disabled}>
-    <kbd>{hotkey}</kbd>{label}
+    <Mark name={hotkey} size={19}/><span>{label}</span><kbd>{hotkey}</kbd>
   </button>;
 }
 
@@ -332,7 +333,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
   const strength = Math.ceil(threat*5);
 
   return (
-    <div className="eev-root fg-hud" style={{fontFamily:FONT.body,color:C.cream}}>
+    <div className="eev-root fg-hud" data-control={touch?'touch':'keyboard'} style={{fontFamily:FONT.body,color:C.cream}}>
       {isCiv&&<ThreatVignette t={threat} flashes={settings.flashes}/>}
       {isCiv&&<LocalOverlay me={me}/>}
       <div className="fg-people">
