@@ -6,14 +6,14 @@ export type Quality = 'low' | 'medium' | 'high';
 
 export interface Settings {
   quality: Quality;      // 渲染比例 / 雨量 / 阴影
-  dither: boolean;       // 有序抖动 + 色阶量化
+  dither: boolean;       // 固定微抖，缓解 8 位输出色带
   crt: boolean;          // 桶形畸变 + 扫描线
   grain: boolean;        // 胶片颗粒
   flashes: boolean;      // 受击闪白、静电画面抖动（关闭后只保留 HUD 边框与图标提示）
   shake: boolean;        // 镜头震动
-  pixel: boolean;        // 像素风格化：整数像素栅格（低分辨率渲染后整数倍最近邻放大）
+  pixel: boolean;        // 像素风格化：半分辨率、最近邻放大，停用 SMAA
   outline: boolean;      // 像素描边（深度边缘勾线）
-  palette: boolean;      // 调色板量化（有限色数 + 有序抖动）
+  palette: boolean;      // 32³ 连续插值调色 LUT
   vision: boolean;       // 有限视野：视线外的区域压暗，探索过的区域保留记忆
   lights: boolean;       // 动态光影：云影、窗光地面光斑、手提灯
   // ── v2.1 新增 ──

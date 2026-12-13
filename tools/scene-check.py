@@ -72,6 +72,27 @@ window.quiet=()=>{
   return {near:p.grade.uniforms.flash.value,far:p.grade.uniforms.distant.value,noise:p.grade.uniforms.dynamicNoise.value,
     moon:view.moon.intensity,extraX:view.camera.position.x-view.focus.x-Math.sin(-.38)*Math.cos(55*Math.PI/180)*50};
 };
+window.quality=async()=>{
+  const post=view.post;
+  const widths=[];
+  function sample(ms,n) { for(let i=0;i<n;i++)post.adaptSize(ms); widths.push(post.scene.width); }
+  // Exactly 45 measured intervals per window. Avoid depending on wall-clock GPU speed.
+  post.samples=post.frameTime=0;
+  sample(50,44); sample(50,1); sample(50,180); sample(20,270);
+  const levels=[];
+  for (const quality of ['low','high','medium','high']) {
+    view.applySettings({...prefs,quality});
+    view.frame(0,st,[]);
+    levels.push([quality,post.scene.width,post.bloom,post.useSMAA,view.moon.castShadow]);
+  }
+  for(let i=0;i<250&&view.reflectionState==='loading';i++)
+    await new Promise(r=>setTimeout(r,40));
+  view.frame(0,st,[]);
+  const high=!!view.scene.environment;
+  view.applySettings({...prefs,quality:'low'});
+  view.frame(0,st,[]);
+  return {widths,levels,high,low:!!view.scene.environment};
+};
 window.redraw=()=>view.frame(0,st,[]);
 """
 def bundle(version):
@@ -120,6 +141,12 @@ with sync_playwright() as pw:
             quiet=page.evaluate('quiet()')
             print('flashes & shake disabled',json.dumps(quiet),flush=True)
             assert not quiet['near'] and not quiet['far'] and not quiet['noise'] and abs(quiet['extraX'])<1e-5
+            qa=page.evaluate('quality()')
+            print('quality & adaptation',json.dumps(qa),flush=True)
+            assert qa['widths']==[1152,1037,806,1152] and qa['high'] and not qa['low']
+            assert qa['levels']==[[q,w,b,b,b] for q,w,b in [
+                ('low',870,False),('high',1280,True),('medium',1152,True),('high',1280,True)]]
+        print('browser errors', errors,flush=True)
         assert not errors
         page.close()
     browser.close()

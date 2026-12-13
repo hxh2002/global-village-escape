@@ -58,6 +58,7 @@ export class GameView {
   private shadowTick = 0;
   private lastCasters = -1;
   private environment?: THREE.WebGLRenderTarget;
+  private reflectionState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private moon: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private pool: THREE.PointLight[] = [];
@@ -152,16 +153,30 @@ export class GameView {
 
   private loadReflections() {
     // ── CC0 HDRI（Poly Haven · Moonless Golf · Greg Zaal）──
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.reflectionState = 'loading';
+    // Defer both RGBE decoding and the off-screen PMREM draws until the first
+    // village frame has been submitted. A slow/missing HDR must not block play.
     new RGBELoader().load(`${import.meta.env.BASE_URL}assets/hdri/moonless_golf_1k.hdr`, (hdr) => {
-      if (this.disposed) { hdr.dispose(); pmrem.dispose(); return; }
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      this.environment = pmrem.fromEquirectangular(hdr);
-      if (this.settings?.quality === 'high') this.scene.environment = this.environment.texture;
-      this.scene.environmentIntensity = .28;
-      hdr.dispose(); pmrem.dispose();
-    }, undefined, () => pmrem.dispose());
-
+      if (this.disposed || this.settings?.quality !== 'high') {
+        hdr.dispose();
+        this.reflectionState = 'idle';
+        return;
+      }
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      try {
+        hdr.mapping = THREE.EquirectangularReflectionMapping;
+        this.environment = pmrem.fromEquirectangular(hdr);
+        this.scene.environment = this.environment.texture;
+        this.scene.environmentIntensity = .28;
+        this.reflectionState = 'ready';
+      } catch (error) {
+        this.reflectionState = 'failed';
+        console.warn('环境反射预过滤失败，保留屏幕空间反射', error);
+      } finally {
+        hdr.dispose();
+        pmrem.dispose();
+      }
+    }, undefined, () => { this.reflectionState = 'failed'; });
   }
 
   // ── 外部接口 ──────────────────────────────────────────────────────
@@ -194,7 +209,6 @@ export class GameView {
   setAudio(a: AudioEngine | null) { this.audio = a; }
 
   applySettings(s: Settings) {
-    const prev = this.settings;
     this.settings = s;
     this.post.configure(s);
     this.particles.configure(s.quality, s.particles, s.flashes);
@@ -207,7 +221,6 @@ export class GameView {
     SharedUniforms.uWet.value = s.quality === 'low' ? .4 : 1;
     this.moon.castShadow = s.quality !== 'low';
     this.key.castShadow = s.quality !== 'low' && s.lights;
-    if (s.quality === 'high' && prev?.quality !== 'high' && !this.environment) this.loadReflections();
     this.scene.environment = s.quality === 'high' ? this.environment?.texture ?? null : null;
     this.lightChanged = true;
     const ms = s.quality === 'high' ? 2048 : 1024;
@@ -289,6 +302,7 @@ export class GameView {
     this.meter?.begin();
     this.post.render(this.scene, this.camera, dt);
     this.meter?.end();
+    if (this.settings?.quality === 'high' && this.reflectionState === 'idle') this.loadReflections();
   }
 
   // ── 单位 ──────────────────────────────────────────────────────────

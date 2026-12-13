@@ -37,8 +37,9 @@ with sync_playwright() as pw:
         role,ff=cases[key]
         width,height=(390,844) if key=='phone' else (1280,720)
         page=browser.new_page(viewport={'width':width,'height':height}, device_scale_factor=1)
-        page.on('pageerror',lambda e: print('ERROR',e,flush=True))
-        page.on('console',lambda m: print(m.type,m.text[:1500],flush=True) if m.type=='error' else None)
+        errors=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        page.on('console',lambda m: errors.append(m.text[:1500]) if m.type=='error' else None)
         page.add_init_script(probe.replace('QUALITY',json.dumps(os.getenv('QUALITY','medium'))))
         target=url+('?'+'autoplay='+role+'&ff='+str(ff)+'&seed=1' if role else '?seed=1')+os.getenv('EXTRA','')
         print(target,width,height,flush=True)
@@ -47,10 +48,13 @@ with sync_playwright() as pw:
         page.wait_for_function(f'samples.length>={n}',timeout=120000)
         if key in ('archive','settings','briefing'):
             page.get_by_text({'archive': '档案馆' if prefix!='before' else '学会名册', 'settings':'设置','briefing':'以平民身份行动'}[key],exact=True).first.click(timeout=10000)
+            if prefix!='before': page.locator('dialog[open]').wait_for()
             page.wait_for_timeout(850)
         data=page.evaluate('''() => ({samples, text:document.body.innerText.slice(0,300), paints:performance.getEntriesByType("paint").map(e=>[e.name,e.startTime]), marks:performance.getEntriesByType("mark").map(e=>[e.name,e.startTime])})''')
         print(data,flush=True)
         page.screenshot(path=str(out/f'{prefix}-{key}.png'),timeout=60000)
         (out/f'{prefix}-{key}.json').write_text(json.dumps(dict(data,url=target,browser=browser.version,viewport=[width,height],quality=os.getenv('QUALITY','medium')),ensure_ascii=False,indent=2))
+        assert not errors, errors
+        assert data['samples'][-1]['first']>0 and data['text'].strip(), key
         page.close()
     browser.close()
