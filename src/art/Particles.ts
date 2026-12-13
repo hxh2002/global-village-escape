@@ -63,7 +63,16 @@ void main(){
   if(kind==0. || kind==4.){
     float edge=max(fwidth(r),kind==0.?.09:.002);
     a*=1.-smoothstep(.0,edge*1.35,abs(r-.91));
-    a*=kind==0.?.34*(1.-age):.65;
+    if(kind==4.) {
+      // Printed dial graduations on the moving wave. The leading edge is
+      // continuous so its radius stays readable between the ticks.
+      float turn=atan(v.y,v.x)/6.2831853+.5;
+      float ticks=1.-smoothstep(.025,.064,abs(fract(turn*36.+.5)-.5));
+      float band=smoothstep(.78,.81,r)*(1.-smoothstep(.88,.9,r));
+      float sweep=pow(fract(turn-age*1.65),5.);
+      a=(1.-smoothstep(.76,1.,age))*(a*(.33+.48*sweep)+band*ticks*.72+
+         .15*sweep*smoothstep(.18,.84,r)*(1.-smoothstep(.86,.9,r)));
+    }else a*=.34*(1.-age);
     // Capillary waves arrive behind the leading, broken crest.
     if(kind==0.)a+=.07*(1.-age)*(1.-smoothstep(0.,edge,abs(r-.57)));
     if(kind==0.)a*=.65+.35*sin(atan(v.y,v.x)*4.+seed);

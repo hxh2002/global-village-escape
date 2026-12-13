@@ -293,6 +293,7 @@ export class GameView {
   // ── 单位 ──────────────────────────────────────────────────────────
   private mkUnit(u: Unit): UnitView {
     const rig = new CharacterRig(u.role, u.charIndex);
+    if (u.isLocal) rig.markLocal();
     this.scene.add(rig.root);
     const blobMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }));
     blobMesh.rotation.x = -Math.PI / 2; blobMesh.position.y = 0.03;
@@ -428,6 +429,12 @@ export class GameView {
       if (!h) continue;
       const occ = st.units.find(u => u.id === p.occupant);
       const k = occ ? Math.max(0, occ.restraintLeft / occ.restraintMax) : 0;
+      const lamp = h.lamp.material as THREE.MeshBasicMaterial;
+      if (!lamp.userData.own) {
+        h.lamp.material=lamp.clone();
+        h.lamp.material.userData.own=true;
+      }
+      (h.lamp.material as THREE.MeshBasicMaterial).color.setHex(occ ? (k<.3 ? 0xdf6945 : 0x75dcd2) : 0x274447);
       const rm = h.ring.material as THREE.MeshBasicMaterial;
       h.ring.visible = !!occ;
       rm.opacity = occ ? 0.75 : 0;
@@ -724,13 +731,13 @@ export class GameView {
       }
       case 'exitsPowered':
         if (play) A?.exitsOpen();
-        for (const x of st.exits) this.particles.emit('arc', x.x, 2.4, x.z);
+        for (const x of st.exits) if(x.powered) this.particles.emit('arc', x.x, 1.25, x.z);
         break;
       case 'gateOpen': {
         const x = st.exits.find(g => g.id === e.exitId);
         if (x) {
-          this.particles.emit('arc',x.x,2.6,x.z,2);
-          this.particles.emit('spark',x.x,2.5,x.z,20);
+          this.particles.emit('arc',x.x,1.28,x.z,2,1.08);
+          this.particles.emit('spark',x.x,1.3,x.z,20);
           A?.zap(this.vol(x.x,x.z),this.pan(x.x,x.z));
         }
         break;
@@ -792,7 +799,13 @@ export class GameView {
     this.particles.dispose();
     this.vision.dispose();
     this.post.dispose();
-    this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry) m.geometry.dispose(); });
+    this.scene.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry?.dispose();
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+      if (!Array.isArray(m.material) && m.material.userData.own) m.material.dispose();
+    });
     this.environment?.dispose();
     disposeMats(); disposeTextures();
     this.meter?.dispose();

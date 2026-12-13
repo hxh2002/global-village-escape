@@ -83,6 +83,7 @@ export class CharacterSkin {
   private readonly farCount: number;
   readonly height: number;
   private distant = false;
+  private marker?: THREE.MeshBasicMaterial;
 
   constructor(root: THREE.Group, parts: Part[]) {
     root.updateMatrixWorld(true);
@@ -150,6 +151,25 @@ export class CharacterSkin {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.15);
   }
 
+  /** Print a hatched silhouette only where solid scenery is closer. The
+   * normal opaque pass then covers self-overlap. Share pose and draw range. */
+  markLocal(root: THREE.Group) {
+    const m = this.marker = new THREE.MeshBasicMaterial({
+      color:0xffdf96,depthFunc:THREE.GreaterDepth,depthWrite:false,
+    });
+    m.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        if (mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),5.)>1.) discard;
+        outgoingLight=vec3(.72,.57,.32);
+        #include <opaque_fragment>`);
+    };
+    const ink=new THREE.SkinnedMesh(this.mesh.geometry,m);
+    ink.bind(this.mesh.skeleton,this.mesh.bindMatrix);
+    ink.boundingSphere=this.mesh.boundingSphere;
+    ink.renderOrder=10; this.mesh.renderOrder=11;
+    root.add(ink);
+  }
+
   update(distance: number, hurt: number) {
     // 正交相机沿地面按焦点距离分档，迟滞区防止在边界连续切换。
     const far = distance > (this.distant ? 8 : 9.5);
@@ -161,6 +181,7 @@ export class CharacterSkin {
   }
 
   dispose() {
+    this.marker?.dispose();
     this.mesh.skeleton.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();

@@ -510,12 +510,16 @@ export function buildWorld(): World {
           box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx - 1.5, 2.9, b.z1 + 0.07).rotation.z = 0.55;
           box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx + 1.5, 2.9, b.z1 + 0.07).rotation.z = -0.55;
         }
-        covers.push({ x0: b.x0, z0: b.z1, x1: b.x1, z1: b.z1 + 2, h: 3.16 });
+        const awning = new THREE.Group();
         // 门廊（电报所窗口在门廊下）
         const colM = stStyle === 2 ? MP.woodDark() : MP.color(0xd8ccaf);
         for (const x of [b.x0 + 1.5, cx - 1.2, cx + 1.2, b.x1 - 1.5]) cyl(g, 0.1, 0.12, 3.0, stStyle === 2 ? 4 : 6, colM, x, 1.5, b.z1 + 1.6);
-        box(g, w, 0.14, 2.0, MP.tin(3, 1), cx, 3.05, b.z1 + 1.0).rotation.x = 0.12;
-        box(g, w - 0.04, 0.18, 2.1, MP.concrete(1, 1), cx, 0.09, b.z1 + 1.0);
+        box(awning, w, 0.14, 2.0, MP.tin(3, 1), cx, 3.05, b.z1 + 1.0).rotation.x = 0.12;
+        for(let j=0;j<=8;j++) box(awning,.04,.05,2.01,MP.iron(),b.x0+j*w/8,3.132,b.z1+1.0).rotation.x=.12;
+        const awningMesh=batch.bake(awning,true);
+        root.add(awningMesh);
+        occluders.push({x0:b.x0,z0:b.z1,x1:b.x1,z1:b.z1+2,h:3.25,canopy:true,mats:cloneMats(awningMesh),fade:1});
+        box(statics, w - 0.04, 0.18, 2.1, MP.concrete(1, 1), cx, 0.09, b.z1 + 1.0);
         slabs.push({ x0: b.x0 + 0.02, z0: b.z1 - 0.05, x1: b.x1 - 0.02, z1: b.z1 + 2.05, h: 0.18 });
         for (let i = 0; i < 4; i++) addWindow(g, b.x0 + 1.2 + i * 2.2, 2.1, b.z1 + 0.06, 0, 1.0, 1.4, i !== 2);
         box(g, 1.2, 2.2, 0.1, MP.woodDark(), cx + 2.5, 1.1, b.z1 + 0.05);
@@ -742,7 +746,7 @@ export function buildWorld(): World {
     const baked = batch.bake(g, true);
     baked.name = `${b.kind}-${b.seed}`;
     root.add(baked);
-    occluders.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 + (b.kind === 'station' ? 2 : 0),
+    occluders.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1,
       h: b.h + (b.kind === 'house' || b.kind === 'station' ? 1.6 : 1.2), mats: cloneMats(baked), fade: 1 });
   }
 
@@ -895,11 +899,9 @@ export function buildWorld(): World {
   steamPts.push({ x: -12.75, y: 1.5, z: -12 });    // 阀门渗漏
   // 特效挂点：电弧（信号控制箱、变压器、车间配电箱、闸门）
   arcPts.push({ x: -10, y: PLATFORM.h + 1.95, z: -21 });        // task_2 信号控制箱
-  arcPts.push({ x: 3.3, y: 5.0, z: -8.7 });        // 电线杆变压器
+  arcPts.push({ x: 3.3, y: 5.0, z: -1.4 });        // 电线杆变压器
   arcPts.push({ x: -19.86, y: 1.6, z: 5.4 });       // 维修车间配电箱
-  arcPts.push({ x: EXITS[0].x, y: 1.3, z: EXITS[0].z });       // exit_a 货运便门闸箱
-
-  arcPts.push({ x: EXITS[1].x, y: 1.3, z: EXITS[1].z });
+  // 闸门只在通电或开闸事件发生时放电。
   // ── 任务设施（6 处，外观随用途变化）──
   const consoles = new Map<string, ConsoleHandle>();
   TASKS.forEach((t, i) => {
@@ -1018,7 +1020,7 @@ export function buildWorld(): World {
     // 地面环：拘束倒计时
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x78B8B5, transparent: true, opacity: 0.0, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.14; g.add(ring);
-    batch.pack(g, [ring]);
+    batch.pack(g, [ring, lamp]);
     root.add(g);
     const em = addEmitter({ id: p.id, x: p.x, y: 2.2, z: p.z, color: 0x78B8B5, intensity: 0, distance: 6, priority: 3, on: false });
     posts.set(p.id, { id: p.id, lamp, ring, emitter: em });

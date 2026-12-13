@@ -823,5 +823,6 @@ export class CharacterRig {
     this.body.position.z = jitter ? (Math.random() - 0.5) * jitter : 0;
   }
 
+  markLocal() { this.skin.markLocal(this.root); }
   dispose() { this.skin.dispose(); }
 }
