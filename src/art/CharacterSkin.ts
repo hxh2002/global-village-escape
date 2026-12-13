@@ -50,7 +50,7 @@ export class Kit {
 }
 
 function outfitMaterial() {
-  const m = matInstance({ vertexColors: true, ao: 0.33, aoH: 0.7, rim: 0.52, rimColor: 0x8cb7c0 });
+  const m = matInstance({ vertexColors: true, ao: 0.33, aoH: 0.7, rim: 0.84, rimColor: 0x8ad6e4 });
   // 保留全场统一的月光和接地处理。每片的粗糙度、金属度、设备灯通量随顶点传入。
   const base = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
@@ -73,7 +73,7 @@ function outfitMaterial() {
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFabric.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFabric.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFabric.z;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vFabric.z + .084);');
   };
   return m;
 }

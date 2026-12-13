@@ -10,6 +10,7 @@
  *      光源只登记为 Emitter，由渲染器的光源池按距离分配真实 PointLight。
  */
 import * as THREE from 'three';
+import { roadside } from './Roadside';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BLOCKS, TASKS, EXITS, LOCKERS, RESTRAINTS, LAMPS, ROADS, PLATFORM, RAIL_Z, FENCE_SEGMENTS, type Block,
@@ -32,7 +33,7 @@ export interface Emitter {
 export interface Cover { x0: number; z0: number; x1: number; z1: number; h: number }
 export interface Occluder extends Cover { canopy?: boolean; mats: THREE.Material[]; fade: number }
 
-export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; needle: THREE.Object3D; lockBars: THREE.Object3D; emitter: Emitter; paper: THREE.Mesh }
+export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; needle: THREE.Object3D; lockBars: THREE.Object3D; emitter: Emitter; paper: THREE.Mesh; rotor: THREE.Group; keyArm: THREE.Group }
 export interface GateHandle { id: string; leafA: THREE.Object3D; leafB: THREE.Object3D; lampR: THREE.Mesh; lampG: THREE.Mesh; emitter: Emitter; lever: THREE.Object3D; axis: 'x' | 'z' }
 export interface LockerHandle { id: string; door: THREE.Object3D; open: number }
 export interface PostHandle { id: string; lamp: THREE.Mesh; ring: THREE.Mesh; emitter: Emitter }
@@ -807,7 +808,7 @@ export function buildWorld(): World {
   const cables: THREE.Vector3[] = [];
   const wire = (a: THREE.Vector3, b: THREE.Vector3, sag: number, off: THREE.Vector3) => {
     const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(off).setY(a.y - Math.sin(t * Math.PI) * sag - 0.1)); }
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(off).setY(a.y + (b.y-a.y)*t - Math.sin(t * Math.PI) * sag - 0.1)); }
     for (let i = 1; i < pts.length; i++) cables.push(pts[i - 1], pts[i]);
   };
   for (let i = 0; i < poles.length - 1; i++) {
@@ -816,8 +817,8 @@ export function buildWorld(): World {
     const across = Math.abs(a.x - b.x) < 0.1 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
     for (const o of [-0.5, 0.5]) wire(a, b, 0.55, across.clone().multiplyScalar(o));
   }
-  wire(poles[0], new THREE.Vector3(11, 4.8, -13), 0.6, new THREE.Vector3());
-  wire(new THREE.Vector3(3.3, 6, -3.3), poles[poles.length - 4 >= 0 ? 7 : 0], 0.4, new THREE.Vector3());
+  wire(poles[0], new THREE.Vector3(11, 4.08, -13), 0.6, new THREE.Vector3());
+  wire(poles[2], poles[7], 0.4, new THREE.Vector3());
 
   root.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cables), wireMat));
 
@@ -831,9 +832,9 @@ export function buildWorld(): World {
     cyl(lg, 0.05, 0.08, 4.2, 6, iron, 0, 2.2, 0);
     for (const y of [0.6, 3.75, 4.32]) cyl(lg, 0.09, 0.09, 0.075, 8, MP.color(0x89734b), 0, y, 0);
     // 灯罩上沿开窄条透气孔，下沿露出压花玻璃。
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI * i / 4;
-      box(lg, .094, .048, .025, glow(0xffb456, 1.55), .9 + .21*Math.sin(a), 4.17, .21*Math.cos(a), a).rotation.x = -.72;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * i / 2;
+      box(lg, .11, .041, .027, glow(0xf6b075, .52), .9 + .21*Math.sin(a), 4.17, .21*Math.cos(a), a).rotation.x = -.72;
     }
     cyl(lg, .342, .322, .045, 10, glow(0xffbc61, 1.38), .9, 4, 0);
     box(lg, 0.94, 0.07, 0.07, iron, 0.45, 4.25, 0);
@@ -921,14 +922,71 @@ export function buildWorld(): World {
     // 封锁栅栏：两道青色光栏（默认隐藏）
     const lockBars = new THREE.Group(); lockBars.visible = false; g.add(lockBars);
     for (const y of [0.55, 1.05]) box(lockBars, 1.6, 0.04, 0.04, glow(0x78B8B5, 2.2), 0, y, 0.55);
+    // 检修台的搪瓷边、工作灯、端子排、抽屉和按压电键。随设施一同合批。
+    const brass = MP.color(0xc69955,.44,.38), blue = MP.color(0x34606a,.55,.24);
+    box(g,1.36,.095,.61,blue,0,.076,0);
+    box(g,1.29,.045,.24,blue,0,1.84,-.21);
+    box(g,.82,.045,.035,glow(0x7cf0de,1.17),-.125,1.79,-.092);
+    for(const y of [.28,.54,.8]) {
+      box(g,.61,.22,.04,blue,-.25,y,.332);
+      box(g,.22,.041,.08,brass,-.25,y+.04,.36);
+    }
+    for(let k=0;k<5;k++) {
+      box(g,.24,.023,.05,MP.iron(),.33,.4+.066*k,.33);
+      cyl(g,.023,.026,.044,6,brass,-.46+k*.074,1.11,.15);
+    }
+    for(let k=0;k<6;k++) {
+      const a=(k-2.5)*.52;
+      box(g,.012,.045,.012,MP.iron(),-.32+.133*Math.sin(a),1.48+.133*Math.cos(a),-.081-.022*Math.cos(a)).rotation.z=-a;
+    }
+    const keyArm = new THREE.Group();
+    keyArm.position.set(.16,1.154,.103); g.add(keyArm);
+    box(keyArm,.048,.037,.26,brass,0,0,.067);
+    cyl(keyArm,.05,.045,.06,5,MP.woodDark(),0,.042,.174);
+    // 机型在轮廓与活动构件上可区分，独立的转轴仅在操作时转动。
+    const rotor = new THREE.Group();
+    g.add(rotor);
+    if(i===0 || i===3) {
+      rotor.position.set(-.49,2.04,-.216);
+      box(g,.038,.35,.04,brass,-.49,1.91,-.26);
+      for(const z of [-.06,.06]) {
+        cyl(rotor,.207,.207,.03,10,brass,0,0,z).rotation.x=Math.PI/2;
+        for(let k=0;k<3;k++) {
+          const a=k*2.094;
+          cyl(rotor,.052,.052,.042,6,MP.iron(),Math.sin(a)*.116,Math.cos(a)*.116,z).rotation.x=Math.PI/2;
+        }
+      }
+      cyl(rotor,.17,.17,.093,10,i===0?MP.color(0xe6dab4):MP.rust(),0,0,0).rotation.x=Math.PI/2;
+      if(i===3)for(let j=0;j<2;j++) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(.23,.035,5,10),MP.rust());
+        coil.position.set(-.66,.67+j*.086,.03); coil.rotation.y=1.57;g.add(coil);
+      }
+    } else if(i===1 || i===4) {
+      rotor.position.set(.73,1.27,0);
+      cyl(rotor,.11,.11,.18,6,brass,0,0,0).rotation.x=Math.PI/2;
+      box(rotor,.047,.34,.047,MP.iron(),0,.147,.11);
+      cyl(rotor,.047,.047,.19,6,MP.rust(),0,.292,.195).rotation.x=Math.PI/2;
+      // 装卸计数器和卷宗格
+      for(let j=0;j<(i===4?5:3);j++) {
+        box(g,.68,.078,.35,MP.color(j%2?0xa35a3d:0x694137),-.23,1.912+j*.088,-.19,(j%3-1)*.06);
+        box(g,.23,.051,.016,MP.color(0xf1dda1),-.3,1.916+j*.088,-.008);
+      }
+    } else {
+      rotor.position.set(-.38,2.08,-.23);
+      cyl(g,.25,.25,.13,12,MP.iron(),-.38,2.08,-.32).rotation.x=Math.PI/2;
+      cyl(g,.207,.207,.03,12,glow(i===2?0x8ecdc9:0xedce90,.77),-.38,2.08,-.245).rotation.x=Math.PI/2;
+      box(rotor,.031,.17,.025,MP.iron(),0,.075,.024);
+      box(rotor,.126,.026,.026,MP.iron(),-.051,0,.024);
+    }
+    batch.pack(rotor); batch.pack(keyArm);
     // 每处设施的地方特色
     if (i === 2) { cyl(g, 0.08, 0.08, 2.6, 6, MP.iron(), -0.9, 1.3, 0); box(g, 0.5, 0.5, 0.1, MP.color(0x8a3a2a, 0.6), -0.9, 2.5, 0); }     // 信号臂
     if (i === 5) { box(g, 0.5, 0.6, 0.4, MP.panel(1, 1), 0.95, 0.3, 0); }
     if (i === 1) { box(g, 1.2, 0.7, 0.8, MP.crate(), -1.3, 0.35, 0); }   // 放在装卸台之间，不与装卸台顶面（y=0.7）共面
-    batch.pack(g, [needle, paper, lamp, lockBars]);
+    batch.pack(g, [needle, paper, lamp, lockBars, rotor, keyArm]);
     root.add(g);
-    const em = addEmitter({ id: t.id, x: t.x, y: 1.9 + g.position.y, z: t.z, color: 0xE1B65B, intensity: 0.9, distance: 4, priority: 1.5 });
-    consoles.set(t.id, { id: t.id, group: g, lamp, needle, lockBars, emitter: em, paper });
+    const em = addEmitter({ id: t.id, x: t.x+.34*Math.sin(g.rotation.y), y: 1.91 + g.position.y, z: t.z+.34*Math.cos(g.rotation.y), color: 0xE1B65B, intensity: 0.9, distance: 4, priority: 1.5 });
+    consoles.set(t.id, { id: t.id, group: g, lamp, needle, lockBars, emitter: em, paper, rotor, keyArm });
   });
 
   // ── 储物柜 ──
@@ -1018,7 +1076,7 @@ export function buildWorld(): World {
   root.add(clockHand);
 
   // 合并全局静态物
-  root.add(batch.bake(statics));
+  root.add(batch.bake(statics), roadside());
   const dispose = () => {
     ao.dispose(); batch.dispose();
     for (const o of occluders) for (const m of o.mats) m.dispose();
