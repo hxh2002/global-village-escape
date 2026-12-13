@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { brushTexture } from './Brush';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Quality, Settings } from '../core/Settings';
@@ -75,7 +74,7 @@ void main(){
 }`;
 
 const GRADE = `
-uniform sampler2D src, depthMap, glow, meter, vision, shelter, brush;
+uniform sampler2D src, depthMap, glow, meter, vision, shelter;
 uniform highp sampler3D lut;
 uniform mat4 invVP, vp;
 uniform int steps;
@@ -93,9 +92,11 @@ float field(vec2 p){
 // Orthographic reflection. Trace through the actual scene depth, then
 // refine the crossing. Reject foreground silhouettes and frame edges.
 vec3 wetStreet(vec3 c, vec3 p, vec2 uv, float z, float cover){
-  if(cheap || p.y>.023 || p.y<-.008 || cover>.6)return c;
+  float water=(1.-smoothstep(.022,.046,abs(p.y)))*(1.-cover);
+  if(cheap || water<=0.)return c;
   float wet=smoothstep(.31,.76,field(p.xz*.42)*.65+field(p.xz*1.7+11.)*.35);
-  if(wet<.04)return c;
+  wet*=water;
+  if(wet<=0.)return c;
   vec2 curl=vec2(field(p.xz*vec2(4.,19.)),field(p.xz*vec2(9.,3.)+13.))-.5;
   vec3 d=reflect(-ray,normalize(vec3(curl.x*.085,1.,curl.y*.061)));
   vec3 stepUV=(vp*vec4(d,0.)).xyz*.5;
@@ -123,61 +124,42 @@ vec3 wetStreet(vec3 c, vec3 p, vec2 uv, float z, float cover){
   }
   return c;
 }
-// 月光沿屋顶投射，雨后石板的水平笔触打碎灯光倒影。
+// 只做明度与冷暖分组。笔触法线在模型着色器中参与照明，不跨越深度轮廓。
 vec3 paint(vec3 c,vec3 p,float cover){
-  vec2 plane=p.xz+vec2(.38,-.63)*p.y;
-  vec3 dab=texture2D(brush,plane*.19).rgb;
-  vec3 impasto=texture2D(brush,plane*.064+vec2(.13,.71)).rgb;
-  float dry=dot(vec2(dab.r,impasto.r)-.5,vec2(.29,.20));
-  float radius=distance(p.xz,subject);
-  float outside=smoothstep(.63,2.12,radius);
-  float quiet=mix(.32,1.,outside);
-  c*=max(.42,1.+(dry+.125*(dab.b-.45))*quiet);
-  // A broad layer of broken colour under the fine dry brush. Four values
-  // separate the cool slate from the brass, leaving skin and scarf continuous.
+  float outside=smoothstep(.63,2.12,distance(p.xz,subject));
   float value=dot(c,vec3(.22,.64,.14));
   float lum=sqrt(value/(value+.33));
-  float halfBand=clamp(fwidth(lum)*.54,.016,.082);
+  float halfBand=clamp(fwidth(lum)*.54,.036,.094);
   vec3 edge=vec3(.18,.43,.74);
-  vec3 levels=smoothstep(edge-halfBand,edge+halfBand,vec3(lum+.042*(impasto.g-.5)));
+  vec3 levels=smoothstep(edge-halfBand,edge+halfBand,vec3(lum));
   float band=.123+dot(levels,vec3(.18,.235,.297));
-  c*=mix(1.,clamp(band/max(.09,lum),.64,1.32),.59*outside);
-  c+=vec3(.001,.008,.012)*levels.x*(1.-levels.y)*outside;
-  if(p.y<.13)c*=mix(.77,1.,outside);
+  c*=mix(1.,clamp(band/max(.09,lum),.64,1.32),.46*outside);
+  c+=vec3(.001,.006,.012)*levels.x*(1.-levels.y)*outside;
+  c*=1.-.23*(1.-smoothstep(.045,.22,p.y))*(1.-outside);
   if(!lighting)return c;
-  float sky=1.-cover;
-  vec2 ridge=vec2(plane.x+.35*plane.y,plane.y-.35*plane.x);
-  float shaft=field(vec2(ridge.x*.34-time*.031,ridge.y*.058));
-  float light=smoothstep(.49,.87,shaft+dry*.17);
-  float stroke=max(0.,impasto.g*1.14+dab.b*.58-.69);
-  c*=mix(1.,.68+.82*light,outside);
-  c+=sky*light*vec3(.002,.033,.042)*(.34+stroke*.4);
-  // 靛蓝暗部留出冷色厚涂边缘。横向刮刀痕随世界坐标固定。
-  float knife=smoothstep(.61,.91,dab.g+.31*(impasto.r-.5));
-  float shade=(1.-levels.y)*outside;
-  c*=1.+vec3(-.12,-.08,.13)*shade;
-  c+=vec3(.012,.047,.069)*shade*knife*(.32+dab.b);
-  if(p.y>-.01 && p.y<.03 && sky>.25){
-    float wet=smoothstep(.53,.81,field(plane*.44+4.)+.1*(impasto.r-.5));
-    vec3 glint=vec3(.023,.139,.185)*light*smoothstep(.005,.011,p.y);
-    // The reflected virtual bulb is below the road. Project toward
-    // the eye until the ray meets the water plane.
-    vec3 streak=vec3(0.);
-    vec3 drag=cheap ? dab : texture2D(brush,vec2(dot(plane,vec2(.929,.371))*.068,
-                                                  dot(plane,vec2(-.371,.929))*.39)).rgb;
+  c*=1.+vec3(-.10,-.055,.12)*(1.-levels.y)*outside;
+
+  // 虚像只在灯下的湿地出现。水波扰动倒影位置，亮度在遮雨边缘和地面以上连续衰减。
+  float sky=(1.-cover)*(1.-smoothstep(.022,.052,abs(p.y)));
+  if(sky>0.){
+    vec2 across=vec2(ray.z,-ray.x)/max(.001,length(ray.xz));
+    vec2 along=vec2(-across.y,across.x);
+    vec2 uv=vec2(dot(p.xz,across),dot(p.xz,along));
+    float breakUp=field(uv*vec2(3.1,6.3)+7.);
+    float ripple=field(uv*vec2(6.2,22.)+1.6*breakUp);
+    float grit=field(p.xz*17.);
+    float wet=smoothstep(.23,.83,field(p.xz*.49+4.)+.24*(breakUp-.5));
+    vec3 glint=vec3(0.);
     for(int i=0;i<5;i++){
       vec2 d=p.xz-lights[i].xz-ray.xz*lights[i].y/ray.y;
-      float dx=dot(d,vec2(.929,.371))+.44*(impasto.g-.5);
-      float dz=dot(d,vec2(-.371,.929));
-      float spec=max(0.,1.-dx*dx*.94-dz*dz*.09);
-      // 灯下的断续亮带，离虚像越远越窄。
-      float lobe=max(0.,1.-abs(dx+.42*(drag.r-.5))*.96-abs(dz)*.19);
-      streak+=hues[i]*lights[i].w*lobe*lobe;
-      glint+=hues[i]*lights[i].w*spec*spec*1.28;
+      float dx=dot(d,across)+.57*(breakUp-.5)+.39*(ripple-.5)+.34*(grit-.5);
+      float dz=dot(d,along);
+      float spec=max(0.,1.-dx*dx*1.14-dz*dz*.091);
+      glint+=hues[i]*lights[i].w*spec*spec;
     }
-    c+=sky*quiet*(.23+.77*wet)*smoothstep(.46,.93,drag.g+.26*drag.b)*
-       (streak*1.82+light*vec3(.046,.105,.14));
-    c+=glint*sky*(.16+wet*.91)*(.1+stroke)*quiet;
+    float shine=smoothstep(.32,.85,.57*ripple+.18*breakUp+.25*grit);
+    float road=mix(.38,1.,smoothstep(.003,.01,p.y));
+    c+=glint*sky*road*mix(.32,1.,outside)*(.22+wet)*(.062+.94*shine*shine);
   }
   return c;
 }
@@ -189,13 +171,16 @@ vec3 air(vec3 c,vec3 p,float cover){
   float extent=max(0.,6.8-h)/ray.y;
   vec2 q=(p.xz+ray.xz*1.4)*vec2(.16,.24)+vec2(time*.035,time*.012);
   float density=(.014+.039*field(q))*(1.+.56*field(q*2.13+9.))*(1.-.84*cover);
-  // 薄雾贴地，远处横过街道。避开角色和雨棚下方。
+  // 云团沿风向缓慢漂移。扭曲采样位置，避免在道路上铺出平行的雾条。
   float bank=0.;
   if(!cheap){
-    vec2 drift=q*vec2(.84,2.7)+vec2(time*.017,0.);
-    bank=smoothstep(.42,.78,field(drift)+.16*field(drift*2.9));
-    bank*=smoothstep(2.,8.,distance(p.xz,subject))*(1.-cover)*exp(-h*.74);
-    density+=bank*.071;
+    vec2 drift=mat2(.87,.49,-.49,.87)*q+vec2(time*.017,0.);
+    vec2 bend=vec2(field(drift*1.7),field(drift*1.7+17.))-.5;
+    drift+=.68*bend;
+    bank=.7*field(drift)+.3*field(drift*2.6+4.);
+    bank=smoothstep(.18,.92,bank)*smoothstep(1.8,8.,distance(p.xz,subject));
+    bank*=(1.-cover)*exp(-h*.74);
+    density+=bank*.049;
   }
   float optical=density*(exp(-h*.53)-exp(-3.604))/(.53*ray.y);
   vec3 sky=vec3(.009,.052,.139)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
@@ -214,7 +199,8 @@ vec3 air(vec3 c,vec3 p,float cover){
 }
 void main() {
   vec2 mid=v-.5;
-  vec2 uv=crt?v+mid*dot(mid,mid)*.042:v;
+  // Keep the warped corners inside the buffer instead of stretching its last pixel.
+  vec2 uv=crt?.5+mid*((1.+dot(mid,mid)*.042)/1.021):v;
   // Depth is nearest-filtered. Unproject the same source texel centre at
   // every render scale or the height mask bands across level surfaces.
   vec2 pixelUV=(floor(uv/texel)+.5)*texel;
@@ -266,7 +252,6 @@ export class PostFX {
   private readonly quad = new FullScreenQuad();
   private readonly smaa = new SMAAPass(1, 1);
   private readonly lut = pigmentLUT();
-  private readonly brush = brushTexture();
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly color = new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});
   private readonly blur: THREE.WebGLRenderTarget[];
@@ -274,7 +259,7 @@ export class PostFX {
   private readonly adapt = shader(METER,{src:{value:null}, previous:{value:null},blend:{value:1}});
   private readonly blurPass = shader(BLUR, { src:{value:null},texel:{value:new THREE.Vector2()},up:{value:false},extract:{value:false} });
   private readonly grade = shader(GRADE, {
-    subject:{value:this.subject},brush:{value:this.brush},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
+    subject:{value:this.subject},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
@@ -400,7 +385,7 @@ export class PostFX {
   }
 
   dispose() {
-    this.smaa.dispose(); this.quad.dispose(); this.lut.dispose(); this.brush.dispose();
+    this.smaa.dispose(); this.quad.dispose(); this.lut.dispose();
     this.scene.depthTexture?.dispose();
     for(const res of [this.scene,this.color,...this.history,...this.blur,this.grade,this.adapt,this.blurPass])res.dispose();
   }

@@ -5,6 +5,7 @@ import { SharedUniforms } from './Mat';
 // 玻璃灯罩朝下，正交镜头只能看到灯帽。用同一盏灯的坐标在帽沿绘制散射，
 // 在窗口与街灯之间加入随风移动的尘光。全部光晕与光点共用一批几何体。
 export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>{
+  private readonly baseCount:number;
   constructor(world:World){
     const positions:number[]=[],tex:number[]=[],params:number[]=[],indices:number[]=[];
     function add(x:number,y:number,z:number,r:number,kind:number){
@@ -29,6 +30,15 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
     let seed=395;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     for(let i=0;i<565;i++)add(rand()*60-30,rand()*3+.14,rand()*60-30,.10+rand()*.19,i%3?3:4);
+    const baseCount=indices.length;
+    // 灯下较密的琥珀尘和边缘的冷光，和原来的光晕合批。低档缩短索引范围。
+    for(const e of world.emitters){
+      if(!e.id.startsWith('lamp_')&&!e.id.startsWith('platform_lamp'))continue;
+      for(let i=0;i<22;i++){
+        const a=i*2.4, r=.38+rand()**2*2.3;
+        add(e.x+Math.cos(a)*r,.46+rand()*e.y,e.z+Math.sin(a)*r,.09+rand()*.17,r>1.85?6:5);
+      }
+    }
     const geo=new THREE.BufferGeometry();
     geo.setIndex(indices);
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -48,9 +58,15 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
           if(kind>2.5){
             float t=clock*motion;
             float phase=p.x*7.38+p.z*3.75;
-            float f=fract(t*.079+phase);
-            p+=vec3(f*3.-1.5,.26*sin(phase+t*1.2),.42*cos(phase+t*.86));
-            amount=particles*smoothstep(0.,.17,min(f,1.-f))*(.54+.42*sin(phase+t*1.35));
+            if(kind>4.5){
+              float angle=phase+t*.81;
+              p+=vec3(.28*cos(angle),.36*sin(1.6*angle),.22*sin(angle));
+              amount=particles*power*(.51+.42*sin(phase+t*1.45));
+            }else{
+              float f=fract(t*.079+phase);
+              p+=vec3(f*3.-1.5,.26*sin(phase+t*1.2),.42*cos(phase+t*.86));
+              amount=particles*smoothstep(0.,.17,min(f,1.-f))*(.54+.42*sin(phase+t*1.35));
+            }
           }else amount=kind<1.5?power:.68;
           vec4 eye=modelViewMatrix*vec4(p,1.);
           eye.xy+=local*params.x;
@@ -63,11 +79,11 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
         void main(){
           float d=length(local);
           float soft=max(0.,1.-d);
-          vec3 tint=kind>3.5?vec3(.14,.84,1.):vec3(1.,.33,.058);
+          vec3 tint=kind==4.||kind==6.?vec3(.11,.84,1.):vec3(1.,.33,.058);
           float glow;
           if(kind>2.5){
-            float pixel=1.-smoothstep(.07,.16,max(abs(local.x),abs(local.y)));
-            glow=soft*soft*soft*.24+pixel*1.6;
+            float pixel=1.-smoothstep(.055,.165,abs(local.x)+.8*abs(local.y));
+            glow=soft*soft*soft*.38+pixel*2.35;
           }else{
             glow=soft*soft*soft*.33;
             if(kind<1.5){
@@ -78,9 +94,14 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
           gl_FragColor=vec4(tint*glow,amount);
         }`,
     }));
+    this.baseCount=baseCount;
     this.material.userData.own=true;
     this.frustumCulled=false;
     this.renderOrder=5;
+  }
+
+  setDetail(low:boolean){
+    this.geometry.setDrawRange(0,low?this.baseCount:Infinity);
   }
 
   update(lights:boolean,animate:boolean,outage:boolean){

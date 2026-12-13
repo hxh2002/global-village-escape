@@ -268,12 +268,17 @@ export function flow(parent: THREE.Object3D, x0: number, z0: number, x1: number,
     fragmentShader: `
       uniform float uTime; varying vec2 vUv;
       float h(float n){ return fract(sin(n) * 43758.5453); }
+      float glint(float x, float lane){
+        float s = fract(x * 0.5 - uTime * (0.5 + h(lane) * 0.9) + h(lane * 3.7));
+        float pulse = smoothstep(0.63, 0.9, s) * (1.0 - smoothstep(0.9, 1.0, s));
+        return pulse * (0.35 + 0.65 * h(lane + 9.0));
+      }
       void main(){
         float x = vUv.x * 26.0;
         float lane = floor(x);
-        float s = fract(x * 0.5 - uTime * (0.5 + h(lane) * 0.9) + h(lane * 3.7));
-        float streak = smoothstep(0.7, 1.0, s) * (0.35 + 0.65 * h(lane + 9.0));
-        float edge = smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.7, vUv.y);
+        float streak = mix(glint(x, lane), glint(x, lane + 1.0), smoothstep(0.0, 1.0, fract(x)));
+        vec2 border = min(vUv, 1.0 - vUv);
+        float edge = smoothstep(0.0, 0.06, border.x) * smoothstep(0.0, 0.3, border.y);
         gl_FragColor = vec4(vec3(0.45, 0.56, 0.62) * (0.3 + streak), (0.16 + streak * 0.5) * edge);
       }`,
     transparent: true, depthWrite: false,

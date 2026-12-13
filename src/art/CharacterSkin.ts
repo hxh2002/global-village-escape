@@ -57,23 +57,17 @@ function outfitMaterial() {
   m.customProgramCacheKey = () => key + '|uniform';
   m.onBeforeCompile = (shader, renderer) => {
     base.call(m, shader, renderer);
-    // 稀疏的干笔色块随布片一起运动。使用绑定姿态位置，缩小时衰减以抑制闪点。
-    const varyings = 'varying vec3 vFabric; varying vec3 vCut;\n';
+    // 织纹和厚涂共用绑定姿态坐标，缩小时衰减以抑制闪点。
+    const varyings = 'varying vec3 vFabric;\n';
     shader.vertexShader = 'attribute vec3 fabric; ' + varyings + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFabric = fabric; vCut = position;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFabric = fabric;');
     shader.fragmentShader = varyings + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 stroke = vec3(vCut.x + vCut.y * 0.34, vCut.y - vCut.z * 0.20, vCut.z) * vec3(8., 24., 11.);
-  vec3 p = fract(floor(stroke) * vec3(0.1697, 0.2543, 0.3239));
-  p += dot(p, p.yzx + 31.31);
-  float tint = fract((p.x + p.z) * p.y) - 0.5;
-  float fade = 1. - smoothstep(0.43, 1.43, length(fwidth(stroke)));
-  diffuseColor.rgb *= 1. + vec3(0.19, 0.14, 0.09) * (tint * fade * vFabric.x);
   float wool = smoothstep(.61,.79,vFabric.x)*(1.-step(.1,vFabric.y));
-  float thread = sin(vCut.y*347.+vCut.x*98.)*sin(vCut.x*261.-vCut.z*157.);
-  float close = 1.-smoothstep(.002,.009,length(fwidth(vCut)));
-  diffuseColor.rgb *= 1.+wool*(.075*thread*close-.14*(1.-smoothstep(.4,1.,vCut.y)));
+  float thread = sin(vOil.y*347.+vOil.x*98.)*sin(vOil.x*261.-vOil.z*157.);
+  float close = 1.-smoothstep(.002,.009,length(fwidth(vOil)));
+  diffuseColor.rgb *= 1.+wool*(.075*thread*close-.14*(1.-smoothstep(.4,1.,vOil.y)));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFabric.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFabric.y;')

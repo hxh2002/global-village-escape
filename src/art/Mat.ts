@@ -2,7 +2,8 @@
  * Mat.ts — 材质工厂
  *
  * 所有场景材质都走这里：MeshStandardMaterial + flatShading（低模平直面），
- * 并通过 onBeforeCompile 注入四件事：
+ * 并通过 onBeforeCompile 注入：
+ *  - 粒子厚涂：笔脊和结粒改变漫反射、法线与粗糙度
  *  - 月光轮廓光（fresnel rim）：角色与建筑边缘在夜色中被冷青色勾出来
  *  - 接地环境光遮蔽：按世界高度压暗贴地部分，让墙脚、道具、鞋底"坐"在地上
  *  - 雨后湿润：朝上的面按世界噪声出现低粗糙度水膜，路灯在地面拉出断续高光
@@ -12,6 +13,7 @@
  * 材质按 key（含全部参数）缓存共享；需要单独淡出的（遮挡建筑）用 clone()。
  */
 import * as THREE from 'three';
+import { applyOil, disposeBrush } from './Brush';
 import { tex, normalTex, type TexName } from './Textures';
 
 export interface MatOpts {
@@ -57,6 +59,7 @@ export const SharedUniforms = {
   uGust: { value: 1 },
   uRain: { value: 1 },
   uCloud: { value: 1 },
+  uOil: { value: 3 },
 };
 
 /**
@@ -242,6 +245,8 @@ float eevNoise(vec2 p){
     vec2 eevDv = eevF - eevC;
     float eevD = length(eevDv);
     float eevRing = sin((eevD - eevPh * 0.5) * 46.0) * (1.0 - smoothstep(0.0, 0.1, abs(eevD - eevPh * 0.5))) * (1.0 - eevPh);
+    // 偏心波环在最近的格边之前消散，避免水洼出现方格截线。
+    eevRing *= 1.0 - smoothstep(0.30, 0.50, max(abs(eevF.x),abs(eevF.y)));
     vec3 eevNw = vec3(eevDv.x, 0.0, eevDv.y) / max(eevD, 0.001) * eevRing * uRain * uWater * eevUpF;
     normal = normalize(normal + (viewMatrix * vec4(eevNw, 0.0)).xyz * 0.22);
     roughnessFactor = mix(roughnessFactor, 0.215, uWater * eevUpF);
@@ -289,6 +294,7 @@ ${LIGHTS_BEGIN}
 #if defined( RE_IndirectSpecular )
   radiance *= eevCloudAmb;
 #endif`);
+    applyOil(shader, SharedUniforms.uOil);
   };
   m.customProgramCacheKey = () => `eev|${rim.toFixed(2)}|${o.rimColor ?? 0x6f9fb8}|${ao}|${aoH}|${wet}|${grime}|${moss}|${puddle}|${sw ? `${swAmp}|${swFreq}|${sw.by ?? 'uvy'}|${swScale}` : '-'}|${vglow}|${transl}|${water}|${sw?.worldPhase ? 1 : 0}`;
 }
@@ -354,6 +360,7 @@ export function glow(color: number, intensity = 1, opts: { transparent?: boolean
 }
 
 export function disposeMats() {
+  disposeBrush();
   cache.forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); });
   basicCache.forEach(m => m.dispose());
   cache.clear(); basicCache.clear();

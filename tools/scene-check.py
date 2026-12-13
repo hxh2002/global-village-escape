@@ -101,6 +101,83 @@ window.artDetail=(scene)=>{
   redraw();
 };
 """
+if os.getenv('OIL_DETAIL'):
+    fixture += r"""
+import * as T from 'three';
+import {matInstance, SharedUniforms} from './src/art/Mat';
+import {ParticleSystem} from './src/art/Particles';
+window.highTrack=async()=>{
+  view.applySettings({...prefs,quality:'high'});
+  prepare('track');
+  for(let i=0;i<600&&view.reflectionState==='loading';i++)
+    await new Promise(resolve=>setTimeout(resolve,50));
+  redraw();
+  return !!view.scene.environment;
+};
+window.closeUp=(zoom,y)=>{
+  const c=view.camera, info=view.renderer.info;
+  c.zoom=zoom; c.position.y+=y; c.updateProjectionMatrix();
+  info.autoReset=false; info.reset();
+  view.post.render(view.scene,c,0);
+  const result={calls:info.render.calls,triangles:info.render.triangles};
+  info.autoReset=true;
+  c.zoom=1; c.position.y-=y; c.updateProjectionMatrix();
+  return result;
+};
+// Isolate one drop straddling the ground. A corner sent offscreen stretches
+// this small sprite into a long triangle even without any post-processing.
+window.dropSize=()=>{
+  const scene=new T.Scene(), r=view.renderer, savedSeed=seed;
+  const p=new ParticleSystem({steam:[],arcs:[],drips:[]},()=>0);
+  p.configure('low',true,false);
+  scene.background=new T.Color(0);
+  scene.add(p.mesh);
+  p.emit('drip',-4,.022,1);p.update(0);
+  r.setRenderTarget(null);r.render(scene,view.camera);
+  const gl=r.getContext(), w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
+  const pixels=new Uint8Array(w*h*4);
+  gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  let left=w,right=-1,top=h,bottom=-1;
+  for(let i=0;i<w*h;i++)if(pixels[i*4+2]){
+    const x=i%w, y=Math.floor(i/w);
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  p.dispose(); seed=savedSeed;
+  return [right-left+1,bottom-top+1];
+};
+// A single untextured plane. A 0.5 m pan must translate its paint by 32 px.
+// Mirroring a raking light should change the relief, but leave a flat plane alone.
+window.surfaceCheck=()=>{
+  const scene=new T.Scene(), r=view.renderer, camera=new T.OrthographicCamera(-2,2,2,-2,.1,10);
+  const rt=new T.WebGLRenderTarget(256,256), sun=new T.DirectionalLight(0xffffff,2);
+  const plane=new T.Mesh(new T.PlaneGeometry(8,8),matInstance({ao:0,rim:0}));
+  scene.add(sun,plane);
+  SharedUniforms.uCloud.value=0;
+  function render(oil,x,side) {
+    camera.position.set(x,0,4);sun.position.set(side,0,.65);
+    SharedUniforms.uOil.value=oil;
+    r.setRenderTarget(rt);r.render(scene,camera);
+    const a=new Uint8Array(256*256*4);
+    r.readRenderTargetPixels(rt,0,0,256,256,a);
+    return a;
+  }
+  function diff(a,b,offset=0){
+    let sum=0;
+    for(let y=0;y<256;y++)for(let x=0;x<224;x++){
+      const i=(256*y+x)*4;
+      sum+=Math.abs(a[i+offset*4]-b[i]);
+    }
+    return sum/(224*256);
+  }
+  const oil=render(3,0,1);
+  const pan=diff(oil,render(3,.5,1),32), relit=diff(oil,render(3,0,-1));
+  const flat=diff(render(0,0,1),render(0,0,-1));
+  r.setRenderTarget(null);rt.dispose();plane.geometry.dispose();plane.material.dispose();
+  return {pan,relit,flat};
+};
+"""
+
 def bundle(version):
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
@@ -156,6 +233,25 @@ with sync_playwright() as pw:
             for scene,label in [('paper','paper-late'),('track','track-low')]:
                 page.evaluate('name=>artDetail(name)',scene)
                 page.screenshot(path=str(out/f'after-fx-{label}.png'))
+        if os.getenv('OIL_DETAIL'):
+            # Restart the seed and the exposure history for the same high-quality shots.
+            page.reload()
+            assert page.evaluate('highTrack()')
+            for scene,zoom,y in [('track',2.7,.2),('station',2.1,1)]:
+                if scene=='station':
+                    page.evaluate("prepare('station');redraw()")
+                page.screenshot(path=str(out/f'{version}-high-{scene}.png'))
+                print(version,scene,page.evaluate(f'closeUp({zoom},{y})'),flush=True)
+                page.screenshot(path=str(out/f'{version}-high-{scene}-close.png'))
+                if scene=='track':
+                    drop=page.evaluate('dropSize()')
+                    print(version,'drop extent',drop,flush=True)
+                    if version=='after':
+                        assert all(0 < v <= 16 for v in drop)
+            if version=='after':
+                surface=page.evaluate('surfaceCheck()')
+                print('surface',surface,flush=True)
+                assert surface['pan']<1 and surface['flat']<1 and surface['relit']>5
         print('browser errors', errors,flush=True)
         assert not errors
         page.close()

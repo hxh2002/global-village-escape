@@ -16,6 +16,14 @@ function reflections(root:T.Group){
       g.globalAlpha=random()*(1-Math.abs(y-256)/256)**.7*(1-Math.abs(x)/118);
       g.fillStyle=i%5?'#ffbd5a':'#fff7b7';g.fillRect(128+x-w*.5,y,w,1+random()*4);
     }
+    // 横向短笔也要在反光片的四边以内消失。
+    g.globalCompositeOperation='destination-in';
+    g.globalAlpha=1;
+    g.save(); g.scale(1,2);
+    const fade=g.createRadialGradient(128,128,68,128,128,126);
+    fade.addColorStop(0,'#fff');fade.addColorStop(1,'#fff0');
+    g.fillStyle=fade;g.fillRect(0,0,256,256);
+    g.restore();
   });
   const m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,opacity:.89,blending:T.AdditiveBlending});
   for(const x of [-5.2,-1.9,.88,1.56,4.5,6.2]){

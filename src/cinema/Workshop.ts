@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { brushTexture } from '../art/Brush';
+import { applyOil } from '../art/Brush';
+import { SharedUniforms } from '../art/Mat';
 
 type Parent=T.Object3D;
 type Paint=number|T.Material;
@@ -53,18 +54,8 @@ export function glow(root:Parent,x:number,y:number,z:number,r:number,color:numbe
 // One indexed coloured mesh per rigid pivot. Text, glass and moving pieces
 // keep separate materials. Brush samples remain attached to the local surface.
 export function bind(root:Parent){
-  const brush=brushTexture();
   const cloth=new T.MeshLambertMaterial({vertexColors:true});
-  cloth.onBeforeCompile=s=>{
-    s.uniforms.uStroke={value:brush};
-    s.vertexShader='varying vec3 vBrush;\n'+s.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvBrush=position;');
-    s.fragmentShader='uniform sampler2D uStroke; varying vec3 vBrush;\n'+s.fragmentShader.replace('#include <color_fragment>',
-      `#include <color_fragment>
-       vec2 uvCut=vec2(vBrush.x+vBrush.y*.36,vBrush.y*.89+vBrush.z)*vec2(2.5,5.6);
-       vec3 strokes=texture2D(uStroke,uvCut).rgb;
-       diffuseColor.rgb*=.935+.135*strokes.r+.04*strokes.b;`);
-  };
+  cloth.onBeforeCompile=s=>applyOil(s,SharedUniforms.uOil,8);
   function join(o:Parent){
     const parts:T.BufferGeometry[]=[];
     for(const m of [...o.children]){
@@ -86,7 +77,7 @@ export function bind(root:Parent){
     }
   }
   join(root);
-  return ()=>{brush.dispose();cloth.dispose()};
+  return ()=>{cloth.dispose()};
 }
 
 export function disposeSet(root:Parent){

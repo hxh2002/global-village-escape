@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright
 def modules(version):
     names = ['Characters', 'Mat', 'Textures']
     if version == 'after':
-        names.extend(['CharacterSkin', 'Pigments'])
+        names.extend(['CharacterSkin', 'Pigments', 'Brush'])
     sources = {}
     for name in names:
         path = Path('src/art') / f'{name}.ts'

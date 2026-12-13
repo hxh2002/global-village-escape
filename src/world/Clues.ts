@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matInstance } from '../art/Mat';
 import { finds } from '../core/NightShift';
 
 // 站区遗物只在本章出现。道具合批，金色票签在记入册子后熄灭。
@@ -7,7 +8,7 @@ export class Clues extends THREE.Group {
   constructor(floor:(x:number,z:number)=>number){
     super();
     this.visible=false;
-    const paint=new THREE.MeshStandardMaterial({roughness:.82});
+    const paint=matInstance({rough:.82,ao:0,rim:0});
     const gold=new THREE.MeshBasicMaterial({color:0xffcf68});
     paint.userData.own=gold.userData.own=true;
     gold.color.multiplyScalar(2.1);

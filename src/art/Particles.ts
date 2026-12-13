@@ -10,7 +10,7 @@ const vertexShader = `
 attribute vec4 origin, motion, style;
 uniform float clock;
 varying vec2 v;
-varying float kind, age, seed;
+varying float kind, age, seed, height;
 varying vec3 ink;
 void main(){
   float t=clock-origin.w;
@@ -53,12 +53,13 @@ void main(){
     if(kind==6.)ink=vec3(.49,1.16,1.4);
     p+=vec3(vec4(q*size,0.,0.)*viewMatrix);
   }
-  if(kind!=4. && p.y<.012){ gl_Position=vec4(2.,2.,2.,1.);return; }
+  // 贴地时四角仍按原位投影，避免只移走底部顶点把三角形拉到屏幕外。
+  height=p.y;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
 const fragmentShader = `
 varying vec2 v;
-varying float kind, age, seed;
+varying float kind, age, seed, height;
 varying vec3 ink;
 void main(){
   vec3 color=ink;
@@ -83,8 +84,11 @@ void main(){
     // Capillary waves arrive behind the leading, broken crest.
     if(kind==0.)a+=.07*(1.-age)*(1.-smoothstep(0.,edge,abs(r-.57)));
     if(kind==0.)a*=.65+.35*sin(atan(v.y,v.x)*4.+seed);
+    // 只收掉波峰外的余光，保持扫描圈半径。
+    a*=1.-smoothstep(.91,1.,r);
   }else if(kind==2.){
     float curl=.07*sin(v.y*8.+seed)+.09*cos(v.x*5.+age*4.);
+    curl*=1.-smoothstep(.7,1.,r);
     a*=.18*smoothstep(0.,.26,age)*(1.-smoothstep(.08,1.,r+curl));
   }else if(kind==5.){
     // 回执上的铅字和折线，随纸片一起翻转。
@@ -95,7 +99,9 @@ void main(){
     float x=v.x*6.+seed;
     float d=abs(v.y-.26*sin(x)-.11*sin(x*3.8));
     a*=(1.-smoothstep(.02,.11,d))+.28*(1.-smoothstep(.0,.46,d));
-  }else if(kind!=5.)a*=(1.-smoothstep(.1,1.,r))*(kind==1.?.42:1.);
+    a*=1.-smoothstep(.68,1.,abs(v.x));
+  }else a*=(1.-smoothstep(.1,1.,r))*(kind==1.?.42:1.);
+  if(kind!=4.)a*=smoothstep(0.,.032,height);
   gl_FragColor=vec4(color,a);
 }`;
 

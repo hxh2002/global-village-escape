@@ -230,7 +230,7 @@ export class GameView {
     this.settings = s;
     this.post.configure(s);
     this.particles.configure(s.quality, s.particles, s.flashes);
-    this.rain.configure(this.post.strained?'low':s.quality);
+    this.applyDetail(s);
     this.rain.mesh.visible=s.particles;
     if (!s.flashes) this.post.state.flash = 0;
     if (!s.shake) this.shake = 0;
@@ -243,6 +243,13 @@ export class GameView {
     this.lightChanged = true;
     const ms = s.quality === 'high' ? 2048 : 1024;
     if (this.moon.shadow.mapSize.x !== ms) { this.moon.shadow.mapSize.set(ms, ms); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; }
+  }
+
+  private applyDetail(s: Settings) {
+    const quality = this.post.strained ? 'low' : s.quality;
+    this.rain.configure(quality);
+    this.afterglow.setDetail(quality === 'low');
+    SharedUniforms.uOil.value = !s.palette ? 0 : quality === 'high' ? 3 : quality === 'medium' ? 2 : 1;
   }
 
   resize() {
@@ -271,7 +278,7 @@ export class GameView {
     const previous=this.post.strained;
     if (dt > 0) this.post.adaptSize(elapsed);
     if(previous!==this.post.strained&&this.settings)
-      this.rain.configure(this.post.strained?'low':this.settings.quality);
+      this.applyDetail(this.settings);
     this.time += dt;
     this.flashCd = Math.max(0, this.flashCd - dt);
     SharedUniforms.uTime.value = this.time;

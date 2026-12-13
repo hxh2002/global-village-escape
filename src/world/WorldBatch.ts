@@ -94,14 +94,13 @@ function sheet(normal: boolean) {
   return { texture, add };
 }
 
-function surfaceMaterial(color: THREE.Texture, normal: THREE.Texture, paint: THREE.Texture) {
+function surfaceMaterial(color: THREE.Texture, normal: THREE.Texture) {
   const m = matInstance({ vertexColors: true, vertexGlow: 1, rim: 0.1, ao: 0.14, aoH: 0.95 });
   m.map = color; m.normalMap = normal;
   const patch = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => key + '|world-atlas';
   m.onBeforeCompile = (shader, renderer) => {
     patch.call(m, shader, renderer);
-    shader.uniforms.uPaint = { value: paint };
     shader.vertexShader = 'attribute vec4 aSurface; attribute float aWind; varying vec4 vSurface;\n' + shader.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vSurface = aSurface;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -112,7 +111,7 @@ function surfaceMaterial(color: THREE.Texture, normal: THREE.Texture, paint: THR
         }
       `);
     // 导数取自未经 fract 的原始 UV，避免每次跨过重复边界都错误选到最粗一层 mip。
-    shader.fragmentShader = 'uniform sampler2D uPaint; varying vec4 vSurface;\n' + shader.fragmentShader
+    shader.fragmentShader = 'varying vec4 vSurface;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
         float tile = floor(vSurface.x + 0.5);
         vec2 base = vec2(mod(tile, 4.), floor(tile / 4.)) * 0.25;
@@ -120,9 +119,6 @@ function surfaceMaterial(color: THREE.Texture, normal: THREE.Texture, paint: THR
         vec2 dxTile = clamp(dFdx(vMapUv) * (224./1024.), vec2(-.023), vec2(.023));
         vec2 dyTile = clamp(dFdy(vMapUv) * (224./1024.), vec2(-.023), vec2(.023));
         diffuseColor.rgb *= textureGrad(map, tileUV, dxTile, dyTile).rgb;
-        vec2 brushUV = (vEevWP.xz + vec2(0.46, -0.81) * vEevWP.y) * 0.117;
-        vec3 paint = texture2D(uPaint, brushUV).rgb - 0.5;
-        diffuseColor.rgb *= 1.0 + dot(paint, vec3(0.34, 0.38, 0.29)) + vec3(0.19,0.045,-0.17) * paint.y;
       `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.y;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.z;')
@@ -139,7 +135,7 @@ export class WorldBatch {
   private readonly color = sheet(false);
   private readonly normal = sheet(true);
   private readonly paint = paintStrokes();
-  private readonly material = surfaceMaterial(this.color.texture, this.normal.texture, this.paint);
+  private readonly material = surfaceMaterial(this.color.texture, this.normal.texture);
   private readonly tiles = new Map<THREE.Source, number>();
   private readonly buildings: { mesh: THREE.Mesh; x: number; z: number; radius: number; low: number; close: boolean }[] = [];
 

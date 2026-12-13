@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { oilTexture } from '../art/Brush';
 import { SharedUniforms } from '../art/Mat';
 import { BLOCKS } from './MapData';
 
@@ -75,10 +76,11 @@ export function canopy() {
   geo.setIndex(indices);
   const mat=new THREE.ShaderMaterial({
     uniforms:{clock:SharedUniforms.uTime,wind:SharedUniforms.uRain,
+      oil:SharedUniforms.uOil,impasto:{value:oilTexture()},
       pigments:{value:palettes.flat().map(rgb=>new THREE.Color(rgb))}},
     side:THREE.DoubleSide,
     vertexShader:`
-      varying vec3 tint;
+      varying vec3 tint, leaf;
       uniform float clock, wind;
       uniform vec3 pigments[18];
       attribute vec4 cluster;
@@ -90,6 +92,7 @@ export function canopy() {
         float tilt=.56*sin(cluster.x*4.+cluster.z*6.);
         p.xz=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*p.xz;
         p=p*cluster.w+cluster.xyz;
+        leaf=p;
         float wave=sin(p.z*2.1+p.x+clock*1.3)+.42*sin(clock*3.+p.z*4.3);
         p.x+=wind*wave*.018*min(p.y,3.);
         float bank=.58+.29*sin(p.x*.92+p.z*.71)+wave*.04*wind;
@@ -98,8 +101,22 @@ export function canopy() {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
-      varying vec3 tint;
-      void main(){gl_FragColor=vec4(tint,1.);}`,
+      varying vec3 tint, leaf;
+      uniform float oil;
+      uniform sampler2D impasto;
+      void main(){
+        vec3 ink=tint;
+        if(oil>1.5){
+          // 叶片很小，风摆前固定一次投影。按叶片倾角和笔脊朝向取月光。
+          vec4 dab=texture2D(impasto,(leaf.xz+vec2(.64,-.82)*leaf.y)*.14);
+          vec3 N=normalize(cross(dFdx(leaf),dFdy(leaf)));
+          N=normalize(N+.45*vec3(dab.r-.5,0.,dab.g-.5));
+          float key=max(0.,dot(N,vec3(-.452,.847,-.282)));
+          ink*=.44+key*.82+.54*dab.b;
+          ink+=vec3(.014,.072,.085)*key*dab.a;
+        }
+        gl_FragColor=vec4(ink,1.);
+      }`,
   });
   mat.userData.own=true;
   const mesh=new THREE.Mesh(geo,mat);
