@@ -4,7 +4,7 @@ import { findPath, resolveCollision } from '../world/MapData';
 
 export const routes = [
   { name:'西线 · 货运交班', tasks:[3,1,2], start:[-16,12], gate:0, staff:0 },
-  { name:'东线 · 清点回执', tasks:[5,4,0], start:[17,24], gate:1, staff:1 },
+  { name:'东线 · 清点回执', tasks:[5,4,0], start:[19.2,21.35], gate:1, staff:1 },
 ] as const;
 
 /** A separate, untimed training exercise. It borrows a fresh public snapshot

@@ -18,10 +18,12 @@ for (const [role, seconds] of [['custodian', 45], ['civilian', 180], ['civilian'
 }
 
 import { FieldRun } from '../src/core/FieldRun';
+import { isWalkable } from '../src/world/MapData';
 
 for (const line of [0,1] as const) {
   const run=new FieldRun(line);
   const s=run.state, u=s.units[0];
+  ok(isWalkable(u.x,u.z),'start in the open');
   const types=new Set<string>();
   let cancel=false, fail=false;
   const dt=1/30;

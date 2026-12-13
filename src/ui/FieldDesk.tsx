@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { type FieldRun, routes } from '../core/FieldRun';
-import { TASKS, EXITS } from '../world/MapData';
 import { Overlay } from './Overlay';
 import { C, FONT, alpha, enamelPlaque, paperCard, smallLabel, stamp } from './theme';
+
+const stopNames = ['电报机','调度台','信号箱','线路台','登记处','广播塔'];
 
 type Actions = { onStart:(line:0|1)=>void; onClose:()=>void };
 
@@ -32,7 +33,7 @@ export function FieldDesk({onStart,onClose}:Actions) {
           {[...route.tasks, -1].map((stop,j)=><div key={stop} style={{flex:1,position:'relative',paddingTop:10,fontSize:12,
             textAlign:'center',borderTop:'1px solid '+C.paperDark}}>
             <span style={{position:'absolute',top:-5,left:'48%',width:9,height:9,background:j===3?C.warn:C.cream,borderRadius:j===3?0:6}}/>
-            {stop===-1?EXITS[route.gate].label:TASKS[stop].label}
+            {stop===-1?(route.gate?'公路闸':'货运门'):stopNames[stop]}
           </div>)}
         </div>
       </button>)}
@@ -47,7 +48,7 @@ export function FieldReceipt({run,onStart,onClose}:Actions & {run:FieldRun}) {
       <strong>{run.route.name}</strong><span style={stamp(C.rustDark,-5)}>交班完成</span>
     </div>
     <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-      {run.route.tasks.map(i=><span key={i} style={{fontSize:13,padding:6,border:'1px solid '+C.oliveDark,color:C.oliveDark}}>✓ {TASKS[i].label}</span>)}
+      {run.route.tasks.map(i=><span key={i} style={{fontSize:13,padding:6,border:'1px solid '+C.oliveDark,color:C.oliveDark}}>✓ {stopNames[i]}</span>)}
     </div>
     <p style={{background:alpha(C.rule,.38),padding:12,fontFamily:FONT.mono}}>用时 {run.state.time.toFixed(1)} 秒　校验失误 {run.misses} 次</p>
     <div style={{display:'flex',gap:10}}>
