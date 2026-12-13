@@ -13,12 +13,11 @@ export const input = {
   pauseQueued: false,
 };
 
-/** 键盘方向与摇杆合成后的值由 keyboard.ts 维护；此函数在主循环每帧调用一次 */
+// Reused within one update. No consumer retains input between frames.
+const out: Input = { mx:0, mz:0, sprint:false, interact:false, skill1:false, skill2:false };
 export function consumeInput(): Input {
-  const out: Input = {
-    mx: input.mx, mz: input.mz, sprint: input.sprint,
-    interact: input.interactQueued, skill1: input.skill1Queued, skill2: input.skill2Queued,
-  };
+  out.mx=input.mx; out.mz=input.mz; out.sprint=input.sprint;
+  out.interact=input.interactQueued; out.skill1=input.skill1Queued; out.skill2=input.skill2Queued;
   input.interactQueued = false; input.skill1Queued = false; input.skill2Queued = false;
   return out;
 }

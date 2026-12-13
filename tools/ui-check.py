@@ -1,0 +1,89 @@
+"""Exercise real builds with Chromium/Playwright. Pass a local preview URL and a screenshot directory."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import shutil, sys, json
+out=Path(sys.argv[2])
+out.mkdir(parents=True, exist_ok=True)
+errors=[]
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'),
+        args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+    for phone in [False,True]:
+        suffix='-phone' if phone else ''
+        page=browser.new_page(viewport=({'width':390,'height':844} if phone else {'width':1280,'height':720}),has_touch=phone)
+        page.set_default_timeout(30000)
+        page.on('console',lambda m:errors.append(m.text[:800]) if m.type=='error' else None)
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.add_init_script("""
+          localStorage.setItem('eev.settings.v1',JSON.stringify({quality:'medium'}));
+          window.ctxs=[];
+          window.AudioContext=class extends AudioContext { constructor(...args){ super(...args); ctxs.push(this) } };
+          window.engines={};
+          for(const func of ['createConvolver','createStereoPanner','createBufferSource']){
+            const method=AudioContext.prototype[func];
+            AudioContext.prototype[func]=function(...args){
+              engines[func]=(engines[func]||0)+1;
+              return method.apply(this,args);
+            }
+          }
+        """)
+        page.goto(sys.argv[1])
+        def click(text):
+            el=page.get_by_text(text,exact=True).last
+            if phone:el.tap()
+            else:el.click()
+        def shot(name):
+            if name in ('routes','telegraph','settings','briefing'):
+                page.locator('dialog[open]').wait_for()
+            page.wait_for_timeout(900)
+            targets=page.evaluate("""() => Array.from(document.querySelectorAll(
+              document.querySelector('dialog[open]')?'dialog[open] button, dialog[open] input':'button, input'
+            )).flatMap(el=>{
+              let {width:w,height:h}=el.getBoundingClientRect();
+              return w>0 && h>0 && (w<43.98 || h<43.98)?[[el.innerText||el.getAttribute('aria-label'),w,h]]:[];
+            })""")
+            print(name,suffix,'small targets',targets,'errors',errors,flush=True)
+            if targets:errors.append(str(targets))
+            page.screenshot(path=str(out/('after-'+name+suffix+'.png')))
+        page.get_by_text('站区实习',exact=True).wait_for()
+        if phone:shot('menu')
+        click('电报校验')
+        shot('telegraph')
+        click('开始练习')
+        if phone:click('按下电键')
+        else:page.keyboard.press('e')
+        page.get_by_text('准备下一字',exact=True).wait_for()
+        click('返回')
+        click('站区实习')
+        shot('routes')
+        page.locator('dialog button').filter(has_text='东线' if phone else '西线').click()
+        page.wait_for_function("document.querySelector('[aria-label=暂停]') !== null")
+        shot('field')
+        if phone:
+            page.get_by_label('暂停',exact=True).tap()
+        else:
+            page.keyboard.down('w'); page.wait_for_timeout(700); page.keyboard.up('w')
+            page.keyboard.press('Escape')
+        page.get_by_text('行动暂停',exact=True).wait_for()
+        page.locator('dialog').get_by_text('设置',exact=True).click()
+        click('闪烁与闪光'); click('镜头震动')
+        settings=page.evaluate("JSON.parse(localStorage.getItem('eev.settings.v1'))")
+        assert settings['flashes']==False and settings['shake']==False
+        if phone: shot('settings')
+        click('完成')
+        click('继续')
+        page.locator('dialog[open]').wait_for(state='hidden')
+        page.get_by_label('暂停',exact=True).click()
+        click('退出行动')
+        click('以监护者身份巡查' if phone else '以平民身份行动')
+        if phone:shot('briefing')
+        click('开始行动')
+        page.get_by_label('暂停',exact=True).wait_for()
+        shot('start')
+        sound=page.evaluate('()=>({engines,contexts:ctxs.map(c=>c.state)})')
+        print('Audio',sound,flush=True)
+        assert 'running' in sound['contexts'] and sound['engines'].get('createConvolver',0)>=3
+        page.close()
+    browser.close()
+print(json.dumps(errors,ensure_ascii=False))
+assert not errors

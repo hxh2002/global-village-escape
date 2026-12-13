@@ -16,3 +16,29 @@ for (const [role, seconds] of [['custodian', 45], ['civilian', 180], ['civilian'
   }
   console.log(role, seconds, 'zero-step redraw OK');
 }
+
+import { FieldRun } from '../src/core/FieldRun';
+
+for (const line of [0,1] as const) {
+  const run=new FieldRun(line);
+  const s=run.state, u=s.units[0];
+  const types=new Set<string>();
+  let cancel=false, fail=false;
+  const dt=1/30;
+  for (let i=0;i<60*30 && s.phase!=='ended';i++) {
+    const t=run.target;
+    const walk=Math.hypot(t.x-u.x,t.z-u.z)>1.34;
+    const controls={...input};
+    if (walk) {
+      controls.mx=Math.sin(run.bearing); controls.mz=-Math.cos(run.bearing);
+    } else if(s.skillCheck) {
+      if(!cancel) { controls.mx=1; cancel=true; }
+      else if(!fail) { controls.interact=true; fail=true; }
+      else controls.interact=s.skillCheck.t>=s.skillCheck.z0;
+    } else if(u.action==='idle') controls.interact=true;
+    run.update(dt, controls);
+    run.drainEvents().forEach(e=>types.add(e.type));
+  }
+  console.log(run.route.name, s.tasksDone, run.misses, s.phase, s.time.toFixed(1), [...types]);
+  ok(s.phase==='ended' && s.tasksDone===3 && run.misses===1 && cancel && types.has('gateOpen'), 'route should be navigable');
+}

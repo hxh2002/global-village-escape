@@ -15,6 +15,8 @@ import { consumeInput, attachKeyboard, input } from './core/InputState';
 import { getSettings, subscribeSettings } from './core/Settings';
 import { AudioEngine } from './audio/AudioEngine';
 import { MainMenu } from './ui/MainMenu';
+import { FieldRun } from './core/FieldRun';
+import { FieldReceipt } from './ui/FieldDesk';
 import { GameHUD } from './ui/GameHUD';
 import { LoadingScreen, Briefing, PauseMenu, SettingsPanel, ResultScreen } from './ui/Screens';
 import { PerfOverlay } from './ui/PerfOverlay';
@@ -27,12 +29,13 @@ const NO_INPUT = { mx: 0, mz: 0, sprint: false, interact: false, skill1: false, 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<GameView | null>(null);
-  const logicRef = useRef<GameLogic | null>(null);
+  const logicRef = useRef<GameLogic | FieldRun | null>(null);
   const audioRef = useRef<AudioEngine | null>(null);
   const training = useRef(false);
   const screenRef = useRef<Screen>('menu');
   const pausedRef = useRef(false);
 
+  const [run, setRun] = useState<FieldRun | null>(null);
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<Screen>('menu');
   const [role, setRole] = useState<Role>('civilian');
@@ -110,20 +113,27 @@ export default function App() {
           if (g.getState().phase === 'ended') attract();
         } else if (playing) {
           const raw = consumeInput();
-          const [wx, wz] = GameView.screenToWorld(raw.mx, raw.mz);
-          g.update(dt, { ...raw, mx: wx, mz: wz });
+          GameView.orientInput(raw);
+          g.update(dt, raw);
         } else consumeInput();
 
         const st = g.getState();
         view.frame(playing || sc === 'menu' || sc === 'briefing' ? dt : 0, st, g.drainEvents(), elapsed);
 
+        if (g instanceof FieldRun) g.events.length=0;
         const a = audioRef.current;
-        if (a) { a.setThreat(sc === 'game' ? st.threat : 0); a.setTension(sc === 'game' ? st.tasksDone / st.tasksNeeded : 0.15); }
+        let danger=st.threat;
+        if (a && playing && st.units.find(u=>u.isLocal)?.role==='custodian') {
+          const guard=st.units.find(u=>u.isLocal)!;
+          for(const u of st.units) if(u.visible && !u.hidden && (u.state==='healthy'||u.state==='injured') && u.role==='civilian')
+            danger=Math.max(danger,1-Math.hypot(u.x-guard.x,u.z-guard.z)/10);
+        }
+        if (a) { a.setThreat(playing ? danger : 0); a.setTension(sc === 'game' ? st.tasksDone / st.tasksNeeded : 0.15); }
 
         if (sc === 'game') {
           hudAcc += dt;
-          if (hudAcc > 1 / 15 || st.skillCheck) { hudAcc = 0; setHud(st); }
-          if (st.phase === 'ended') { setHud(st); a?.endSting(st.outcome === (st.units.find(u => u.isLocal)?.role === 'custodian' ? 'custodian_win' : 'civilian_win')); setScreen('result'); }
+          if (hudAcc > 1 / 15 || st.skillCheck) { hudAcc = 0; setHud(g instanceof FieldRun ? {...st} : st); }
+          if (st.phase === 'ended') { setHud(st); a?.endSting(g instanceof FieldRun || st.outcome === (st.units.find(u => u.isLocal)?.role === 'custodian' ? 'custodian_win' : 'civilian_win')); setScreen('result'); }
         }
       };
       view.precompile(logicRef.current!.getState()).catch(console.warn).then(() => {
@@ -144,8 +154,20 @@ export default function App() {
   }, []);
 
   // ── 流程控制 ──────────────────────────────────────────────────────
+  const startField = useCallback((line:0 | 1) => {
+    const view=viewRef.current;
+    if(!view)return;
+    const session = new FieldRun(line);
+    logicRef.current=session;
+    view.setMode('play'); view.newMatch(session.state); view.resize();
+    input.mx=input.mz=0; input.sprint=false; consumeInput();
+    setRun(session); setHud(session.state); setPaused(false); setScreen('game');
+    screenRef.current='game';
+  }, []);
+
   const startMatch = useCallback((r: Role, auto = false, seed?: number, ff = 0) => {
     const view = viewRef.current; if (!view) return;
+    setRun(null);
     const g = new GameLogic(r, seed, auto);
     for (let i = 0; i < Math.min(600, ff) * 30; i++) {
       g.update(1 / 30, NO_INPUT);
@@ -162,7 +184,7 @@ export default function App() {
     const view = viewRef.current; if (!view) return;
     const g = new GameLogic('civilian', Math.floor(Math.random() * 1e5), true);
     logicRef.current = g; view.setMode('attract'); view.newMatch(g.getState()); view.resize();
-    setPaused(false); setScreen('menu');
+    setRun(null); setPaused(false); setScreen('menu');
   }, []);
 
   const click = () => audioRef.current?.uiClick();
@@ -175,11 +197,12 @@ export default function App() {
 
       {!error && !ready && <LoadingScreen />}
       {ready && <>
-      {screen === 'menu' && <MainMenu onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen === 'menu' && <MainMenu onField={startField} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); startMatch(role); }} onBack={() => { click(); setScreen('menu'); }} />}
-      {screen === 'game' && hud && <GameHUD state={hud} onPause={() => { click(); setPaused(true); }} />}
+      {screen === 'game' && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
-      {screen === 'result' && hud && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role); }} onMenu={() => { click(); toMenu(); }} />}
+      {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
+      {screen === 'result' && hud && !run && <ResultScreen state={hud} onRetry={() => { click(); startMatch(role); }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel onClose={() => { click(); setShowSettings(false); }} />}
       </>}
       <PerfOverlay renderer={glRenderer} />

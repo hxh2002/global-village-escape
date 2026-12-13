@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { FrameMeter } from './FrameMeter';
 import { PLATFORM } from '../world/MapData';
-import type { MatchState, GameEvent, Unit } from './GameLogic';
+import type { MatchState, GameEvent, Unit, Input } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
@@ -187,7 +187,8 @@ export class GameView {
     if (this.mode === 'attract') this.focus.set(TOUR[0][0],0,TOUR[0][1]);
     const me = st.units.find(u => u.isLocal);
     if (me && this.mode === 'play') { this.focus.set(me.x, 0, me.z); this.focusVel.set(0, 0, 0); }
-    this.post.state.flash = 0; this.post.state.staticI = 0; this.shake = 0;
+    this.post.state.flash = this.post.state.staticI = this.post.state.desat = 0;
+    this.shake = this.lanternK = 0;
   }
   setAudio(a: AudioEngine | null) { this.audio = a; }
 
@@ -227,9 +228,10 @@ export class GameView {
   }
 
   /** 屏幕方向输入 → 世界方向（相机有偏航角） */
-  static screenToWorld(mx: number, mz: number): [number, number] {
+  static orientInput(input: Input) {
+    const { mx, mz } = input;
     const c = Math.cos(CAM_YAW), s = Math.sin(CAM_YAW);
-    return [c * mx + s * mz, -s * mx + c * mz];
+    input.mx=c * mx + s * mz; input.mz=-s * mx + c * mz;
   }
 
   // ── 每帧 ──────────────────────────────────────────────────────────
