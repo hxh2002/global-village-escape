@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { brushTexture } from './Brush';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Quality, Settings } from '../core/Settings';
@@ -19,10 +20,13 @@ function pigmentLUT() {
   for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const r = x / 31, g = y / 31, b = z / 31;
     const l = .213 * r + .715 * g + .072 * b;
-    const cool = (1 - l) ** 3, gold = l * l;
-    a[i++] = Math.min(255, 255 * (.99 * r + .028 * cool + .024 * gold));
-    a[i++] = Math.min(255, 255 * (.99 * g + .052 * cool + .006 * gold));
-    a[i++] = Math.min(255, 255 * (.974 * b + .085 * cool - .016 * gold * b));
+    // 午夜蓝的暗部，青色半调，保住琥珀灯和纸面上的高光。
+    const blue = THREE.MathUtils.clamp((b-r)*4.5+.3,0,1);
+    const shadow = (1-l)**3;
+    const jade = blue*Math.max(0,1-3.3*Math.abs(l-.42));
+    a[i++] = 255*THREE.MathUtils.clamp(1.06*r-.046*blue+.032*shadow,0,1);
+    a[i++] = 255*THREE.MathUtils.clamp(1.12*g-.082+.049*jade+.013*shadow,0,1);
+    a[i++] = 255*THREE.MathUtils.clamp(1.07*b+.035*blue+.02*shadow-.08*(1-blue),0,1);
     a[i++] = 255;
   }
   const t = new THREE.Data3DTexture(a, n, n, n);
@@ -71,7 +75,7 @@ void main(){
 }`;
 
 const GRADE = `
-uniform sampler2D src, depthMap, glow, meter, vision, shelter;
+uniform sampler2D src, depthMap, glow, meter, vision, shelter, brush;
 uniform highp sampler3D lut;
 uniform mat4 invVP, vp;
 uniform int steps;
@@ -80,7 +84,7 @@ uniform vec4 rect, lights[5];
 uniform vec3 hues[5];
 uniform vec2 texel;
 uniform float time, bloom, flash, distant, threat, dim, saturation, vignette;
-uniform bool hasVision, autoEV, palette, outline, grain, crt, dither, cheap, dynamicNoise;
+uniform bool lighting, hasVision, autoEV, palette, outline, grain, crt, dither, cheap, dynamicNoise;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
 float field(vec2 p){
   vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -119,6 +123,37 @@ vec3 wetStreet(vec3 c, vec3 p, vec2 uv, float z, float cover){
   }
   return c;
 }
+// 月光沿屋顶投射，雨后石板的水平笔触打碎灯光倒影。
+vec3 paint(vec3 c,vec3 p,float cover){
+  vec2 plane=p.xz+vec2(.38,-.63)*p.y;
+  vec3 dab=texture2D(brush,plane*.19).rgb;
+  vec3 impasto=texture2D(brush,plane*.064+vec2(.13,.71)).rgb;
+  float dry=dot(vec2(dab.r,impasto.r)-.5,vec2(.29,.20));
+  c*=max(.42,1.+dry+.125*(dab.b-.45));
+  if(!lighting)return c;
+  float sky=1.-cover;
+  vec2 ridge=vec2(plane.x+.35*plane.y,plane.y-.35*plane.x);
+  float shaft=field(vec2(ridge.x*.34-time*.031,ridge.y*.058));
+  float light=smoothstep(.49,.87,shaft+dry*.17);
+  float stroke=max(0.,impasto.g*1.14+dab.b*.58-.69);
+  c*=.71+.68*light;
+  c+=sky*light*vec3(.002,.033,.042)*(.34+stroke*.4);
+  if(p.y>-.01 && p.y<.03 && sky>.25){
+    float wet=smoothstep(.53,.81,field(plane*.44+4.)+.1*(impasto.r-.5));
+    vec3 glint=vec3(.023,.139,.185)*light*smoothstep(.005,.011,p.y);
+    // The reflected virtual bulb is below the road. Project toward
+    // the eye until the ray meets the water plane.
+    for(int i=0;i<5;i++){
+      vec2 d=p.xz-lights[i].xz-ray.xz*lights[i].y/ray.y;
+      float dx=dot(d,vec2(.929,.371))+.44*(impasto.g-.5);
+      float dz=dot(d,vec2(-.371,.929));
+      float spec=max(0.,1.-dx*dx*.94-dz*dz*.09);
+      glint+=hues[i]*lights[i].w*spec*spec*1.28;
+    }
+    c+=glint*sky*(.13+wet*.73)*(.13+stroke);
+  }
+  return c;
+}
 vec3 air(vec3 c,vec3 p,float cover){
   // Integrate exp(-height/H) along the orthographic sightline, from the
   // visible surface to the top of the mist. The emitter response is integrated
@@ -128,7 +163,7 @@ vec3 air(vec3 c,vec3 p,float cover){
   vec2 q=(p.xz+ray.xz*1.4)*vec2(.16,.24)+vec2(time*.035,time*.012);
   float density=(.014+.039*field(q))*(1.+.56*field(q*2.13+9.))*(1.-.84*cover);
   float optical=density*(exp(-h*.53)-exp(-3.604))/(.53*ray.y);
-  vec3 sky=vec3(.032,.116,.168)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
+  vec3 sky=vec3(.009,.052,.139)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
   vec3 fog=mix(c,sky,1.-exp(-max(0.,optical)));
   if(!cheap && extent>0.){
     for(int i=0;i<5;i++){
@@ -137,7 +172,7 @@ vec3 air(vec3 c,vec3 p,float cover){
       float integral=(atan((extent-t)/b)+atan(t/b))/b;
       float fade=1.-smoothstep(1.,6.,b);
       float alt=exp(-max(0.,h+ray.y*clamp(t,0.,extent))*.31);
-      fog+=hues[i]*(lights[i].w*density*integral*fade*alt*.24);
+      fog+=hues[i]*(lights[i].w*density*integral*fade*alt*.62);
     }
   }
   return fog;
@@ -145,8 +180,11 @@ vec3 air(vec3 c,vec3 p,float cover){
 void main() {
   vec2 mid=v-.5;
   vec2 uv=crt?v+mid*dot(mid,mid)*.042:v;
-  float z=texture2D(depthMap,uv).r;
-  vec4 world=invVP*vec4(uv*2.-1.,z*2.-1.,1.);
+  // Depth is nearest-filtered. Unproject the same source texel centre at
+  // every render scale or the height mask bands across level surfaces.
+  vec2 pixelUV=(floor(uv/texel)+.5)*texel;
+  float z=texture2D(depthMap,pixelUV).r;
+  vec4 world=invVP*vec4(pixelUV*2.-1.,z*2.-1.,1.);
   vec3 p=world.xyz/world.w;
   vec3 c=max(vec3(0.),texture2D(src,uv).rgb);
   if(outline) {
@@ -156,7 +194,8 @@ void main() {
     c*=1.-.34*smoothstep(.0016,.006,z-s);
   }
   float cover=texture2D(shelter,p.xz/64.+.5).r*(1.-smoothstep(2.6,3.45,p.y));
-  c=wetStreet(c,p,uv,z,cover);
+  c=wetStreet(c,p,pixelUV,z,cover);
+  if(palette)c=paint(c,p,cover);
   c=air(c,p,cover);
   if(bloom>0.)c+=texture2D(glow,uv).rgb*bloom;
   if(hasVision) {
@@ -191,6 +230,7 @@ export class PostFX {
   private readonly quad = new FullScreenQuad();
   private readonly smaa = new SMAAPass(1, 1);
   private readonly lut = pigmentLUT();
+  private readonly brush = brushTexture();
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly color = new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});
   private readonly blur: THREE.WebGLRenderTarget[];
@@ -198,7 +238,7 @@ export class PostFX {
   private readonly adapt = shader(METER,{src:{value:null}, previous:{value:null},blend:{value:1}});
   private readonly blurPass = shader(BLUR, { src:{value:null},texel:{value:new THREE.Vector2()},up:{value:false},extract:{value:false} });
   private readonly grade = shader(GRADE, {
-    shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
+    brush:{value:this.brush},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
@@ -231,6 +271,7 @@ export class PostFX {
 
   configure(s: Settings) {
     const u=this.grade.uniforms;
+    u.lighting.value=s.lights;
     u.palette.value=s.palette; u.grain.value=s.grain; u.crt.value=s.crt;
     u.outline.value=s.outline; u.dither.value=s.dither; u.dynamicNoise.value=s.flashes;
     if(u.autoEV.value !== s.autoExposure) this.fresh=true;
@@ -293,7 +334,7 @@ export class PostFX {
       u.meter.value=this.history[this.historyIndex].texture;
       this.fresh=false;
     }
-    u.bloom.value=this.bloom?.085:0;
+    u.bloom.value=this.bloom?.23:0;
     if(this.bloom) {
       const b=this.blurPass.uniforms, depth=this.quality==='high'?3:2;
       let src=this.scene;
@@ -317,7 +358,7 @@ export class PostFX {
   }
 
   dispose() {
-    this.smaa.dispose(); this.quad.dispose(); this.lut.dispose();
+    this.smaa.dispose(); this.quad.dispose(); this.lut.dispose(); this.brush.dispose();
     this.scene.depthTexture?.dispose();
     for(const res of [this.scene,this.color,...this.history,...this.blur,this.grade,this.adapt,this.blurPass])res.dispose();
   }

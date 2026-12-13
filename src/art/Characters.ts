@@ -34,7 +34,7 @@ export interface Outfit {
 }
 
 export const OUTFITS: Outfit[] = [
-  { kind: 'librarian',  skin: 0xD9AE88, hair: 0x2A1E14, top: 0xE1C792, topDark: 0x927657, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xA34A37 },
+  { kind: 'librarian',  skin: 0xD9AE88, hair: 0x2A1E14, top: 0x327789, topDark: 0x153153, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xf13225 },
   { kind: 'telegraph',  skin: 0xB88462, hair: 0x6E3324, top: 0x809477, topDark: 0x425C54, pants: 0x3E3226, shoes: 0x241A12, accent: 0xE1B65B },
   { kind: 'watchmaker', skin: 0xD4A27A, hair: 0x9A968E, top: 0xC69867, topDark: 0x67473A, pants: 0x4A4032, shoes: 0x2A1E12, accent: 0xA45D48 },
   { kind: 'medic',      skin: 0x9C6A4C, hair: 0x18120E, top: 0xD8DFCE, topDark: 0x678D89, pants: 0x2C2F36, shoes: 0x16181C, accent: 0x78B8B5 },
@@ -167,7 +167,7 @@ export class CharacterRig {
     const topD = { color: o.topDark, rough: 0.86 };
     const pants = { color: o.pants, rough: 0.9 };
     const dark = { color: o.shoes, rough: 0.6 };   // 鞋 / 腰带 / 眼睛 / 镜框共用一个深色
-    const acc = { color: o.accent, rough: 0.6, metal: isTel ? 0.6 : 0 };
+    const acc = { color: o.accent, light: isLib ? .53 : 0, rough: 0.6, metal: isTel ? 0.6 : 0 };
     const book = isLib ? { color: 0x6a2e28, rough: 0.8 } : null;
     const paper = isLib || isTel ? { color: 0xE8DFC8, rough: 0.9 } : null;
     const leather = isWatch ? { color: 0x5a3e26, rough: 0.7 }
@@ -334,12 +334,12 @@ export class CharacterRig {
       tk.taper(acc, 0.31, 0.424, 0.106, 0.275, 0.36, 0, 0.603, 0.005, 0, 0, -0.068, 0.21);
       tk.box(acc, 0.13, 0.06, 0.05, 0.075, 0.565, 0.125);
       const t1 = this.addSway(pivot(this.torso, [0.13, 0.57, -0.16]), { k: 55, c: 6, back: 0.59, gait: 0.1, idle: 0.03, wind: 2.1 });
-      new Kit(t1.obj, this.parts).box(acc, 0.12, 0.25, 0.035, 0, -0.12, -0.025);
-      const t2 = this.addSway(pivot(t1.obj, [0, -0.24, 0]), { k: 38, c: 5, back: 0.25, gait: 0.14, idle: 0.04, wind: 2.6, parent: t1, chain: 0.6 });
+      new Kit(t1.obj, this.parts).box(acc, 0.17, 0.38, 0.045, 0, -0.185, -0.025);
+      const t2 = this.addSway(pivot(t1.obj, [0, -0.36, 0]), { k: 38, c: 5, back: 0.25, gait: 0.14, idle: 0.04, wind: 2.6, parent: t1, chain: 0.6 });
       new Kit(t2.obj, this.parts)
-        .box(acc, 0.115, 0.20, 0.03, 0, -0.1, -0.025)
-        .box(acc, 0.03, 0.06, 0.028, -0.022, -0.22, -0.025)                   // 末端分叉
-        .box(acc, 0.03, 0.06, 0.028, 0.022, -0.22, -0.025);
+        .box(acc, 0.15, 0.32, 0.04, 0, -0.16, -0.025)
+        .box(acc, 0.05, 0.09, 0.028, -0.04, -0.33, -0.025)                   // 末端分叉
+        .box(acc, 0.05, 0.09, 0.028, 0.04, -0.33, -0.025);
       const hem = this.addSway(pivot(this.hips, [0, 0.06, 0]), { k: 70, c: 9, back: 0.06, gait: 0.06, idle: 0.012 });
       new Kit(hem.obj, this.parts)
         .box(top, 0.4, 0.18, 0.03, 0, -0.09, -0.115)                     // 开衫下摆：前面敞开

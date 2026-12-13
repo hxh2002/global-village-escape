@@ -89,7 +89,7 @@ export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void;
           </div>
           <div style={{ padding: wide ? '6px 12px' : '8px 20px 14px' }}>
             {civ ? <>
-              <Field k="接近" v={`${move}移动。沿方向牌寻找设施，停下后${interact}，移动会中断操作。`} />
+              <Field k="接近" v={`${move}移动。沿右上角罗盘寻找设施，停下后${interact}，移动会中断操作。`} />
               <Field k="校验" v={`指针进入黄区时再${interact}。失误会发出声响。静电增强时，留意周围的监护者。`} />
               <Field k="脱身" v={touch?'面向空地投响片，靠矮墙翻越。有人倒地或被拘束时可派人救援。':'Q 向前投响片，V 越矮墙。R 派人救援，再按亲自去救。离场后 F 快进。'} />
               <Field k="离站" v="六处设施中完成四处，再到出口拉闸 12 秒。解救受困的队友，至少三人撤离才能取胜。" />
@@ -197,7 +197,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>画面风格</div>
           <Toggle label="像素栅格" note="保留低分辨率的像素边缘" value={s.pixel} onChange={v => updateSettings({ pixel: v })} />
           <Toggle label="深度描边" note="沿物体轮廓勾一圈深色线" value={s.outline} onChange={v => updateSettings({ outline: v })} />
-          <Toggle label="雨夜调色" note="冷青色阴影与暖色灯光" value={s.palette} onChange={v => updateSettings({ palette: v })} />
+          <Toggle label="雨夜油彩" note="世界笔触、靛蓝阴影与琥珀灯光" value={s.palette} onChange={v => updateSettings({ palette: v })} />
           <Toggle label="去色带" note="用细微噪点平滑明暗过渡" value={s.dither} onChange={v => updateSettings({ dither: v })} />
           <Toggle label="显像管效果" note="扫描线与轻微桶形畸变" value={s.crt} onChange={v => updateSettings({ crt: v })} />
           <Toggle label="胶片颗粒" value={s.grain} onChange={v => updateSettings({ grain: v })} />

@@ -44,9 +44,15 @@ function Insert({scene,morning}:{scene:Shot['scene'];morning:boolean}){
     <defs>
       <radialGradient id="desk"><stop stopColor="#c38145"/><stop offset=".45" stopColor="#683e29"/><stop offset="1" stopColor="#0d1921"/></radialGradient>
       <radialGradient id="bulb"><stop stopColor="#fff6ca"/><stop offset=".28" stopColor="#ed9a42" stopOpacity=".6"/><stop offset="1" stopColor="#f8a334" stopOpacity="0"/></radialGradient>
-      <pattern id="wood" width="311" height="71" patternUnits="userSpaceOnUse"><path d="M0 3H311M0 8H311M26 42L111 46H271M90 66H186M140 16L294 18" stroke="#120e12" fill="none" opacity=".3" strokeWidth="2"/></pattern>
+      <linearGradient id="paper" x2=".8" y2="1">
+        <stop stopColor="#fff0c4"/><stop offset=".55" stopColor="#f3d49a"/><stop offset="1" stopColor="#bd9363"/>
+      </linearGradient>
+      <linearGradient id="binding" x2="1" y2=".35">
+        <stop stopColor="#122135"/><stop offset=".07" stopColor="#327077"/><stop offset=".11" stopColor="#182734"/>
+        <stop offset=".19" stopColor="#1d5259"/><stop offset="1" stopColor="#081e2b"/>
+      </linearGradient>
     </defs>
-    <rect width="1200" height="740" fill="url(#desk)"/><rect width="1200" height="740" fill="url(#wood)"/>
+    <rect width="1200" height="740" fill="url(#desk)" opacity=".12"/>
     {tape?<g>
       <rect x="327" y="118" width="546" height="325" rx="27" fill="#08141c" stroke="#b7874c" strokeWidth="6"/>
       <rect x="359" y="146" width="482" height="264" rx="12" fill="#233038" stroke="#735339" strokeWidth="4"/>
@@ -63,16 +69,20 @@ function Insert({scene,morning}:{scene:Shot['scene'];morning:boolean}){
           <circle cx={16*i} cy="397" r="2.7"/><circle cx={16*i} cy={i%3===0||i%7===2?378:413} r="5.1"/>
         </g>)}
       </g>
-      <text x="600" y="484" fill="#f8d69b" fontSize="24" fontFamily="monospace" textAnchor="middle" letterSpacing="7">0719 / 21:06</text>
+      <rect x="461" y="451" width="278" height="45" rx="3" stroke="#ddae66" fill="#081926"/>
+      <text x="600" y="482" fill="#ffe69b" fontSize="24" fontFamily="monospace" textAnchor="middle" letterSpacing="7">0719 / 21:06</text>
     </g>:<>
       <g transform="rotate(-9 600 340)">
         <rect x="343" y="100" width="509" height="377" rx="10" fill="#101c23"/>
-        <rect x="330" y="78" width="505" height="374" rx="6" fill="#293c39" stroke="#493426" strokeWidth="6"/>
+        <rect x="330" y="78" width="505" height="374" rx="6" fill="url(#binding)" stroke="#493426" strokeWidth="6"/>
         <rect x="354" y="97" width="457" height="332" fill="none" stroke="#b89860" strokeWidth="3"/>
         <path d="M387 81V449" stroke="#101a20" strokeWidth="7"/>
       </g>
       <g className="ns-card" fill="#352517">
-        <rect x="421" y="126" width="358" height="341" fill="#e6c993"/>
+        <path fill="#050c19" opacity=".58" d="M430 136h358v342H430z"/>
+        <path fill="url(#paper)" d="M421 126h358v341H421z"/>
+        <path stroke="#84522f" fill="none" opacity=".48" d="M429 134h342v325H429z"/>
+        <circle cx="600" cy="142" r="5" fill="#182734" stroke="#ca995e" strokeWidth="3"/>
         <path d="M440 210H758M440 266H758M440 322H758M440 378H758M440 434H758M547 211V434" stroke="#855038" fill="none"/>
         <text x="600" y="187" textAnchor="middle" fontSize="31" letterSpacing="13">借阅记录</text>
         <g fontSize="21">
@@ -128,7 +138,7 @@ export function StoryFilm({kind,actor,state,done,cue}:{kind:Film;actor:Investiga
   });
   const empty=kind==='morning'&&state?.units[0].state!=='escaped';
   return <section className={'ns-film'+(paused?' is-paused':'')} role="dialog" aria-label="夜班车 · 过场">
-    <div key={i} className="ns-shot">
+    <div key={i} className={'ns-shot'+(shot.scene==='platform'||shot.scene==='day'?'':' ns-desk')}>
       {shot.scene==='platform'||shot.scene==='day'?<Platform depart={kind==='opening'} dawn={shot.scene==='day'} empty={empty}/>:<Insert scene={shot.scene} morning={kind==='morning'}/>}
     </div>
     <header className="ns-row"><span>{shot.place}</span>

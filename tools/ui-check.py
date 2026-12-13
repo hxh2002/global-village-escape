@@ -36,6 +36,19 @@ with sync_playwright() as pw:
             if name in ('routes','telegraph','settings','locked'):
                 page.locator('dialog[open]').wait_for()
             page.wait_for_timeout(900)
+            if name in ('start','field'):
+                nav=page.get_by_label('任务与方向')
+                nav.get_by_role('img',name='朝屏幕',exact=False).wait_for()
+                assert nav.locator('.fg-destination').count()==1
+                bounds=nav.bounding_box()
+                size=page.viewport_size
+                assert bounds['y']<35 and 0<=size['width']-bounds['x']-bounds['width']<35
+                assert bounds['y']+bounds['height']<size['height']*.45
+                people=page.locator('.fg-people').bounding_box()
+                assert people['x']+people['width']<bounds['x']
+                if name=='start':
+                    nav.get_by_text('核对客运名册',exact=True).wait_for()
+                    assert nav.locator('.fg-help').count()==1
             targets=page.evaluate("""() => Array.from(document.querySelectorAll(
               document.querySelector('dialog[open]')?'dialog[open] button, dialog[open] input':'button, input'
             )).flatMap(el=>{
@@ -90,7 +103,7 @@ with sync_playwright() as pw:
         page.get_by_text('核对客运名册', exact=True).wait_for()
         page.get_by_label('剩余时间 08:00').wait_for()
         page.get_by_role('button',name='投响片').click()
-        page.get_by_text('响片已投出',exact=False).wait_for()
+        page.get_by_label('任务与方向').get_by_text('响片已投出',exact=False).wait_for()
         sound=page.evaluate('()=>({engines,contexts:ctxs.map(c=>c.state)})')
         print('Audio',sound,flush=True)
         assert 'running' in sound['contexts'] and sound['engines'].get('createConvolver',0)>=3

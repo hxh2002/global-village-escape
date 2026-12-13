@@ -1,7 +1,8 @@
 import { memo, useId } from 'react';
+import valley from '../art/plates/valley.webp';
 import { useOrientation } from './useOrientation';
 
-// 站台分景。标题、出发和天亮使用同一地点，不同光照、列车位置和人物状态。
+// 站台分景。出发、清晨和结案使用同一地点，不同光照、列车位置和人物状态。
 export const Platform=memo(function Platform({depart=false,dawn=false,empty=false}:{depart?:boolean;dawn?:boolean;empty?:boolean}){
   const key=useId().replace(/:/g,'');
   const id=(s:string)=>key+s;
@@ -15,14 +16,18 @@ export const Platform=memo(function Platform({depart=false,dawn=false,empty=fals
         <stop offset=".56" stopColor={dawn?'#ffd798':'#82a3a1'}/><stop offset=".75" stopColor="#314e54"/>
       </linearGradient>
       <linearGradient id={id('coat')} x2=".93" y2=".38">
-        <stop stopColor="#ffc17d"/><stop offset=".09" stopColor="#bb7548"/><stop offset=".38" stopColor="#79523f"/>
-        <stop offset=".75" stopColor="#43373a"/><stop offset="1" stopColor="#212731"/>
+        <stop stopColor="#ffc17d"/><stop offset=".09" stopColor="#bb7548"/><stop offset=".38" stopColor="#284558"/>
+        <stop offset=".75" stopColor="#132638"/><stop offset="1" stopColor="#212731"/>
       </linearGradient>
       <linearGradient id={id('road')} x2=".06" y2="1">
         <stop stopColor="#376069"/><stop offset=".37" stopColor="#122f3a"/><stop offset="1" stopColor="#061520"/>
       </linearGradient>
       <radialGradient id={id('haze')}><stop stopColor="#ffd996" stopOpacity=".97"/><stop offset=".28" stopColor="#f9a855" stopOpacity=".45"/><stop offset="1" stopColor="#faa15f" stopOpacity="0"/></radialGradient>
-      <radialGradient id={id('moon')}><stop stopColor="#faf1c2"/><stop offset=".33" stopColor="#feefd2" stopOpacity=".43"/><stop offset="1" stopColor="#8dd9df" stopOpacity="0"/></radialGradient>
+      <linearGradient id={id('hour')} x2="0" y2="1">
+        <stop stopColor={dawn?'#ffd1ba':'#010336'} stopOpacity={dawn?.05:.45}/>
+        <stop offset=".61" stopColor={dawn?'#ff894b':'#073273'} stopOpacity={dawn?.29:.12}/>
+        <stop offset="1" stopColor={dawn?'#ffc272':'#07122a'} stopOpacity=".83"/>
+      </linearGradient>
       <pattern id={id('rain')} width="191" height="190" patternUnits="userSpaceOnUse">
         <path d="M10 0L1 34M111 67l-6 25m59 33-9 39M82 103l-5 19M38 162l-5 20M140 12l-4 19M59 31l-8 36" stroke="#b3d5d4" strokeWidth="1.35" opacity=".32"/>
       </pattern>
@@ -46,14 +51,8 @@ export const Platform=memo(function Platform({depart=false,dawn=false,empty=fals
       </g>
     </defs>
     <rect width="1600" height="900" fill={paint('sky')}/>
-    <circle cx="978" cy="256" r="233" fill={paint('moon')}/>
-    <circle cx="978" cy="256" r="69" fill="#fff0ca" opacity=".92"/>
-    <g fill="#446574" opacity=".46">
-      <path d="M0 266L266 211 392 235 501 201 668 217 736 250 828 247 988 273 720 271 450 292 0 300ZM875 298L973 281 1067 288 1202 244 1349 264 1600 175V298Z"/>
-      <path d="M1010 218l159-25 32 7 92-21 190 9-40 25-160-4z"/>
-    </g>
-    <path d="M0 389L240 327 378 372 479 348 521 388 679 357 750 384 843 364 941 415 1064 372 1203 409 1432 318 1526 370 1600 355V590H0Z" fill="#304d5a"/>
-    <path d="M0 466L236 386 397 427 625 393 850 446 1000 415 1101 439 1220 396 1370 425 1600 392V560H0Z" fill="#193843"/>
+    <image href={valley} x="-255" y="-123" width="1870" height="1053" preserveAspectRatio="xMidYMid slice"/>
+    <rect width="1600" height="530" fill={paint('hour')}/>
     <g fill="#17323d" stroke="#1a3540" strokeWidth="5">
       <path d="M380 480V398H575V412H670V492M711 467V245H729V453M813 464V388H943V474"/>
       <path d="M620 487L659 156 700 487M637 294h43M645 241h28M636 331h47m-44-13 40-44h-38l47 91h-60l63 60M659 168V101" fill="none"/>
@@ -103,9 +102,9 @@ export const Platform=memo(function Platform({depart=false,dawn=false,empty=fals
         <path fill="#2c3036" d="M-60 43Q-26 -29 38 13Q-8 2 -60 43M-24 28Q3 6 52 41L3 24L48 59Q8 33 -24 28"/>
         <path stroke="#df9053" strokeWidth="3" fill="none" d="M-66 55Q-70 -2 -6 -4M-49 17Q-83 31 -76 68M46 22Q62 29 61 59"/>
         <path fill={paint('coat')} d="M-49 128L-112 169L-123 225L-104 304Q-98 360 -152 511L-121 534Q-10 574 146 533L122 395L95 280L125 190L109 155L55 126Z"/>
-        <path fill="#302830" opacity=".78" d="M86 180L27 323L92 246L55 410L126 516L140 479L92 305L121 207ZM-57 211L-17 341L-69 309L-76 411L-84 216Z"/>
+        <path fill="#07182e" opacity=".78" d="M86 180L27 323L92 246L55 410L126 516L140 479L92 305L121 207ZM-57 211L-17 341L-69 309L-76 411L-84 216Z"/>
         <path d="M0 185L-26 317L-7 375L-45 494M72 172L16 259M-28 512L-10 451" fill="none" stroke="#be8450" opacity=".53" strokeWidth="3"/>
-        <path d="M-92 166L-30 188L19 194L85 169L73 137L-44 132Z" fill="#a66c48"/>
+        <path d="M-92 166L-30 188L19 194L85 169L73 137L-44 132Z" fill="#47616a"/>
         <path fill="#302631" d="M-103 169L-82 153L134 422L109 444Z"/>
         <path d="M-98 166L111 428M-80 176L119 425" stroke="#c28451" strokeWidth="2"/>
         <path d="M-78 198L-65 187L-41 216L-56 229Z" stroke="#d99449" strokeWidth="4" fill="none"/>
@@ -120,10 +119,10 @@ export const Platform=memo(function Platform({depart=false,dawn=false,empty=fals
           <path d="M42 78H58V93H42Z" fill="none" stroke="#e5a85b" strokeWidth="4"/>
         </g>
         <g className="ns-scarf">
-          <path d="M27 122Q112 119 159 163T279 188L265 207L283 222Q196 230 140 189T27 148Z" fill="#a53529"/>
-          <path d="M42 133Q100 115 159 162T279 188Q208 218 149 174T42 133" fill="#e05b35"/>
+          <path d="M27 122Q112 119 159 163T279 188L265 207L283 222Q196 230 140 189T27 148Z" fill="#b11420"/>
+          <path d="M42 133Q100 115 159 162T279 188Q208 218 149 174T42 133" fill="#ef412d"/>
         </g>
-        <path d="M-55 107L46 99Q75 101 72 124L54 162L-58 141Z" fill="#953324"/>
+        <path d="M-55 107L46 99Q75 101 72 124L54 162L-58 141Z" fill="#b9211b"/>
         <path d="M-55 107L53 99L-23 118L53 138L-50 130Z" fill="#e65d32"/>
         <path d="M-58 111L-43 104L5 104L-46 111L-51 133" fill="#ffc26c"/>
       </g>

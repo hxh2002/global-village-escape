@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { roadside } from './Roadside';
+import { canopy } from './Canopy';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BLOCKS, TASKS, EXITS, LOCKERS, RESTRAINTS, LAMPS, ROADS, PLATFORM, RAIL_Z, FENCE_SEGMENTS, type Block,
@@ -1121,7 +1122,8 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   root.add(clockHand);
 
   // 合并全局静态物
-  root.add(batch.bake(statics), roadside());
+  const grove=canopy();
+  root.add(batch.bake(statics), roadside(), grove.mesh);
   const dispose = () => {
     ao.dispose(); batch.dispose();
     for (const o of occluders) for (const m of o.mats) m.dispose();
@@ -1130,7 +1132,11 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   };
   for (const o of occluders) if (o.canopy) covers.push(o);
   return { root, emitters, occluders, covers, consoles, gates, lockers, posts, windows, beacon, clockHand, animators,
-    vfx: { steam: steamPts, arcs: arcPts, drips }, slabs, updateLOD: batch.updateLOD.bind(batch), dispose };
+    vfx: { steam: steamPts, arcs: arcPts, drips }, slabs, dispose,
+    updateLOD(x,z,radius) {
+      batch.updateLOD(x,z,radius);
+      grove.updateLOD(x,z,radius);
+    } };
 
   // ── 道具函数（闭包内复用 R）──
   function cloneMats(g: THREE.Mesh): THREE.Material[] {

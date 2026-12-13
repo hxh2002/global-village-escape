@@ -1,0 +1,128 @@
+/* 两列之间始终留给角色和场景。可触摸区域仅限暂停、改线和操作键。 */
+.fg-hud {
+  --gold:#ffd090; --light:#fff3d7; --aqua:#9becf0; --pad:20px;
+  --line:1px solid #ffcf884a; --roster:165px;
+  --left:max(var(--pad),env(safe-area-inset-left));
+  --right:max(var(--pad),env(safe-area-inset-right));
+  --top:max(var(--pad),env(safe-area-inset-top));
+  position:fixed;inset:0;pointer-events:none;z-index:10;overflow:hidden;
+  text-shadow:0 1px 3px #010918;font-size:14px;
+}
+.fg-mission,.fg-people {position:absolute;top:var(--top);font-variant-numeric:tabular-nums}
+.fg-people {left:var(--left);width:var(--roster)}
+.fg-time,.fg-crew>div,.fg-strip,.fg-content,.fg-destination,.fg-paper,.fg-prompt,.fg-tools,.fg-cmd,.fg-static,.fg-track,.fg-systems {
+  display:flex;align-items:center
+}
+.fg-time {gap:12px;padding:2px 0;margin-bottom:8px;background:linear-gradient(90deg,#05112300,#050e20da 38%,#091527a3 77%,transparent)}
+.fg-time span,.fg-static {font-size:12px;gap:3px}
+.fg-static i {width:4px;background:currentColor;align-self:end;margin-bottom:2px}
+.fg-hud .fg-pause {padding:0;display:flex;pointer-events:auto;border-radius:50%}
+.fg-time time {display:block;font:600 23px/1.15 Menlo,monospace;letter-spacing:.04em}
+.fg-crew>div {gap:7px;position:relative;background:linear-gradient(90deg,#061223f0,#0b1c30ad 85%,#0b1c3042);
+  padding:6px 10px;margin-bottom:2px;border-left:2px solid #aad6e952}
+.fg-crew .fg-you {border-left-color:var(--gold);background:linear-gradient(90deg,#3c2924ed,#111e32d9)}
+.fg-crew em {font-style:normal;font-size:10px;color:var(--gold);margin-left:5px}
+.fg-crew small {font-size:12px;margin-left:auto;white-space:nowrap}
+.fg-crew i {position:absolute;bottom:0;left:0;height:2px;background:var(--gold);box-shadow:0 0 5px #ffbb5990}
+.fg-mission {
+  right:var(--right);width:min(302px,100% - var(--left) - var(--right) - var(--roster) - 8px);
+  line-height:1.55;display:grid;gap:5px;
+}
+.fg-board {
+  min-width:0;position:relative;padding:10px 15px;
+  background:linear-gradient(118deg,#061126ef,#0e2337ed 72%,#142c40f5);
+  border-block:1px solid #fed18d96;border-right:3px solid #fbbe70;
+  clip-path:polygon(9px 0,100% 0,100% 100%,9px 100%,0 calc(100% - 9px),0 9px);
+}
+.fg-strip {gap:12px;font-size:12px;color:var(--gold);letter-spacing:.1em;white-space:nowrap}
+.fg-track {gap:5px;flex:1}
+.fg-track i {height:4px;flex:1;background:#82939c57;transform:skew(-28deg)}
+.fg-track .fg-on {background:#ffcb78;box-shadow:0 0 5px #ff914a9e}
+.fg-content {margin-top:5px;gap:10px}
+.fg-compass {width:62px;flex:none;margin-left:-2px}
+.fg-route {flex:1;min-width:0}
+.fg-goal {color:var(--light);font:700 21px/1.36 "Noto Serif SC","Songti SC",serif;letter-spacing:.06em}
+button.fg-goal {font-size:16px;letter-spacing:.03em;text-align:left;color:var(--light);min-height:44px;pointer-events:auto;cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+button.fg-goal small {color:var(--gold);white-space:nowrap}
+button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;text-underline-offset:3px}
+.fg-destination,.fg-paper,.fg-systems {justify-content:space-between;gap:4px;flex-wrap:wrap}
+.fg-destination {color:var(--aqua);margin-top:3px}
+.fg-destination b {color:var(--gold);font:600 15px Menlo,monospace;white-space:nowrap}
+.fg-paper,.fg-systems {margin-top:6px;border-top:var(--line);padding-top:5px;font-size:12px}
+.fg-paper strong,.fg-route strong {color:#ffb173;font-size:13px}
+.fg-systems span {position:relative}
+.fg-systems i,.fg-work i {position:absolute;left:0;bottom:0;height:3px;background:var(--gold)}
+.fg-systems i {bottom:-3px}
+.fg-prompt,.fg-work {margin-top:7px;padding:6px;color:#ffe1a2;gap:8px;background:#61472a70;border-top:var(--line);font-weight:600;position:relative}
+.fg-hud kbd {display:inline-block;min-width:22px;padding:1px 5px;color:#ffda93;text-align:center;border:1px solid #ffd0809c;border-bottom-width:2px;border-radius:3px;font:600 13px/1.38 Menlo,monospace}
+.fg-alert,.fg-line,.fg-help {padding:8px 13px;background:linear-gradient(102deg,#061127da,#061121ed);border-right:2px solid #8cdeec;font-size:13px}
+.fg-alert {font-size:14px;border-color:#ff9a55;color:#ffd194}
+.fg-line {font:600 15px/1.7 "Songti SC",serif}
+.fg-help b {font-weight:500;color:var(--light)}
+.fg-help div {margin-top:4px;color:#9cdde4}
+.fg-tools {position:absolute;left:50%;transform:translateX(-50%);z-index:1;justify-content:center}
+.fg-hud .fg-cmd {pointer-events:auto;gap:8px;padding:4px 13px;font-size:14px;white-space:nowrap;justify-content:center;
+  border:1px solid #ecbf788a;background:linear-gradient(#12293df2,#050e20f5);box-shadow:inset 0 0 0 2px #091427,0 4px 8px #080c1b70}
+.fg-commands {display:flex;justify-content:center;gap:4px;flex-wrap:wrap;width:min(96vw,570px)}
+.fg-hand .fg-cmd kbd {display:none}
+.fg-hand .fg-cmd {min-width:64px;padding-inline:12px}
+.fg-systems span {padding-bottom:2px;border-bottom:2px solid #96d8e246}
+.fg-systems i {bottom:-2px;height:2px}
+.fg-hud .fg-cmd:hover {border-color:var(--gold)}
+@media (max-width:780px),(max-height:540px) {
+  .fg-hud {--pad:10px;--roster:120px;font-size:12px}
+  .fg-mission {width:min(255px,100% - var(--left) - var(--right) - var(--roster) - 6px);gap:3px}
+  .fg-time {gap:6px;margin-bottom:4px}
+  .fg-time time {font-size:18px}
+  .fg-time span,.fg-static {font-size:11px;gap:2px}
+  .fg-crew>div {padding:5px;gap:4px}
+  .fg-crew small {font-size:11px}
+  .fg-board {padding:7px 9px}
+  .fg-strip {font-size:11px;letter-spacing:.05em;gap:7px}
+  .fg-goal {font-size:16px;letter-spacing:.025em}
+  button.fg-goal {font-size:14px}
+  .fg-destination {gap:2px;font-size:12px}
+  .fg-destination b {font-size:12px}
+  .fg-compass {width:46px}
+  .fg-content {gap:6px}
+  .fg-line,.fg-help,.fg-alert {padding:6px 8px;font-size:12px}
+  .fg-hud .fg-cmd {padding-inline:7px;gap:5px;font-size:13px}
+}
+@media (max-width:370px),(max-height:420px) {
+  .fg-hud {--pad:6px;--roster:108px}
+  .fg-time {gap:3px;margin-bottom:2px}
+  .fg-crew>div {padding:3px;gap:2px;font-size:11px}
+  .fg-crew em {display:none}
+  .fg-crew svg {width:12px}
+  .fg-compass {width:38px}
+  .fg-goal {font-size:15px}
+  .fg-board,.fg-line,.fg-help,.fg-alert {padding:4px 7px}
+  .fg-paper,.fg-work,.fg-content,.fg-prompt {margin-top:3px}
+  .fg-help div {margin-top:1px}
+  .fg-hud .fg-cmd {padding-inline:6px;gap:4px}
+}
+@media (max-width:370px){
+  .fg-destination {font-size:11px}
+  .fg-destination b {font-size:11px}
+  .fg-content {gap:4px}
+  .fg-crew small {font-size:10px}
+}
+
+@media(orientation:landscape) {
+  /* 摇杆和冲刺键之间的空间，按实际触屏按钮宽度扣除安全区。 */
+  .fg-hand {left:calc(140px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right));transform:none}
+  .fg-hand .fg-commands {width:min(100%,440px)}
+}
+@media(orientation:landscape) and (max-width:600px) {
+  .fg-hand {right:calc(170px + env(safe-area-inset-right))}
+  .fg-hand .fg-cmd {min-width:44px;padding-inline:5px}
+}
+@media(max-width:370px) {
+  .fg-hand .fg-cmd {min-width:52px;padding-inline:7px}
+}
+@media (max-height:420px) and (orientation:landscape) {
+  .fg-paper,.fg-alert,.fg-help,.fg-line,.fg-prompt {font-size:11px;line-height:1.4}
+  .fg-help,.fg-line,.fg-alert {padding-block:3px}
+  .fg-route strong {font-size:11px}
+  .fg-hud .fg-compass {width:36px}
+}

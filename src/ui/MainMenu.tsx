@@ -9,7 +9,7 @@ import type { Investigator } from '../core/Inquiry';
 import { canPlayInfinite, chapters, readJournal } from '../core/NightShift';
 import { FieldDesk } from './FieldDesk';
 import { StationPlan } from './StationPlan';
-import { Platform } from './Platform';
+import { TrainArt } from './TrainArt';
 import './night.css';
 
 type Tab = 'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
@@ -47,7 +47,7 @@ const CONTROLS: [string, string, string][] = [
   ['召集、交接原件', 'G', '召集 / 交接'],
   ['发报', 'T', '发副本'],
   ['切换中继', 'B', '点任务名'],
-  ['暂停', 'Esc', '右上角暂停按钮'],
+  ['暂停', 'Esc', '左上角暂停按钮'],
 ];
 
 export function ControlsTable({ compact = false }: { compact?: boolean }) {
@@ -76,7 +76,7 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="行动规则" code="附 · 甲" onClose={onClose}>
       <div style={{fontSize:15,lineHeight:1.8}}>
-        你是图书管理员林秋。跟随方向牌去村委后院，停下操作登记处，再到仓库和电报所查证。按 X 校订可自动通过两次校验。<br/>
+        你是图书管理员林秋。跟随右上角罗盘去村委后院，停下操作登记处，再到仓库和电报所查证。按 X 校订可自动通过两次校验。<br/>
         <b>把临运单或电报副本送出去，就能查明去向。</b>持有人离站时带出原件。若同伴持有，先招呼他，靠近后再取回。电报机旁持原件发报需要保持不动。发报后即使原件丢失，副本仍保留。
       </div>
       <h3 style={sectionTitle}>行动要点</h3>
@@ -216,7 +216,7 @@ export function MainMenu(props:Props) {
     setTab(tab==='practice'||tab==='field'||tab==='rules'?'study':'main');
   };
   return <main className="ns-home eev-scroll">
-    <Platform/>
+    <TrainArt/>
     <div className="ns-veil"/>
     <nav aria-label="主菜单" className="ns-front eev-anim-fade">
       <header className="ns-row">
@@ -235,20 +235,22 @@ export function MainMenu(props:Props) {
       <section className="ns-start">
         <p>林秋　/　图书管理员</p>
         <button className="ns-primary" onClick={()=>props.onCase(0)}>
-          {book.runs?'重返站台':'开始故事'} <span aria-hidden>⟶</span>
+          {book.runs?'重返站台':'开始故事'} <span aria-hidden><svg width="36" height="18" viewBox="0 0 36 18" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M0 9H33L25 2M33 9L25 16"/></svg></span>
         </button>
         {book.runs>0&&<button className="ns-text" onClick={()=>setTab('case')}>其他平民视角　↗</button>}
       </section>
       <footer className="ns-row">
         <div className="ns-links">
-          <button className="ns-text" onClick={()=>setTab('archive')}>证据册</button>
-          <button className="ns-text" onClick={()=>setTab('study')}>行动练习</button>
+          <button className="ns-text" onClick={()=>setTab('archive')}>
+            <svg aria-hidden viewBox="0 0 20 20"><path d="M4 3h13v14H4zM7 3v14M2 6h3m-3 4h3m-3 4h3M10 7h4"/></svg>证据册</button>
+          <button className="ns-text" onClick={()=>setTab('study')}>
+            <svg aria-hidden viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="m14 5-2.4 6.5L6 15l2.5-6.4Z"/></svg>行动练习</button>
           <button className="ns-text" onClick={()=>setTab('endless')}>
             {!unlocked&&<svg width="15" height="18" viewBox="0 0 16 18" stroke="currentColor" strokeWidth="1.45" fill="none" aria-hidden><rect x="1" y="7" width="14" height="10" rx="1"/><path d="M4 7V5a4 4 0 0 1 8 0v2M8 11v3"/></svg>}
             无限模式
           </button>
         </div>
-        <span className="ns-version">试玩版　/　2.5.0</span>
+        <span className="ns-version">试玩版　/　2.5.1</span>
       </footer>
     </nav>
     {tab==='case'&&book.runs>0&&<InquiryDesk enter={props.onCase} close={back}/>}

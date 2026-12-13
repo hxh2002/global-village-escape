@@ -26,7 +26,7 @@ export class WindowLight {
   private readonly panes: THREE.Mesh[];
   private readonly mat: THREE.ShaderMaterial;
 
-  constructor(panes: THREE.Mesh[], color = 0xffbe6e) {
+  constructor(panes: THREE.Mesh[], color = 0xff963b) {
     const n = panes.length;
     const pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), seed = new Float32Array(n * 4);
     const idx = new Uint16Array(n * 6);
@@ -83,7 +83,7 @@ export class WindowLight {
           float by = 1.0 - smoothstep(0.025, 0.07, abs(vUv.y - 0.45));
           float pane = 1.0 - 0.55 * max(bx, by);
           float fl = 0.93 + 0.07 * sin(uTime * 2.1 + vSeed * 3.7);
-          gl_FragColor = vec4(uColor, edge * fall * pane * fl * vOn * 0.083 * uGain);
+          gl_FragColor = vec4(uColor, edge * fall * pane * fl * vOn * 0.38 * uGain);
         }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });

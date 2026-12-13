@@ -1,4 +1,4 @@
-# 《逃离地球村》2.2.0 制作与授权
+# 《逃离地球村》2.5.1 制作与授权
 
 ## 随游戏分发的外部材料
 
@@ -10,7 +10,11 @@
 | SMAA 着色器和查找表 | Jorge Jimenez、Jose I. Echevarria、Belen Masia、Fernando Navarro、Diego Gutierrez 的 [SMAA](https://github.com/iryoku/smaa)，由 Three.js 的 SMAAPass 引入 | [作者许可全文](public/licenses/SMAA.txt) |
 | React、React DOM、Scheduler | [React](https://github.com/facebook/react) 的界面与调度库。锁定版本随附的三份许可内容一致 | [MIT](public/licenses/React.txt) |
 
-构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台插图、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
+构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台矢量动画、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
+
+## 2.5.1 场景插画
+
+主菜单的雨夜站台、过场的桌面与山谷远景使用内置 imagegen 工具生成，随项目以 WebP 分发。[制作记录与完整提示词](docs/ART_PLATES_251.md) 列出了三张插画的文件与用途。可玩区域的枫树、笔触、角色和灯光使用实时渲染。
 
 ## 2.2 的技术取舍
 

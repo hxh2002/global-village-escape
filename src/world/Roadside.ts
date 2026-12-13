@@ -9,8 +9,8 @@ export function roadside() {
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
   const vertices: number[] = [], colors: number[] = [], uv: number[] = [], indices: number[] = [];
   const pigment = new THREE.Color();
-  const green = [0x459688, 0x7d9e67, 0x2c6960, 0x658635, 0x729b88];
-  const gold = [0xd58b37, 0x983e22, 0xceaf5b, 0x99602c, 0x7a7243];
+  const green = [0x18cc9c, 0x84d678, 0x278b80, 0xa7cc46, 0x34a4ad];
+  const gold = [0xff9625, 0xe93f16, 0xffdc5b, 0xff5e1b, 0xb72a1e];
 
   function dab(x: number,y: number,z: number,angle: number,w: number,length: number,h: number,tint: number,root: number,flutter: number) {
     const nx=Math.sin(angle), nz=Math.cos(angle);
@@ -36,7 +36,7 @@ export function roadside() {
     if(rand()<.24) {
       const y=scale*(.24+rand()*.2);
       dab(x,.003,z,0,.016,.05,y,0x92a35a,.14,.5);
-      for(let j=0;j<4;j++)dab(x,y,z+.05,j*1.57,.024,.076,.032,0xffcb65,.66,.5);
+      for(let j=0;j<4;j++)dab(x,y,z+.05,j*1.57,.044,.094,.039,0xffcc66,.66,.5);
     }
   }
 
@@ -44,7 +44,7 @@ export function roadside() {
     for (let i=0;i<count;i++) {
       const t=rand()-.5, u=(rand()-.5)*(.85-Math.abs(t));
       dab(x+t*Math.cos(angle)*2-u*Math.sin(angle),.024+rand()*.007,
-        z+t*Math.sin(angle)*2+u*Math.cos(angle),rand()*6.28,.02+rand()*.036,.087+rand()*.1,
+        z+t*Math.sin(angle)*2+u*Math.cos(angle),rand()*6.28,.038+rand()*.055,.109+rand()*.16,
         .013+rand()*.024,gold[Math.floor(rand()*gold.length)],.56,0);
     }
   }
@@ -60,7 +60,7 @@ export function roadside() {
     }
   }
   for(const l of LAMPS)drift(l.x,l.z+.23,rand()*3,16);
-  for (let i=0;i<65;i++) {
+  for (let i=0;i<99;i++) {
     const v=rand()*51-25, s=rand()>.5?1:-1;
     const x=i%2?s*2.38:v, z=i%2?v:s*2.38;
     drift(x,z,i%2?1.57:0,4+rand()*8);
@@ -70,6 +70,15 @@ export function roadside() {
     for(let j=0;j<22;j++)tuft(x+(rand()-.5)*3,z+(rand()-.5)*1.4,.65+rand()*.9);
     drift(x,z-.35,rand(),19);
   }
+  for(let i=0;i<85;i++){
+    const x=i*.68-28.5;
+    for(let k=0;k<4;k++)tuft(x+rand()*.72,28.7+rand()*1.02,.42+rand()*1.08);
+    if(i%4===0)drift(x,28.45,.16,20);
+  }
+  for(const [x,z] of [[-8,24],[-3.3,21.4],[-2.97,23.68],[3.4,26.2],[7.4,21.5],[8,14.8],[13,14.3],[-12,-5.3],[-6,5]]){
+    for(let i=0;i<16;i++)tuft(x+rand()*1.6-.8,z+rand()-.5,.77+rand()*.75);
+    drift(x,z+.8,rand()*2,22);
+  }
   const geo=new THREE.BufferGeometry();
   geo.setIndex(indices);
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
@@ -77,7 +86,7 @@ export function roadside() {
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.computeVertexNormals();
   const m=mat('bank',{ vertexColors:true, ao:.13, aoH:.35, rim:.08, side:THREE.DoubleSide,
-    rough:.82, translucent:.58, sway:{amp:.042,by:'uvy',freq:2.55,worldPhase:true} });
+    rough:.82, translucent:.8, sway:{amp:.042,by:'uvy',freq:2.55,worldPhase:true} });
   const mesh=new THREE.Mesh(geo,m);
   mesh.name='curbside-gouache';
   mesh.receiveShadow=true;

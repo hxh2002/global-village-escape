@@ -15,6 +15,7 @@ import type { MatchState, GameEvent, Unit, Input } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
+import { Afterglow } from '../art/Afterglow';
 import { WindowLight, blobTexture } from '../art/FX';
 import { Clues } from '../world/Clues';
 import { Rain, Lightning } from '../art/Weather';
@@ -89,6 +90,7 @@ export class GameView {
   private emitterLevel = new Map<Emitter, number>();
   private readonly watch: Unit[] = [];
   private readonly vision = new Vision();   // 有限视野遮罩
+  private afterglow: Afterglow;
   private winLight: WindowLight;           // 窗光地面光斑
   private lantern: THREE.PointLight;       // 提灯（常驻场景，强度 0 时不发光）
   private lanternK = 0;
@@ -109,9 +111,9 @@ export class GameView {
 
 
     // ── 光照 ──
-    this.hemi = new THREE.HemisphereLight(0x79bfcf, 0x755240, 0.58);
+    this.hemi = new THREE.HemisphereLight(0x467be7, 0xb56a58, 0.58);
     this.scene.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(0x76b9f2, 1.48);
+    this.moon = new THREE.DirectionalLight(0x6ac7ff, 1.83);
     this.moon.castShadow = true;
     this.moon.shadow.autoUpdate = this.key.shadow.autoUpdate = false;
     this.key.shadow.camera.near = .18;
@@ -149,6 +151,8 @@ export class GameView {
     this.scene.add(this.clues);
     this.rain = new Rain(floor, this.post.lamps, this.world.covers);
     this.post.setShelter(this.rain.shelter);
+    this.afterglow = new Afterglow(this.world);
+    this.scene.add(this.afterglow);
     this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
     this.particles = new ParticleSystem(this.world.vfx, floor);
     this.scene.add(this.rain.mesh, this.winLight.mesh, this.particles.mesh);
@@ -281,7 +285,7 @@ export class GameView {
     const bolt = this.lightning.update(dt, this.settings?.flashes ?? true);
     if (bolt.strike) this.audio?.thunder((play ? .72 : .35) * (bolt.far ? .48 : 1));
     this.hemi.intensity = .58 + bolt.near * .85 + bolt.distant * .23;
-    this.moon.intensity = 1.48 + bolt.near * 1.65;
+    this.moon.intensity = 1.83 + bolt.near * 1.65;
     this.post.state.distant = bolt.distant;
 
     // 后处理状态
@@ -296,6 +300,7 @@ export class GameView {
     this.post.setVision(visionOn ? this.vision.texture : null, vr.minX, vr.minZ, vr.sizeX, vr.sizeZ);
     // 动态光影：窗光地面光斑 + 提灯（云影由 SharedUniforms.uCloud 在材质里算）
     this.winLight.update(dt, this.settings?.flashes ? this.time : 0, this.settings?.lights ? 1 : 0);
+    this.afterglow.update(!!this.settings?.lights, !!this.settings?.flashes, !!st.inquiry?.outage);
     this.updateLantern(dt, obs);
     const threat = this.mode === 'play' ? st.threat : 0;
     P.staticI += ((threat > 0.25 ? (threat - 0.25) / 0.75 : 0) - P.staticI) * Math.min(1, dt * 4);
@@ -303,7 +308,7 @@ export class GameView {
     const downed = me && (me.state === 'down' || me.state === 'carried' || me.state === 'restrained');
     P.desat += ((downed ? 0.7 : 0) - P.desat) * Math.min(1, dt * 3);
     P.vignette = 0.75 + threat * 0.5 + (downed ? 0.4 : 0);
-    P.saturation = 1.14 - threat * 0.16;
+    P.saturation = 1.25 - threat * 0.16;
     this.meter?.begin();
     this.post.render(this.scene, this.camera, dt);
     this.meter?.end();
@@ -356,7 +361,7 @@ export class GameView {
       // 淡入淡出用缩放实现（角色材质是共享的，不能逐个改透明度）：出现/消失不再"啪"地跳一下
       v.rig.root.visible = !!target && v.fade > 0.03;
       v.shadow.visible = u.state !== 'carried';
-      v.rig.root.scale.setScalar(0.6 + 0.4 * v.fade);
+      v.rig.root.scale.setScalar((0.6 + 0.4 * v.fade) * (u.isLocal ? 1.13 : 1.04));
       if (v.ring) {
         v.ring.visible = v.rig.root.visible && u.state !== 'carried';
         (v.ring.material as THREE.MeshBasicMaterial).opacity = (u.isLocal ? 0.85 : 0.35) * v.fade;
@@ -611,7 +616,7 @@ export class GameView {
       l.position.set(e.x, e.y - 0.2, e.z);
       l.color.copy(e.color);
       l.distance = e.distance * 1.15;
-      const power = e.id.startsWith('lamp_') ? 9.2 : e.y > 2.6 ? 7 : 2.1;
+      const power = e.id.startsWith('lamp_') ? 13 : e.y > 2.6 ? 9 : 3.5;
       l.intensity = e.intensity * lvl * power * this.slotK[i];
     }
     // Keep a single downlight for the closest street fixture. Redistribute
@@ -677,13 +682,13 @@ export class GameView {
     const sway = Math.sin(t * 5.2) * 0.03;
     const x = obs.x + c * 0.3 + s * (0.15 + sway), z = obs.z - s * 0.3 + c * (0.15 + sway);
     const y = (v ? v.y : 0) + 1.0;
-    const hex = civ ? 0xffc27a : 0x82cdc9;
+    const hex = civ ? 0xff9d50 : 0x82cdc9;
     // 火苗轻微起伏（平滑的正弦叠加，不做逐帧随机，避免闪烁）
     const fl = this.settings?.flashes ? 1 + .026 * Math.sin(t * 5.1) : 1;
     this.lantern.position.set(x, y, z);
     this.lantern.color.setHex(hex);
     this.lantern.distance = 3.8;
-    this.lantern.intensity = (civ ? .75 : .57) * k * fl;
+    this.lantern.intensity = (civ ? 3.3 : 1.65) * k * fl;
   }
 
   // ── 遮挡淡出 ──────────────────────────────────────────────────────

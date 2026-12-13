@@ -13,7 +13,7 @@ export interface Settings {
   shake: boolean;        // 镜头震动
   pixel: boolean;        // 像素风格化：半分辨率、最近邻放大，停用 SMAA
   outline: boolean;      // 像素描边（深度边缘勾线）
-  palette: boolean;      // 32³ 连续插值调色 LUT
+  palette: boolean;      // 世界坐标干刷与 32³ 连续插值调色 LUT
   vision: boolean;       // 有限视野：视线外的区域压暗，探索过的区域保留记忆
   lights: boolean;       // 动态光影：云影、窗光地面光斑、手提灯
   // ── v2.1 新增 ──

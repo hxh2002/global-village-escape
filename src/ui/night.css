@@ -3,9 +3,34 @@
   font-family:"Songti SC","STSong","Noto Serif SC",serif;
   --butter:#f8cc86; --gutter:max(env(safe-area-inset-left),7vw);
 }
-.ns-home {overflow-y:auto}
+.ns-home {overflow-y:auto;background:#040c1d}
+.ns-platform img {width:100%;height:100%;object-fit:cover;object-position:60% 32%}
+.ns-showers {position:absolute;inset:0;opacity:.17}
+.ns-ember,.ns-maple {position:absolute;animation:ns-ember linear infinite}
+.ns-ember {width:3px;height:3px;background:#ffeba9;box-shadow:0 0 4px 1px #ff6b10,0 0 13px 3px #ff6a15aa}
+.ns-maple {top:-30px;width:17px;height:16px;animation-name:ns-maple;background:linear-gradient(110deg,#8d2224,#ed4811 55%,#ffbf54);clip-path:polygon(43% 0,63% 36%,82% 17%,76% 49%,100% 41%,84% 71%,55% 79%,46% 100%,43% 80%,16% 68%,0 42%,27% 48%,16% 17%,38% 31%)}
+@keyframes ns-maple {0%{transform:translate(15vw,0) rotate(50deg)}35%{transform:translate(2vw,42vh) rotate(220deg) scaleX(.38)}60%{transform:translate(4vw,70vh) rotate(355deg)}100%{transform:translate(-18vw,110vh) rotate(570deg) scale(.6)}}
+@keyframes ns-ember {0%,100%{opacity:0}25%{opacity:.86}70%{opacity:.5}100%{transform:translate(8vw,-36vh) scale(.4)}}
+body[data-still] .ns-platform * {animation:none}
+body[data-still] .ns-ember {display:none}
+.ns-desk {background:center / cover url('../art/plates/desk.webp')}
+.ns-front footer svg {width:18px;height:18px;fill:none;stroke:#f9cc84;stroke-width:1.4}
+.ns-home .ns-row:first-child button {padding:0 12px;background:#07132bbd;border:1px solid #f9d89c73}
+.ns-home .ns-start .ns-primary {
+  position:relative;background:linear-gradient(105deg,#ffde96,#f7ac57);color:#1b1521;
+  box-shadow:inset 0 0 0 3px #fbd38f,inset 0 0 0 4px #995a2c;
+  mask:radial-gradient(circle at 0 50%,transparent 5px,#000 6px) left/52% 100% no-repeat,
+    radial-gradient(circle at 100% 50%,transparent 5px,#000 6px) right/50% 100% no-repeat;
+}
+.ns-start .ns-primary:before {content:"";position:absolute;inset:5px 77px 5px auto;border-left:2px dotted #995a2c94}
+.ns-start .ns-primary span {display:flex}
+.ns-home .ns-start .ns-primary:focus-visible {box-shadow:inset 0 0 0 5px white,inset 0 0 0 7px #995a2c}
+.ns-home .ns-title h1 {font-family:"Noto Serif SC","Songti SC",serif;color:#fff3d0;filter:drop-shadow(0 4px 0 #321c22) drop-shadow(0 0 14px #f68c2533)}
+.ns-home .ns-title .ns-rule {text-shadow:0 1px 4px #071220}
+.ns-home .ns-emblem {border:1px solid #ffc26e;color:#ffce85;box-shadow:inset 0 0 0 2px #111b32,inset 0 0 0 3px #edbc7955}
+
 .ns-art,.ns-veil {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden}
-.ns-veil {background:linear-gradient(90deg,#03111afa 0%,#081823e8 19%,#09192377 42%,transparent 68%),linear-gradient(0deg,#04121ae6,transparent 26%,transparent 76%,#04152069)}
+.ns-veil {background:linear-gradient(90deg,#030818a1,#04091a70 26%,transparent 54%),linear-gradient(0deg,#020819f2,transparent 21%,transparent 90%,#030d212e)}
 .ns-front {position:relative; min-height:100%;display:flex; flex-direction:column;padding: max(3vh,env(safe-area-inset-top)) var(--gutter) max(3vh,env(safe-area-inset-bottom));}
 .ns-row,.ns-links,.ns-code,.ns-text,.ns-primary,.ns-rule {display:flex;align-items:center}
 .ns-row,.ns-primary {justify-content:space-between}
@@ -20,13 +45,14 @@
 .ns-home button:focus-visible,.ns-film button:focus-visible {outline:2px solid var(--butter);outline-offset:4px}
 .ns-title {margin-top:auto; padding-top:4vh; width:max-content; text-shadow:0 3px 22px #071620}
 .ns-en {font:500 clamp(10px,1vw,16px)/1.5 Georgia,serif;color:#dfcba8;word-spacing:.24em;letter-spacing:.24em}
-.ns-title h1 {margin:1.4vh 0 2vh; font-size:min(7.7vw,14vh);font-weight:900;line-height:1.18;letter-spacing:.095em}
+.ns-title h1 {margin:1.4vh 0 2vh; font-size:min(7.3vw,14vh);font-weight:900;line-height:1.18;letter-spacing:.095em}
 .ns-rule {color:var(--butter);font-size:clamp(15px,1.5vw,24px);letter-spacing:.33em}
 .ns-rule i {position:relative;width:7vw;height:1px;background:currentColor;margin-right:23px}
 .ns-rule i:after {content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;background:currentColor;transform:rotate(45deg)}
-.ns-start {padding:7vh 0 5vh;margin-bottom:auto;width:min(330px,36vw)}
+.ns-start {padding:7vh 0 5vh;margin-bottom:auto;width:min(310px,34vw)}
 .ns-start p {margin:0 0 12px;color:#e9decd}
-.ns-home .ns-start .ns-primary,.ns-film .ns-primary {background:#f7ce90; padding:0 24px; color:#1b2326; height:clamp(52px,7vh,68px);font-weight:bold; font-size:20px;letter-spacing:.24em; width:100%;box-shadow:0 8px 24px #04101870;transition:background .3s}
+.ns-film .ns-primary {background:#f7ce90;color:#1b2326}
+.ns-home .ns-start .ns-primary,.ns-film .ns-primary { padding:0 24px; color:#1b2326; height:clamp(52px,7vh,68px);font-weight:bold; font-size:20px;letter-spacing:.24em; width:100%;transition:background .3s}
 .ns-primary span {font:28px Georgia;transition:transform .25s}
 .ns-home .ns-start .ns-primary:hover,.ns-film .ns-primary:hover {background:#ffe0aa}
 .ns-primary:hover span {transform:translateX(8px)}
@@ -47,7 +73,15 @@
 @keyframes ns-exit {from{transform:translateX(0)} to{transform:translateX(-2180px)}}
 @keyframes ns-rain {to{transform:translate(-47px,190px)}}
 @media(max-aspect-ratio: 11/10) {
-  .ns-veil {background:linear-gradient(#03131f99,#03131f70 19%,transparent 41%,transparent 54%,#04131fb5 69%,#06121bfd 91%)}
+  .ns-platform img {position:absolute;height:80%;top:11%;object-position:68% 50%;mask-image:linear-gradient(transparent,#000 16%,#000 74%,transparent)}
+  .ns-veil {background:linear-gradient(#040c1d 8%,#040c1d99 23%,transparent 37%,transparent 59%,#040c1df5 84%)}
+  .ns-home .ns-title {margin-top:1.2vh}
+  .ns-home .ns-title h1 {font-size:min(14vw,8.5vh)}
+  .ns-front footer .ns-text {font-size:clamp(13px,3.6vw,16px);gap:4px}
+  .ns-front footer svg {width:16px}
+  .ns-home .ns-row:first-child button {padding-inline:6px;font-size:14px}
+  .ns-desk {background-size:auto 100%}
+  .ns-desk .ns-insert {top:2%;height:87%}
   .ns-title {margin:3vh 0 auto; padding:0}
   .ns-title h1 {font-size:min(13vw,8.5vh);margin:1vh 0}
   .ns-front {padding: max(2vh,env(safe-area-inset-top)) 6vw max(2vh,env(safe-area-inset-bottom))}
@@ -72,7 +106,7 @@
 @media(prefers-reduced-motion:reduce){.ns-art *,.ns-film *,.ns-front *{animation:none!important;transition:none!important}}
 .ns-film {isolation:isolate}
 .ns-shot {position:absolute;inset:0;pointer-events:none;z-index:-2;overflow:hidden;animation:ns-reveal .65s both}
-.ns-film:before {content:"";position:absolute;inset:0;background:linear-gradient(#020d18b3,transparent 25%,transparent 46%,#030e19c9 75%,#020e1a 98%);z-index:-1}
+.ns-film:before {content:"";position:absolute;inset:0;background:linear-gradient(#020d18b3,transparent 25%,transparent 55%,#030e19c9 77%,#020e1a 98%);z-index:-1}
 .ns-film header {padding: max(3vh,env(safe-area-inset-top)) 5vw; color:#fff1d7; text-shadow:0 2px 6px #000}
 .ns-film header button {min-width:44px;font-size:14px}
 .ns-film footer {position:absolute;bottom:max(4vh,env(safe-area-inset-bottom));left:50%;width:min(900px,86vw);transform:translateX(-50%);text-shadow:0 2px 6px #000}
@@ -109,55 +143,6 @@
   .ns-film header button {font-size:12px}
 }
 
-/* 行动中让出画面中央，静电与时间始终在同一视线。 */
-.ns-hud {position:absolute;inset:0;padding:max(18px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) 0 max(22px,env(safe-area-inset-left));background:linear-gradient(#040f1ad9,transparent min(32%,215px));text-shadow:0 1px 3px #020916}
-.ns-status,.ns-timer,.ns-crew span,.ns-label,.ns-threat {display:flex;align-items:center}
-.ns-status {align-items:start;justify-content:space-between;gap:6px}
-.ns-goal {width:min(340px,62vw);color:#fff0d2;background:linear-gradient(90deg,#051523cb,#07162538);border:none;text-align:left;border-left:2px solid #f6bd78;padding:7px 12px;line-height:1.5}
-button.ns-goal {pointer-events:auto;cursor:pointer;touch-action:manipulation}
-.ns-label {font-size:12px;gap:14px;letter-spacing:.13em;color:#f6bd78}
-.ns-label i {width:78px;height:3px;background:#fff2dc38}
-.ns-label em {display:block;background:#ffcf80;height:100%}
-.ns-goal b {display:block;font:700 21px/1.7 "Songti SC","STSong",serif;letter-spacing:.08em}
-.ns-evidence {font:13px/1.6 system-ui,sans-serif}
-.ns-evidence strong {color:#ffbb6a}
-.ns-timer {gap:18px}
-.ns-timer time {font:500 23px/1.4 Menlo,monospace;letter-spacing:.04em}
-.ns-threat {font:12px system-ui;gap:4px}
-.ns-threat i {width:4px;background:currentColor}
-.ns-crew {display:flex;gap:4px;position:absolute;right:max(22px,env(safe-area-inset-right));top:calc(max(18px,env(safe-area-inset-top)) + 70px)}
-.ns-crew>div {position:relative;display:grid;gap:2px;padding:7px 10px;background:#061622cc;min-width:80px;border-top:1px solid #fdecc240}
-.ns-crew span {font-size:13px;gap:5px}
-.ns-crew i {position:absolute;left:0;bottom:0;height:2px;background:#f6c989}
-.ns-crew small {font-size:11px;opacity:.9}
-.ns-subtitle {position:absolute;left:50%;transform:translateX(-50%);top:max(22%,145px);width:max-content;max-width:85%;text-align:center;font-size:15px;background:linear-gradient(90deg,transparent,#051522e6 9%,#051522e6 91%,transparent);padding:7px 48px;line-height:1.8}
-.ns-subtitle div {color:#ffce8d;font-size:13px}
-@media(max-width:760px) and (orientation:portrait) {
- .ns-hud {padding:max(12px,env(safe-area-inset-top)) 10px 0}
- .ns-crew {position:relative;top:0;left:0;right:auto;margin-top:7px;gap:3px}
- .ns-crew>div {flex:1 1 0;padding:6px;min-width:0}
- .ns-crew span {font-size:12px;gap:3px}
- .ns-crew small {white-space:nowrap}
- .ns-label {font-size:11px;gap:8px}
- .ns-label i {width:46px}
- .ns-goal {padding:3px 6px;width:calc(100% - 115px)}
- .ns-goal b {font-size:16px;line-height:1.5}
- .ns-evidence {font-size:11px}
- .ns-timer time {font-size:18px}
- .ns-timer {gap:8px}
- .ns-threat {gap:2px}
- .ns-subtitle {position:relative;top:auto;font-size:13px;padding:6px 12px;max-width:100%;margin-top:9px;background:#051622c9;line-height:1.6}
- .ns-subtitle div {font-size:12px}
-}
-@media(max-height:520px) and (orientation:landscape){
- .ns-hud {padding:6px 10px}
- .ns-goal {width:40vw;padding:4px 8px}
- .ns-goal b {font-size:15px}
- .ns-crew {top:60px;right:10px}
- .ns-crew>div {padding:4px;min-width:62px}
- .ns-crew span {font-size:11px}
- .ns-subtitle {top:100px;font-size:12px;padding:4px 20px}
-}
 .ns-report,.ns-pause {width:min(512px,100%);max-height:100%;overflow:auto;background:#091b28;color:#fff0d2;box-shadow:0 15px 60px #020810ab;font:14px/1.8 system-ui,sans-serif;border:1px solid #e7c18a57}
 .ns-report header {height:clamp(106px,21vh,182px);position:relative;border-bottom:1px solid #fed2977d}
 .ns-report .ns-art {object-fit:cover}
@@ -176,4 +161,12 @@ button.ns-goal {pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .ns-pause h2 {font-size:25px}
 .ns-pause button {display:block;width:100%;text-align:left;padding-left:15px;margin-top:8px;background:#142834;border:none}
 .ns-pause button:hover {box-shadow:inset 3px 0 #fff0d2}
-@media(max-width:370px){.ns-report section,.ns-pause {padding:14px}.ns-report,.ns-pause {font-size:13px}}
+.ns-pause {background:linear-gradient(#050c18a3,#0a192bfa 27%),center top / 100% auto no-repeat url('../art/plates/valley.webp'),#0a192b}
+.ns-pause small,.ns-pause h2 {text-shadow:0 2px 4px #020615}
+.ns-pause button {background:#142a3e;border-left:2px solid #99d6d65c}
+.ns-pause button:first-of-type,.ns-report button:last-child {background:linear-gradient(105deg,#ffdf99,#f6ad57)}
+@media(max-width:370px){
+  .ns-code {font-size:10px;letter-spacing:.03em}
+  .ns-emblem {margin-right:9px;font-size:15px}
+  .ns-front {padding-inline:5vw}
+  .ns-report section,.ns-pause {padding:14px}.ns-report,.ns-pause {font-size:13px}}

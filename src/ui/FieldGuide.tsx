@@ -1,0 +1,120 @@
+import { memo } from 'react';
+import type { Action, MatchState, Unit } from '../core/GameLogic';
+import type { FieldRun } from '../core/FieldRun';
+import { guideTarget } from '../core/Guide';
+import { departed, mobile, waypoint } from '../core/Pursuit';
+import { bypass, crew, paperLabel, progressTitle } from '../core/Inquiry';
+import { fieldLine } from '../core/NightShift';
+import { input } from '../core/InputState';
+import { CAM_YAW } from '../core/GameView';
+import './field-guide.css';
+
+const actions: Partial<Record<Action,string>> = {
+  send:'发送副本', work:'操作设施', rescue:'解救', heal:'包扎', lever:'拉闸',
+};
+const bearings = ['上','右上','右','右下','下','左下','左','左上'];
+
+const Compass = memo(function Compass({angle}:{angle:number}) {
+  const name=bearings[(Math.round(angle*4/Math.PI)+8)%8];
+  return <svg className="fg-compass" role="img" aria-label={'朝屏幕'+name+'方'} viewBox="-36 -36 72 72">
+    <circle r="31" fill="#091528" stroke="#c18c55" strokeWidth="1.4"/>
+    <circle r="27" fill="#132c3f" stroke="#8cd0d4" strokeOpacity=".4"/>
+    {Array.from({length:24},(_,i)=><path key={i} transform={'rotate('+15*i+')'}
+      d={i%6===0?'M0 -36L3 -31L0 -26L-3 -31Z':i%3===0?'M-1 -28h2v6h-2Z':'M-.6 -28h1.2v3H-.6Z'}
+      fill={i%6===0?'#ffdf99':'#94a7a9'}/>)}
+    <g transform={'rotate('+(angle*180/Math.PI)+')'}>
+      <path fill="#ed6a40" d="M0 22L-5 5L0 2L5 5Z"/>
+      <path fill="#ffe5a1" d="M0 -24L10 6L0 2L-10 6Z"/>
+      <path fill="#ffa144" d="M0 -24V2L10 6Z"/>
+      <circle r="3.5" fill="#091528" stroke="#fff4d3" strokeWidth="2"/>
+    </g>
+  </svg>;
+});
+
+function personalStatus(u:Unit){
+  if(u.hidden)return '藏匿中 · 移动或交互可离开';
+  switch(u.state){
+    case 'down': return '倒地 · 可爬向队友等待救助';
+    case 'carried': return '正在被带走 · 挣脱中';
+    case 'restrained': return '拘束中 · '+Math.ceil(u.restraintLeft)+' 秒后转运';
+    case 'removed': return '已被转运 · 观察队友';
+    case 'escaped': return '你已撤离 · 观察队友';
+    default: return '';
+  }
+}
+
+type Props = {
+  state: MatchState; me: Unit; touch: boolean; hints: boolean; run?: FieldRun|null;
+};
+export function FieldGuide({state:s,me,touch,hints,run}:Props){
+  const c=s.inquiry, civ=me.role==='civilian';
+  const powered=s.exits.some(e=>e.powered);
+  const pick=c&&s.tasks[0].done&&!c.relay&&mobile(me);
+  const status=personalStatus(me);
+  const action=run&&me.action==='work'?undefined:actions[me.action];
+  const guide=!status&&!action&&!s.skillCheck&&(!!run||hints);
+  const target=guide&&!run?guideTarget(me,s):null;
+  const aim=guide&&run?{bearing:run.bearing,metres:run.distance}:target?waypoint(me,target.site):null;
+  const prompt=guide?s.prompt:null;
+  const press=touch?(civ?'交互':'出手'):'E';
+  const locked=prompt&&/已被封锁|等待复电/.test(prompt);
+  const title=run?run.route.name:pick&&!c.destination?'任选一处中继':c?progressTitle(s.tasks,c):
+    powered?(civ?'离开站区':'守住出口'):(civ?'恢复供电':'巡查设施');
+  const grid=c&&(c.outage>0?(bypass(c)?'备用供电':'停电 '+Math.ceil(c.outage)+'s'):
+    c.nextOutage<7?'即将停电 '+Math.ceil(c.nextOutage)+'s':'');
+  const line=c&&!departed(me)?fieldLine(s):'';
+  const order=s.order&&s.units.find(u=>u.id===s.order?.helper)?.name+' → 救援 '+s.units.find(u=>u.id===s.order?.target)?.name;
+  const alert=run?.note||(s.message!=='路线 · '+title&&s.message)||order;
+  const intro=c&&s.time===0&&hints;
+  const check=s.skillCheck||(c&&!s.tasksDone&&me.action==='work');
+  const pct=Math.round(Math.min(1,me.actionProgress)*100);
+  const Goal=pick?'button':'div';
+  return <aside className="fg-mission" aria-label="任务与方向">
+    <div className="fg-board">
+      <div className="fg-strip">
+        <span>{run?'站区实习':c?'01　夜班车':'无限模式'}</span>
+        <span className="fg-track" aria-hidden>
+          {Array.from({length:s.tasksNeeded},(_,i)=><i className={i<s.tasksDone?'fg-on':''} key={i}/>)}
+        </span>
+        <span>{Math.min(s.tasksDone,s.tasksNeeded)} / {s.tasksNeeded}</span>
+      </div>
+      <div className="fg-content">
+        {aim&&<Compass angle={aim.bearing+CAM_YAW}/>}
+        <div className="fg-route">
+          <Goal className="fg-goal" onClick={pick?()=>input.route=true:undefined}>
+            {pick&&<small>{touch?'切换':'B'} ↻ </small>}<b>{title}</b>
+          </Goal>
+          {aim&&<div className="fg-destination">
+            <span>{target?.verb??(powered?'拉闸':'前往')} {run?.target.label??target?.label}</span>
+            <b>{Math.ceil(aim.metres)} m</b>
+          </div>}
+          {status&&<strong>{status}</strong>}
+        </div>
+      </div>
+      {c&&<div className="fg-paper">
+        {c.paper==='missing'?<span>{crew[c.actor].job} · {me.name}</span>:
+          <span>{paperLabel(c,s.units)}{c.sent?' · 副本已送达':''}</span>}
+        {grid&&<strong>{grid}</strong>}
+      </div>}
+      {run&&<div className="fg-paper">校验失误　{run.misses}</div>}
+      {!c&&!run&&<div className="fg-systems">
+        {powered?s.exits.map(e=><span key={e.id}>{e.label} {e.open?'已开启':Math.round(e.progress*100)+'%'}</span>):
+          s.tasks.map((t,i)=><span key={t.id} title={t.label} aria-label={t.label+' '+Math.round(t.progress*100)+'%'}>
+            <i style={{width:t.progress*100+'%'}}/>{t.lockedFor>0?'×':t.done?'✓':['电报','调度','信号','线路','登记','广播'][i]}
+          </span>)}
+      </div>}
+      {(action||me.state==='carried')&&<div className="fg-work" role="progressbar" aria-label={action||'挣脱'} aria-valuenow={pct}>
+        {action||'挣脱'}　{pct}%<i style={{width:pct+'%'}}/>
+      </div>}
+      {prompt&&<div className="fg-prompt" role="status">{!locked&&<kbd>{press}</kbd>}{prompt}</div>}
+    </div>
+    {intro&&<div className="fg-help">
+      <b>{touch?'左摇杆移动，停下点「交互」':'WASD 移动 · Shift 奔跑 · 停下按 E'}</b>
+      <div>「{touch?'':'X · '}{crew[c.actor].skill}」{crew[c.actor].detail}</div>
+    </div>}
+    {check&&hints&&<div className="fg-help"><b>{touch?'指针进入黄区时点仪表':'指针进入黄区时按 E'}</b></div>}
+    {civ&&me.revealed>0&&!departed(me)&&<div className="fg-alert">已被点名 · {Math.ceil(me.revealed)} 秒</div>}
+    {alert&&<div className="fg-alert" role="status">{alert}</div>}
+    {line&&!s.skillCheck&&<div className="fg-line" role="status">{line}</div>}
+  </aside>;
+}
