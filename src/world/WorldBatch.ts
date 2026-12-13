@@ -122,7 +122,7 @@ function surfaceMaterial(color: THREE.Texture, normal: THREE.Texture, paint: THR
         diffuseColor.rgb *= textureGrad(map, tileUV, dxTile, dyTile).rgb;
         vec2 brushUV = (vEevWP.xz + vec2(0.46, -0.81) * vEevWP.y) * 0.117;
         vec3 paint = texture2D(uPaint, brushUV).rgb - 0.5;
-        diffuseColor.rgb *= 1.0 + dot(paint, vec3(0.16, 0.26, 0.24)) + vec3(0.08,0.02,-0.07) * paint.y;
+        diffuseColor.rgb *= 1.0 + dot(paint, vec3(0.34, 0.38, 0.29)) + vec3(0.19,0.045,-0.17) * paint.y;
       `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.y;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.z;')
@@ -176,12 +176,12 @@ export class WorldBatch {
           edge = min(edge, length((p - vec2(-6.,8.)) / vec2(6.,3.)));
           vec2 flow = texture2D(uPaint, p * 0.041).rg - 0.5;
           float cover = 1. - smoothstep(0.28, 1.19, edge + 0.36 * pigment.x + 0.25 * flow.x);
-          vec3 grass = texture2D(uGrass, vMapUv * 1.08).rgb;
+          vec3 grass = texture2D(uGrass, vMapUv * 1.08).rgb * vec3(.66,1.27,.88);
           vec3 dry = texture2D(map, vMapUv).rgb;
           vec3 wet = texture2D(map, vMapUv.yx * 0.624 + 0.27).rgb;
           vec3 soil = mix(dry, wet, 0.53 + flow.y * 0.78);
           diffuseColor.rgb *= mix(soil, grass, cover * 0.84 + 0.12)
-            * (1. + dot(pigment, vec3(0.23,0.35,0.28)));
+            * (1. + dot(pigment, vec3(0.36,0.44,0.28)));
         `);
     };
     return m;

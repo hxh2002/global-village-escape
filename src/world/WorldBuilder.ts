@@ -29,7 +29,8 @@ export interface Emitter {
   on: boolean;
 }
 
-export interface Occluder { x0: number; z0: number; x1: number; z1: number; h: number; mats: THREE.Material[]; fade: number }
+export interface Cover { x0: number; z0: number; x1: number; z1: number; h: number }
+export interface Occluder extends Cover { canopy?: boolean; mats: THREE.Material[]; fade: number }
 
 export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; needle: THREE.Object3D; lockBars: THREE.Object3D; emitter: Emitter; paper: THREE.Mesh }
 export interface GateHandle { id: string; leafA: THREE.Object3D; leafB: THREE.Object3D; lampR: THREE.Mesh; lampG: THREE.Mesh; emitter: Emitter; lever: THREE.Object3D; axis: 'x' | 'z' }
@@ -42,6 +43,7 @@ export interface World {
   dispose(): void;
   emitters: Emitter[];
   occluders: Occluder[];
+  covers: Cover[];
   consoles: Map<string, ConsoleHandle>;
   gates: Map<string, GateHandle>;
   lockers: Map<string, LockerHandle>;
@@ -128,6 +130,7 @@ export function buildWorld(): World {
   const drips: THREE.Vector3[] = [];
   const emitters: Emitter[] = [];
   const occluders: Occluder[] = [];
+  const covers: Cover[] = [];
   const windows: { mesh: THREE.Mesh; base: number }[] = [];
   const R = rng(707);
   const animators: Animator[] = [];
@@ -264,7 +267,7 @@ export function buildWorld(): World {
       for (const k of [-1, 1]) box(roof, 0.08, 0.1, 3.1, MP.iron(), x + k * (span * 0.5 - 0.05), P.h + 3.2, cz - 0.1).rotation.x = 0.06;
       const cover = batch.bake(roof, true);
       root.add(cover);
-      occluders.push({ x0: x - span / 2, z0: cz - 1.6, x1: x + span / 2, z1: cz + 1.4, h: P.h + 3.3, mats: cloneMats(cover), fade: 1 });
+      occluders.push({ x0: x - span / 2, z0: cz - 1.6, x1: x + span / 2, z1: cz + 1.4, h: P.h + 3.3, canopy: true, mats: cloneMats(cover), fade: 1 });
       for (const side of [-1, 1]) drips.push(new THREE.Vector3(x + side * span * 0.37, P.h + 2.92, cz + 1.42));
     }
     // 长凳、行李推车、时刻牌
@@ -506,6 +509,7 @@ export function buildWorld(): World {
           box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx - 1.5, 2.9, b.z1 + 0.07).rotation.z = 0.55;
           box(g, 0.07, 0.65, 0.06, MP.woodDark(), cx + 1.5, 2.9, b.z1 + 0.07).rotation.z = -0.55;
         }
+        covers.push({ x0: b.x0, z0: b.z1, x1: b.x1, z1: b.z1 + 2, h: 3.16 });
         // 门廊（电报所窗口在门廊下）
         const colM = stStyle === 2 ? MP.woodDark() : MP.color(0xd8ccaf);
         for (const x of [b.x0 + 1.5, cx - 1.2, cx + 1.2, b.x1 - 1.5]) cyl(g, 0.1, 0.12, 3.0, stStyle === 2 ? 4 : 6, colM, x, 1.5, b.z1 + 1.6);
@@ -542,6 +546,7 @@ export function buildWorld(): World {
           cyl(g, 0.14, 0.16, 0.92, 8, MP.rust(), x, b.h + 0.76, cz - 0.9);
           cyl(g, 0.22, 0.22, 0.08, 8, MP.iron(), x, b.h + 1.26, cz - 0.9);
         }
+        covers.push({ x0: cx - 2, z0: b.z0 - 1.45, x1: cx + 2, z1: b.z0, h: b.h + .08 });
         // 门廊柱与台阶（正门朝北面向主路——此处朝 -z）
         for (const x of [cx - 1.6, cx - 0.55, cx + 0.55, cx + 1.6]) cyl(g, 0.16, 0.18, b.h - 0.3, 8, MP.color(0xe4dac0), x, (b.h - 0.3) / 2 + 0.15, b.z0 - 0.7);
         box(g, 4.2, 0.3, 1.6, MP.concrete(1, 1), cx, 0.15, b.z0 - 0.7);
@@ -607,7 +612,7 @@ export function buildWorld(): World {
           const canopy = batch.bake(shedRoof, true);
           root.add(canopy);
           drips.push(new THREE.Vector3(-19.8, 3.01, 11.12), new THREE.Vector3(-11.25, 3.01, 11.12));
-          occluders.push({ x0: -21, z0: 3, x1: -11, z1: 11, h: 3.8, mats: cloneMats(canopy), fade: 1 });
+          occluders.push({ x0: -21.2, z0: 3.3, x1: -10.8, z1: 11.1, h: 3.8, canopy: true, mats: cloneMats(canopy), fade: 1 });
           // 换班后留下的工具、夹具、齿轮和工作禁入线。薄地坪与室外可通行面齐平。
           worldUV(box(statics, 9.42, 0.06, 7.25, MP.concrete(), -15.69, -0.004, 7.22), 0.38);
           for (const x of [-18.1, -12.85]) {
@@ -636,7 +641,7 @@ export function buildWorld(): World {
           box(statics, 3, 0.9, 0.8, MP.woodDark(), -18.6, 0.45, 4.2);
           box(statics, 0.5, 0.4, 0.4, MP.iron(), -17.6, 1.1, 4.2);
           for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 6, 12), MP.color(0x1a1a1a, 0.9)); t.position.set(-12.2, 0.12 + i * 0.22, 4.4); t.rotation.x = Math.PI / 2; statics.add(t); }
-          addEmitter({ id: 'shed_lamp', x: -16, y: 2.9, z: 6, color: 0xffd090, intensity: 1.2, distance: 7, flicker: 0.25, priority: 1 });
+          addEmitter({ id: 'shed_lamp', x: -16, y: 2.9, z: 6, color: 0xffab52, intensity: 1.74, distance: 7, flicker: 0.25, priority: 1 });
           animators.push(hangingLamp(root, -16, 3.43, 6, 0.36));
         }
         break;
@@ -786,10 +791,17 @@ export function buildWorld(): World {
   const poles: THREE.Vector3[] = [];
   for (let z = -16; z <= 28; z += 7.3) poles.push(new THREE.Vector3(3.3, 6.0, z));
   for (let x = 9; x <= 27; x += 6.5) poles.push(new THREE.Vector3(x, 6.0, -3.3));
-  for (const p of poles) {
-    cyl(statics, 0.07, 0.11, 6.2, 6, MP.woodDark(), p.x, 3.1, p.z);
-    box(statics, 1.3, 0.08, 0.08, MP.woodDark(), p.x, 5.8, p.z, p.z === -3.3 ? Math.PI / 2 : 0);
-    for (const o of [-0.5, 0, 0.5]) box(statics, 0.06, 0.12, 0.06, MP.color(0xcfd8d0, 0.3), p.x + (p.z === -3.3 ? 0 : o), 5.92, p.z + (p.z === -3.3 ? o : 0));
+  for (const [i, p] of poles.entries()) {
+    // 杆、瓷瓶与变压器共用遮挡判定。电报线仍连接相邻两根杆。
+    const pole = new THREE.Group();
+    if (!(i % 2)) poleGear(pole, p.x, p.z, p.z === -3.3);
+    cyl(pole, 0.07, 0.11, 6.2, 6, MP.woodDark(), p.x, 3.1, p.z);
+    box(pole, 1.3, 0.08, 0.08, MP.woodDark(), p.x, 5.8, p.z, p.z === -3.3 ? Math.PI / 2 : 0);
+    for (const o of [-0.5, 0, 0.5]) box(pole, 0.06, 0.12, 0.06, MP.color(0xcfd8d0, 0.3), p.x + (p.z === -3.3 ? 0 : o), 5.92, p.z + (p.z === -3.3 ? o : 0));
+    const upright = batch.bake(pole, true);
+    root.add(upright);
+    occluders.push({ x0: p.x-.28, z0: p.z-.28, x1: p.x+.28, z1: p.z+.28,
+      h: 6.2, mats: cloneMats(upright), fade: 1 });
   }
   const wireMat = new THREE.LineBasicMaterial({ color: 0x0b0f12, transparent: true, opacity: 0.85 });
   const cables: THREE.Vector3[] = [];
@@ -818,6 +830,12 @@ export function buildWorld(): World {
     box(lg, 0.14, 0.22, 0.1, iron, 0.1, 1.35, 0);
     cyl(lg, 0.05, 0.08, 4.2, 6, iron, 0, 2.2, 0);
     for (const y of [0.6, 3.75, 4.32]) cyl(lg, 0.09, 0.09, 0.075, 8, MP.color(0x89734b), 0, y, 0);
+    // 灯罩上沿开窄条透气孔，下沿露出压花玻璃。
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI * i / 4;
+      box(lg, .094, .048, .025, glow(0xffb456, 1.55), .9 + .21*Math.sin(a), 4.17, .21*Math.cos(a), a).rotation.x = -.72;
+    }
+    cyl(lg, .342, .322, .045, 10, glow(0xffbc61, 1.38), .9, 4, 0);
     box(lg, 0.94, 0.07, 0.07, iron, 0.45, 4.25, 0);
     box(lg, 0.68, 0.045, 0.045, iron, 0.26, 4.02, 0).rotation.z = 0.72;
     cyl(lg, 0.09, 0.34, 0.22, 10, MP.color(0x345047, 0.48, 0.4), 0.9, 4.15, 0);
@@ -834,7 +852,7 @@ export function buildWorld(): World {
       matrix.makeRotationY(yaw).setPosition(l.x, 0, l.z);
       lamps.setMatrixAt(i, matrix);
       source.set(0.9, 3.78, 0).applyMatrix4(matrix);
-      addEmitter({ id: `lamp_${l.id}`, x: source.x, y: source.y, z: source.z, color: 0xffbe78, intensity: 2.2, distance: 10,
+      addEmitter({ id: `lamp_${l.id}`, x: source.x, y: source.y, z: source.z, color: 0xffa54d, intensity: 2.6, distance: 10,
         flicker: l.id === 'l7' ? 0.12 : 0.012, priority: 2 });
     }
     lamps.name = 'street-lamps'; lamps.castShadow = lamps.receiveShadow = true;
@@ -860,11 +878,6 @@ export function buildWorld(): World {
     pallet(statics, -10.2, -17.1, 0.3);
     pallet(statics, -10.5, -15.6, -0.2);   // 两个托盘错开摆放：叠在一起时顶面共面会闪烁
     tarp(statics, -11.7, 1.62, -8.9, 1.5, 1.4, 0.25);
-    // 电线杆：变压器与瓷瓶（隔一根装一组，控制面数）
-    for (let i = 0; i < poles.length; i += 2) {
-      const p = poles[i];
-      poleGear(statics, p.x, p.z, p.z === -3.3);
-    }
     // 可动道具
     animators.push(windsock(root, -15.2, 5.1, -19.2));              // 站台风向袋
     animators.push(pendulum(root, 15.5, 3.12, -12.82));             // 站房挂钟摆锤
@@ -1012,7 +1025,8 @@ export function buildWorld(): World {
     wireMat.dispose();
     for (const p of posts.values()) (p.ring.material as THREE.Material).dispose();
   };
-  return { root, emitters, occluders, consoles, gates, lockers, posts, windows, beacon, clockHand, animators,
+  for (const o of occluders) if (o.canopy) covers.push(o);
+  return { root, emitters, occluders, covers, consoles, gates, lockers, posts, windows, beacon, clockHand, animators,
     vfx: { steam: steamPts, arcs: arcPts, drips }, slabs, updateLOD: batch.updateLOD.bind(batch), dispose };
 
   // ── 道具函数（闭包内复用 R）──

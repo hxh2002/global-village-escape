@@ -63,7 +63,9 @@ void main(){
   if(kind==0. || kind==4.){
     float edge=max(fwidth(r),kind==0.?.09:.002);
     a*=1.-smoothstep(.0,edge*1.35,abs(r-.91));
-    a*=kind==0.?.23*(1.-age):.65;
+    a*=kind==0.?.34*(1.-age):.65;
+    // Capillary waves arrive behind the leading, broken crest.
+    if(kind==0.)a+=.07*(1.-age)*(1.-smoothstep(0.,edge,abs(r-.57)));
     if(kind==0.)a*=.65+.35*sin(atan(v.y,v.x)*4.+seed);
   }else if(kind==2.){
     float curl=.07*sin(v.y*8.+seed)+.09*cos(v.x*5.+age*4.);
@@ -175,7 +177,9 @@ export class ParticleSystem {
         this.emit('arc',p.x,p.y,p.z);
       }
     }
-    if(this.dirty){ this.data.needsUpdate=true; this.dirty=false; }
+    if(this.dirty){ this.data.clearUpdateRanges();
+      this.data.addUpdateRange(0,Math.max(12,this.geo.instanceCount*12));
+      this.data.needsUpdate=true; this.dirty=false; }
   }
 
   dispose(){this.geo.dispose(); this.mat.dispose();}

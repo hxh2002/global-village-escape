@@ -71,9 +71,10 @@ void main(){
 }`;
 
 const GRADE = `
-uniform sampler2D src, depthMap, glow, meter, vision;
+uniform sampler2D src, depthMap, glow, meter, vision, shelter;
 uniform highp sampler3D lut;
-uniform mat4 invVP;
+uniform mat4 invVP, vp;
+uniform int steps;
 uniform vec3 ray;
 uniform vec4 rect, lights[5];
 uniform vec3 hues[5];
@@ -85,16 +86,49 @@ float field(vec2 p){
   vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
-vec3 air(vec3 c,vec3 p){
+// Orthographic reflection. Trace through the actual scene depth, then
+// refine the crossing. Reject foreground silhouettes and frame edges.
+vec3 wetStreet(vec3 c, vec3 p, vec2 uv, float z, float cover){
+  if(cheap || p.y>.023 || p.y<-.008 || cover>.6)return c;
+  float wet=smoothstep(.31,.76,field(p.xz*.42)*.65+field(p.xz*1.7+11.)*.35);
+  if(wet<.04)return c;
+  vec2 curl=vec2(field(p.xz*vec2(4.,19.)),field(p.xz*vec2(9.,3.)+13.))-.5;
+  vec3 d=reflect(-ray,normalize(vec3(curl.x*.085,1.,curl.y*.061)));
+  vec3 stepUV=(vp*vec4(d,0.)).xyz*.5;
+  vec3 start=vec3(uv,z);
+  float last=.07;
+  for(int i=1;i<=12;i++){
+    if(i>steps)break;
+    float t=float(i)*5.8/float(steps);
+    vec3 pt=start+stepUV*t;
+    if(any(greaterThan(abs(pt.xy-.5),vec2(.5))))break;
+    if(pt.z>texture2D(depthMap,pt.xy).r){
+      for(int j=0;j<3;j++){
+        float mid=(last+t)*.5;
+        pt=start+stepUV*mid;
+        if(pt.z>texture2D(depthMap,pt.xy).r)t=mid; else last=mid;
+      }
+      pt=start+stepUV*t;
+      float miss=pt.z-texture2D(depthMap,pt.xy).r;
+      vec2 border=min(pt.xy,1.-pt.xy);
+      float w=smoothstep(0.,.045,min(border.x,border.y))*(1.-smoothstep(.001,.006,miss));
+      vec3 refl=texture2D(src,pt.xy).rgb;
+      return mix(c,min(refl,vec3(1.35)),.22*wet*w*(1.-smoothstep(3.,5.8,t)));
+    }
+    last=t;
+  }
+  return c;
+}
+vec3 air(vec3 c,vec3 p,float cover){
   // Integrate exp(-height/H) along the orthographic sightline, from the
   // visible surface to the top of the mist. The emitter response is integrated
   // as a finite segment through a smooth, inverse-square scattering kernel.
   float h=max(p.y,0.);
   float extent=max(0.,6.8-h)/ray.y;
   vec2 q=(p.xz+ray.xz*1.4)*vec2(.16,.24)+vec2(time*.035,time*.012);
-  float density=(.032+.052*field(q))*(1.+.4*field(q*2.13+9.));
+  float density=(.014+.039*field(q))*(1.+.56*field(q*2.13+9.))*(1.-.84*cover);
   float optical=density*(exp(-h*.53)-exp(-3.604))/(.53*ray.y);
-  vec3 sky=vec3(.087,.152,.207)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
+  vec3 sky=vec3(.032,.116,.168)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
   vec3 fog=mix(c,sky,1.-exp(-max(0.,optical)));
   if(!cheap && extent>0.){
     for(int i=0;i<5;i++){
@@ -121,7 +155,9 @@ void main() {
                 min(texture2D(depthMap,uv-b).r,texture2D(depthMap,uv+b).r));
     c*=1.-.34*smoothstep(.0016,.006,z-s);
   }
-  c=air(c,p);
+  float cover=texture2D(shelter,p.xz/64.+.5).r*(1.-smoothstep(2.6,3.45,p.y));
+  c=wetStreet(c,p,uv,z,cover);
+  c=air(c,p,cover);
   if(bloom>0.)c+=texture2D(glow,uv).rgb*bloom;
   if(hasVision) {
     vec2 m=texture2D(vision,(p.xz-rect.xy)/rect.zw).rg;
@@ -132,7 +168,8 @@ void main() {
   c*=1.-smoothstep(.045,.55,radial)*vignette*.46;
   c+=flash*vec3(.08,.12,.145);
   // Soft shoulder compresses radiance smoothly; retain the warm/cool split.
-  c=1.-exp(-c*1.48);
+  c=1.-exp(-c*1.62);
+  c*=mix(vec3(.81,.89,.98),vec3(1.),smoothstep(vec3(0.),vec3(.16),c));
   c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
   float l=dot(c,vec3(.213,.715,.072));
   c=mix(vec3(l),c,saturation*(1.-dim));
@@ -161,6 +198,7 @@ export class PostFX {
   private readonly adapt = shader(METER,{src:{value:null}, previous:{value:null},blend:{value:1}});
   private readonly blurPass = shader(BLUR, { src:{value:null},texel:{value:new THREE.Vector2()},up:{value:false},extract:{value:false} });
   private readonly grade = shader(GRADE, {
+    shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
@@ -198,12 +236,15 @@ export class PostFX {
     if(u.autoEV.value !== s.autoExposure) this.fresh=true;
     u.autoEV.value=s.autoExposure;
     u.cheap.value=s.quality==='low';
+    u.steps.value=s.quality==='high'?12:6;
     this.useSMAA=s.smaa && !u.cheap.value && !s.pixel;
     this.bloom=s.kawaseBloom && !u.cheap.value;
     if(this.quality!==s.quality || this.pixel!==s.pixel) this.scale=1;
     this.quality=s.quality; this.pixel=s.pixel;
     this.resize();
   }
+
+  setShelter(map: THREE.Texture) { this.grade.uniforms.shelter.value=map; }
 
   setVision(texture: THREE.Texture|null, x:number,z:number,w:number,h:number) {
     const u=this.grade.uniforms;
@@ -264,6 +305,7 @@ export class PostFX {
       }
       u.glow.value=src.texture;
     }
+    u.vp.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     u.invVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     u.ray.value.setFromMatrixColumn(camera.matrixWorld,2);
     u.time.value+=dt; u.flash.value=u.dynamicNoise.value?s.flash:0;

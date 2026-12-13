@@ -64,6 +64,13 @@ export const SharedUniforms = {
  * three 把这个 chunk 以 #include 形式留在片元着色器里，onBeforeCompile 阶段还没展开，
  * 所以这里先取出来改好，再整块替换进去。
  */
+// A finite luminous aperture keeps nearby metal and lamp backs from
+// receiving unbounded radiance when the point source approaches a surface.
+const LIGHTS_PARS = THREE.ShaderChunk.lights_pars_begin.replace(
+  'max( pow( lightDistance, decayExponent ), 0.01 )',
+  '( pow( lightDistance, decayExponent ) + 0.22 )',
+);
+
 const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= eevCloudK;',
@@ -160,6 +167,7 @@ varying float vEevGlow;
 }`);
 
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_pars_begin>', LIGHTS_PARS)
       .replace('#include <common>', `${defs}
 #include <common>
 uniform float uTime;
@@ -211,9 +219,9 @@ float eevNoise(vec2 p){
   #endif
   #ifdef EEV_WET
     float eevWn = eevNoise(vEevWP.xz * 0.42) * 0.65 + eevNoise(vEevWP.xz * 1.7 + 11.0) * 0.35;
-    float eevWet = smoothstep(0.36, 0.7, eevWn) * uWet * eevUpF;
+    float eevWet = smoothstep(0.31, 0.76, eevWn) * ${f(wet)} * uWet * eevUpF;
     diffuseColor.rgb *= mix(1.0, 0.58, eevWet);
-    roughnessFactor = mix(roughnessFactor, 0.07, eevWet);
+    roughnessFactor = mix(roughnessFactor, 0.29, eevWet);
   #endif
   #ifdef EEV_PUDDLE
     // 积水：低洼处把法线压平、粗糙度压到镜面，路灯在地面拉出完整倒影
@@ -221,7 +229,7 @@ float eevNoise(vec2 p){
     float eevPk = smoothstep(0.56, 0.68, eevPn) * uPuddle * eevUpF;
     normal = normalize(mix(normal, nonPerturbedNormal, eevPk));
     diffuseColor.rgb *= mix(1.0, 0.5, eevPk);
-    roughnessFactor = mix(roughnessFactor, 0.03, eevPk);
+    roughnessFactor = mix(roughnessFactor, 0.235, eevPk);
   #endif
   #ifdef EEV_WATER
     // 雨滴涟漪：每个世界坐标格子里一圈向外扩散的环，叠加成水面细碎的高光
@@ -233,16 +241,16 @@ float eevNoise(vec2 p){
     vec2 eevC = (vec2(eevHash(eevCell + 3.1), eevHash(eevCell + 7.7)) - 0.5) * 0.45;
     vec2 eevDv = eevF - eevC;
     float eevD = length(eevDv);
-    float eevRing = sin((eevD - eevPh * 0.5) * 46.0) * smoothstep(0.1, 0.0, abs(eevD - eevPh * 0.5)) * (1.0 - eevPh);
+    float eevRing = sin((eevD - eevPh * 0.5) * 46.0) * (1.0 - smoothstep(0.0, 0.1, abs(eevD - eevPh * 0.5))) * (1.0 - eevPh);
     vec3 eevNw = vec3(eevDv.x, 0.0, eevDv.y) / max(eevD, 0.001) * eevRing * uRain * uWater * eevUpF;
-    normal = normalize(normal + (viewMatrix * vec4(eevNw, 0.0)).xyz * 0.6);
-    roughnessFactor = mix(roughnessFactor, 0.04, uWater * eevUpF);
+    normal = normalize(normal + (viewMatrix * vec4(eevNw, 0.0)).xyz * 0.22);
+    roughnessFactor = mix(roughnessFactor, 0.215, uWater * eevUpF);
   #endif
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   // 视线与法线夹角越大越亮：从上方斜看时，朝上的面不亮，侧面边缘亮
-  vec3 Vv = normalize(vViewPosition);
+  vec3 Vv = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
   float fres = pow(1.0 - clamp(abs(dot(normal, -Vv)), 0.0, 1.0), 2.6);
   // 只让朝向月光一侧（画面左上）的边缘发亮，暗侧保持干净
   float side = clamp(0.55 + 0.45 * dot(normal, normalize(vec3(-0.6, 0.6, 0.3))), 0.0, 1.0);
@@ -362,9 +370,9 @@ export const MP = {
   panel:    (rx = 1, ry = 1) => mat(`panel_${rx}_${ry}`, { map: 'metalPanel', repeat: [rx, ry], normal: 0.8, rough: 0.55, metal: 0.3 }),
   concrete: (rx = 1, ry = 1) => mat(`concrete_${rx}_${ry}`, { map: 'concrete', repeat: [rx, ry], normal: 0.6, rough: 0.8 }),
   // 湿润路面：低粗糙度 + 水膜让路灯在地面拉出高光
-  cobble:   (rx = 1, ry = 1) => mat(`cobble_${rx}_${ry}`, { map: 'cobble', repeat: [rx, ry], normal: 1.4, rough: 0.42, metal: 0.05, rim: 0, ao: 0, wet: 1 }),
-  gravel:   (rx = 1, ry = 1) => mat(`gravel_${rx}_${ry}`, { map: 'gravel', repeat: [rx, ry], normal: 1.0, rough: 0.7, rim: 0, ao: 0, wet: 0.7 }),
-  dirt:     (rx = 1, ry = 1) => mat(`dirt_${rx}_${ry}`, { map: 'dirt', repeat: [rx, ry], normal: 0.8, rough: 0.62, rim: 0, ao: 0, wet: 0.8 }),
+  cobble:   (rx = 1, ry = 1) => mat(`cobble_${rx}_${ry}`, { map: 'cobble', repeat: [rx, ry], normal: .66, rough: .52, metal: 0.05, rim: 0, ao: 0, wet: 1 }),
+  gravel:   (rx = 1, ry = 1) => mat(`gravel_${rx}_${ry}`, { map: 'gravel', repeat: [rx, ry], normal: .67, rough: 0.7, rim: 0, ao: 0, wet: 0.7 }),
+  dirt:     (rx = 1, ry = 1) => mat(`dirt_${rx}_${ry}`, { map: 'dirt', repeat: [rx, ry], normal: .54, rough: 0.62, rim: 0, ao: 0, wet: 0.8 }),
   grass:    (rx = 1, ry = 1) => mat(`grass_${rx}_${ry}`, { map: 'grass', repeat: [rx, ry], normal: 0.6, rough: 0.9, rim: 0, ao: 0 }),
   poster:   () => mat('poster', { map: 'poster', rough: 0.95, rim: 0, flat: false, ao: 0 }),
   sign:     () => mat('sign', { map: 'sign', rough: 0.4, metal: 0.1, rim: 0, flat: false, ao: 0 }),

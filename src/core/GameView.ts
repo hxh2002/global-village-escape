@@ -106,9 +106,9 @@ export class GameView {
 
 
     // ── 光照 ──
-    this.hemi = new THREE.HemisphereLight(0xa0c7e1, 0x68574a, 0.62);
+    this.hemi = new THREE.HemisphereLight(0x79bfcf, 0x755240, 0.58);
     this.scene.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(0x9dbfef, 1.28);
+    this.moon = new THREE.DirectionalLight(0x76b9f2, 1.48);
     this.moon.castShadow = true;
     this.moon.shadow.autoUpdate = this.key.shadow.autoUpdate = false;
     this.key.shadow.camera.near = .18;
@@ -141,7 +141,8 @@ export class GameView {
     this.scene.add(this.world.root);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);
-    this.rain = new Rain(floor, this.post.lamps);
+    this.rain = new Rain(floor, this.post.lamps, this.world.covers);
+    this.post.setShelter(this.rain.shelter);
     this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
     this.particles = new ParticleSystem(this.world.vfx, floor);
     this.scene.add(this.rain.mesh, this.winLight.mesh, this.particles.mesh);
@@ -196,6 +197,7 @@ export class GameView {
     this.post.configure(s);
     this.particles.configure(s.quality, s.particles, s.flashes);
     this.rain.configure(s.quality);
+    this.rain.mesh.visible=s.particles;
     if (!s.flashes) this.post.state.flash = 0;
     if (!s.shake) this.shake = 0;
     SharedUniforms.uCloud.value = s.lights ? 1 : 0;
@@ -215,8 +217,8 @@ export class GameView {
     const w = c.clientWidth || window.innerWidth, h = c.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     const aspect = w / Math.max(1, h);
-    // 竖屏保证横向至少 ~17 单位；横屏纵向约 20 单位
-    this.viewH = aspect < 1 ? Math.min(30, 12.5 / aspect) : 15;
+    // 常用竖屏横向 11.5 单位，横屏纵向 13.5 单位
+    this.viewH = aspect < 1 ? Math.min(30, 11.5 / aspect) : 13.5;
     if (this.mode === 'attract') this.viewH *= 1.25;
     this.camera.left = -this.viewH * aspect / 2; this.camera.right = this.viewH * aspect / 2;
     this.camera.top = this.viewH / 2; this.camera.bottom = -this.viewH / 2;
@@ -257,8 +259,8 @@ export class GameView {
     const play = this.mode === 'play';
     const bolt = this.lightning.update(dt, this.settings?.flashes ?? true);
     if (bolt.strike) this.audio?.thunder((play ? .72 : .35) * (bolt.far ? .48 : 1));
-    this.hemi.intensity = .62 + bolt.near * .85 + bolt.distant * .23;
-    this.moon.intensity = 1.28 + bolt.near * 1.65;
+    this.hemi.intensity = .58 + bolt.near * .85 + bolt.distant * .23;
+    this.moon.intensity = 1.48 + bolt.near * 1.65;
     this.post.state.distant = bolt.distant;
 
     // 后处理状态
@@ -280,7 +282,7 @@ export class GameView {
     const downed = me && (me.state === 'down' || me.state === 'carried' || me.state === 'restrained');
     P.desat += ((downed ? 0.7 : 0) - P.desat) * Math.min(1, dt * 3);
     P.vignette = 0.75 + threat * 0.5 + (downed ? 0.4 : 0);
-    P.saturation = 0.92 - threat * 0.12;
+    P.saturation = 1.14 - threat * 0.16;
     this.meter?.begin();
     this.post.render(this.scene, this.camera, dt);
     this.meter?.end();
@@ -395,8 +397,9 @@ export class GameView {
       else { col = 0xe1b65b; inten = 0.9; }
       if (!lampMat.userData.own) { h.lamp.material = lampMat.clone(); (h.lamp.material as THREE.MeshBasicMaterial).userData.own = true; }
       (h.lamp.material as THREE.MeshBasicMaterial).color.setHex(col).multiplyScalar(inten);
-      h.emitter.color.setHex(col);
-      h.emitter.intensity = task.done ? 1.4 : locked ? 1.2 : 0.8;
+      // 琥珀灯泡提示操作，机箱下缘的电源灯把冷光投在台面。
+      h.emitter.color.setHex(task.done ? 0x98dedc : locked ? 0x48b2d2 : 0x59d4cb);
+      h.emitter.intensity = task.done ? .72 : locked ? 1.25 : 1.12;
     }
     for (const e of st.exits) {
       const h = this.world.gates.get(e.id);
@@ -486,7 +489,7 @@ export class GameView {
     this.camera.lookAt(this.focus.x, 0.6, this.focus.z);
     // 横竖屏切换后视野
     const want = (this.mode === 'attract' ? 1.25 : 1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
-      ? Math.min(30, 12.5 / (this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight))) : 15);
+      ? Math.min(30, 11.5 / (this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight))) : 13.5);
     if (Math.abs(want - this.viewH) > 0.01) {
       this.viewH += (want - this.viewH) * Math.min(1, dt * 2);
       const aspect = this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight);
@@ -664,7 +667,7 @@ export class GameView {
         const tmax = Math.min((o.h - .9)/SIGHT.y, (o.x0 - .25 - w.x)/SIGHT.x, (o.z1 + .25 - w.z)/SIGHT.z);
         if (tmin <= tmax) { hide = true; break; }
       }
-      const tgt = hide ? 0.22 : 1;
+      const tgt = hide ? (o.canopy ? .038 : .16) : 1;
       if (Math.abs(o.fade - tgt) < 0.005) continue;
       o.fade += (tgt - o.fade) * (dt === 0 ? 1 : Math.min(1, dt * 7));
       for (const m of o.mats) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Quality } from '../core/Settings';
 import type { ParticleSystem } from './Particles';
+import type { Cover } from '../world/WorldBuilder';
 import { BLOCKS } from '../world/MapData';
 
 const COUNT = { low: 3100, medium: 7300, high: 12600 };
@@ -16,7 +17,21 @@ export class Rain {
   private cursor = 0;
   private clock = 0;
 
-  constructor(ground:(x:number,z:number)=>number, lamps:THREE.Vector4[]) {
+  readonly shelter: THREE.DataTexture;
+  constructor(ground:(x:number,z:number)=>number, lamps:THREE.Vector4[], covers:Cover[]) {
+    // Common footprint for fog density, reflected sky and rain impacts. A
+    // raised roof remains a shelter even when faded to show the player.
+    const n=256, mask=new Uint8Array(n*n);
+    for (let j=0;j<n;j++) for(let i=0;i<n;i++) {
+      const x=(i+.5)/4-32,z=(j+.5)/4-32;
+      for (const b of covers) {
+        const inside=Math.min(x-b.x0,b.x1-x,z-b.z0,b.z1-z);
+        mask[j*n+i]=Math.max(mask[j*n+i],255*THREE.MathUtils.smoothstep(inside,-.38,.72));
+      }
+    }
+    this.shelter=new THREE.DataTexture(mask,n,n,THREE.RedFormat);
+    this.shelter.minFilter=this.shelter.magFilter=THREE.LinearFilter;
+    this.shelter.needsUpdate=true;
     let state=777;
     const random=()=> ((state=Math.imul(1664525,state)+1013904223|0)>>>0)/4294967296;
     const pos=new Float32Array(N*6), landing=new Float32Array(N*8);
@@ -24,6 +39,7 @@ export class Rain {
       const x=random()*74-37,z=random()*74-37;
       let y=ground(x,z);
       for(const b of BLOCKS) if(x>b.x0 && x<b.x1 && z>b.z0 && z<b.z1)y=Math.max(y,b.h);
+      for(const b of covers) if(x>b.x0 && x<b.x1 && z>b.z0 && z<b.z1)y=Math.max(y,b.h);
       const t=(i+.5)/N;
       this.points.set([x,y,z,t],i*4);
       for(let j=0;j<2;j++){
@@ -44,7 +60,9 @@ export class Rain {
         attribute vec4 landing;
         varying float a, light;
         void main(){
-          float h=fract(landing.w-phase)*(12.+5.*position.x);
+          float flight=ceil(phase-landing.w);
+          float variation=fract(position.x+flight*.61803399);
+          float h=fract(landing.w-phase)*(12.+5.*variation);
           float dy=h+position.y*(.25+.24*position.x);
           vec3 p=landing.xyz+vec3(-.088,1.,-.036)*dy;
           float lit=0.;
@@ -53,7 +71,7 @@ export class Rain {
             lit+=lamps[i].w/(1.+dot(d,d));
           }
           light=min(lit,1.);
-          a=(.036+.13*light)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h))*step(position.x,density);
+          a=(.083+.22*light)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h))*step(variation,density);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`
@@ -71,19 +89,21 @@ export class Rain {
   update(dt:number, particles:ParticleSystem) {
     this.clock+=dt;
     const time=this.clock/PERIOD;
-    this.mat.uniforms.phase.value=time%1;
+    this.mat.uniforms.phase.value=time;
     const stop=Math.floor(time*N+.5);
-    const stride=Math.round(12/this.mat.uniforms.density.value);
+    const stride=Math.round(7/this.mat.uniforms.density.value);
     while(this.cursor<stop){
-      const id=this.cursor++%N;
-      if(id%stride || this.mesh.geometry.attributes.position.getX(id*2)>this.mat.uniforms.density.value)continue;
+      const next=this.cursor++, id=next%N, flight=Math.floor(next/N);
+      if((id+5*flight)%stride)continue;
+      const variation=this.mesh.geometry.attributes.position.getX(id*2)+flight*.61803399;
+      if(variation%1>this.mat.uniforms.density.value)continue;
       const i=id*4;
       if(this.points[i+1]>.8)continue;
-      particles.emit('splash',this.points[i],this.points[i+1]+.035,this.points[i+2]);
+      particles.emit('splash',this.points[i],this.points[i+1]+.035,this.points[i+2],1,0,dt-((time*N-next-.5)/N)*PERIOD);
     }
   }
 
-  dispose(){this.mesh.geometry.dispose(); this.mat.dispose();}
+  dispose(){this.mesh.geometry.dispose(); this.mat.dispose(); this.shelter.dispose();}
 }
 
 export class Lightning {
