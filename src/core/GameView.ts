@@ -137,7 +137,8 @@ export class GameView {
     this.scene.add(this.lantern);
 
     // ── 世界 ──
-    this.world = buildWorld();
+    const facades = Number(new URLSearchParams(location.search).get('facades'));
+    this.world = buildWorld(facades===1 || facades===2 ? facades : 0);
     this.scene.add(this.world.root);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);

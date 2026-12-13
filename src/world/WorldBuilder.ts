@@ -123,7 +123,7 @@ function worldUV(mesh: THREE.Mesh, scale = 0.5) {
 const WINDOW_ON = 0xF0B862, WINDOW_OFF = 0x1c2530;
 
 // ── 主构建 ──────────────────────────────────────────────────────────
-export function buildWorld(): World {
+export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   const root = new THREE.Group();
   root.name = 'world';
   const statics = new THREE.Group();
@@ -326,16 +326,19 @@ export function buildWorld(): World {
   function buildBlock(b: Block) {
     const g = new THREE.Group();
     const w = b.x1 - b.x0, d = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
-    const r = rng(b.seed ?? 1);
+    // Reproducible art sets never change collision, AI seeds or task sites.
+    const variant=(b.seed ?? 0)+facades;
+    const r = rng((b.seed ?? 1) + facades*439);
     let fade = true;
     switch (b.kind) {
       case 'house': {
-        const style = Math.floor(r() * 3);
+        const style = (Math.floor(rng(b.seed ?? 1)() * 3)+facades)%3;
+        r();
         const wallM = style === 0 ? MP.plaster(1, 1) : style === 1 ? MP.plank(1, 1) : MP.brick(1, 1);
         const walls = box(g, w, b.h, d, wallM, cx, b.h / 2, cz); worldUV(walls, style === 2 ? 0.45 : 0.4);
         const plinth = box(g, w + 0.06, 0.45, d + 0.06, MP.brick(1, 1), cx, 0.225, cz); worldUV(plinth, 0.45);
         // 三类屋脊：正面老虎窗、山墙气窗、砖宅偏厦。保留相同的碰撞轮廓。
-        const alongX = style !== 1 || (b.seed ?? 0) % 2 === 0;
+        const alongX = style !== 1 || variant % 2 === 0;
         const rise = 1.48 + r() * 0.46;
         gable(g, w, d, rise, style === 1 ? MP.shingle() : MP.roof(), cx, b.h, cz, alongX, 0.35, MP.woodDark());
         if (alongX) {
@@ -385,6 +388,7 @@ export function buildWorld(): World {
         addEmitter({ id: `door_${b.seed}`, x: doorX + 0.6, y: 1.9, z: b.z1 + 0.5, color: 0xffb860, intensity: 0.9, distance: 4.5, flicker: 0.03, priority: 0.6 });
         if (style !== 0) {
           const cover = 1.53 + 0.35 * style;
+          covers.push({ x0:doorX-cover/2,z0:b.z1,x1:doorX+cover/2,z1:b.z1+.9,h:2.49 });
           box(g, cover, 0.08, 0.95, style === 2 ? MP.tin() : MP.shingle(), doorX, 2.34, b.z1 + 0.43).rotation.x = 0.25;
           for (const dx of [-1, 1]) box(g, 0.055, 0.48, 0.05, MP.woodDark(),
             doorX + dx * (cover / 2 - 0.14), 2.08, b.z1 + 0.26).rotation.x = 0.87;
@@ -413,7 +417,7 @@ export function buildWorld(): World {
       }
       case 'warehouse': {
         // 3 种仓库外观：砖墙旧仓 / 混凝土预制板 / 铁皮拼装棚
-        const whStyle = (b.seed ?? 0) % 3;
+        const whStyle = variant % 3;
         const wallM = whStyle === 0 ? MP.brick(1, 1) : whStyle === 1 ? MP.concrete(1, 1) : MP.tin(2, 2);
         const roofM = whStyle === 2 ? MP.tin(1.4, 1.4) : MP.rustMap();
         const walls = box(g, w, b.h, d, wallM, cx, b.h / 2, cz); worldUV(walls, whStyle === 0 ? 0.45 : 0.35);
@@ -473,7 +477,7 @@ export function buildWorld(): World {
       }
       case 'station': {
         // 3 种站房外观：砖下灰泥上（原版）/ 全砖拱窗 / 木板小站
-        const stStyle = Math.floor(r() * 3);
+        const stStyle = (Math.floor(rng(b.seed ?? 1)() * 3)+facades)%3;
         const lowerM = stStyle === 2 ? MP.plank(1, 1) : MP.brick(1, 1);
         const upperM = stStyle === 1 ? MP.brick(1, 1) : MP.plaster(1, 1);
         const lower = box(g, w, 1.4, d, lowerM, cx, 0.7, cz); worldUV(lower, 0.45);
@@ -542,7 +546,14 @@ export function buildWorld(): World {
           box(g, w + 0.12, 0.1, 0.06, stripe, cx, b.h - 0.18, cz + sign * (d / 2 + 0.034));
           drips.push(new THREE.Vector3(cx + sign * (w / 2 + 0.1), b.h, cz + sign * d * 0.42));
         }
-        const width = (b.seed ?? 0) % 2 === 0 ? w * 0.55 : w * 0.35;
+        if (facades===1) {
+          for (const side of [-1,1]) {
+            const x=cx+side*w*.33;
+            box(g,.21,1.54,.2,MP.iron(),x,b.h+.74,cz);
+            box(g,.98,.32,.06,MP.color(0x89402e),x+.46,b.h+1.3,cz).userData.pin='left';
+          }
+        }
+        const width = variant % 2 === 0 ? w * 0.55 : w * 0.35;
         box(g, width, 0.58, 1.65, MP.plaster(2, 1), cx - 0.6, b.h + 0.58, cz);
         gable(g, width, 1.65, 0.55, MP.tin(), cx - 0.6, b.h + 0.87, cz, true, 0.12, MP.iron());
         for (let i = -2; i < 3; i++) box(g, width * 0.16, 0.29, 0.045, i === -1 ? glow(0xe1bc78, 0.6) : winOff,
@@ -585,7 +596,7 @@ export function buildWorld(): World {
         if (w > d) {
           // 深挑檐、旧行车轨与天窗以同一坡度搭在屋架上。
           const shedRoof = new THREE.Group(), iron = MP.iron(), yellow = MP.color(0xd3a047);
-          const pitch = (b.seed ?? 0) % 2 ? 0.043 : 0.076;
+          const pitch = variant % 2 ? 0.043 : 0.076;
           const roof = new THREE.Group();
           roof.position.set(-16, 3.42, 7.2); roof.rotation.x = pitch; shedRoof.add(roof);
           box(roof, 10.4, 0.085, 7.8, MP.tin(2.2, 1.3), 0, 0, 0);
@@ -614,6 +625,14 @@ export function buildWorld(): World {
           }
           box(roof, 10, 0.18, 0.21, MP.color(0x955031), 0, -0.25, 3.42);
           box(roof, 1.94, 0.54, 0.08, MP.sign(), 2.3, -0.24, 3.7);
+          if(facades) {
+            const ducts=facades===1?2:4;
+            for(let k=0;k<ducts;k++) {
+              const x=-3.4+k*.73;
+              cyl(roof,.19,.19,.58,8,MP.iron(),x,.28,1.75);
+              cyl(roof,.29,.29,.12,8,MP.rust(),x,.61,1.75);
+            }
+          }
           const canopy = batch.bake(shedRoof, true);
           root.add(canopy);
           drips.push(new THREE.Vector3(-19.8, 3.01, 11.12), new THREE.Vector3(-11.25, 3.01, 11.12));
@@ -655,6 +674,9 @@ export function buildWorld(): World {
         const wall = box(g, w, b.h, d, MP.brick(1, 1), cx, b.h / 2, cz); worldUV(wall, 0.45);
         // 压顶：每段墙错开 1–5mm —— 相邻墙段的压顶在转角处会重叠，完全共面会互相闪烁
         const k = Math.abs(Math.round(b.x0 * 3 + b.z0 * 5)) % 5;
+        if((facades+k)%3===1) {
+          for(const s of [-1,1])box(g,.29,.26,.29,MP.concrete(),cx+s*Math.max(0,w-.48)/2,b.h+.12,cz+s*Math.max(0,d-.48)/2);
+        }
         const lift = 0.0015 * k, jit = 0.0012 * (k - 2);
         box(g, w + 0.04, 0.1, d + 0.04, MP.concrete(1, 1), cx + jit, b.h + 0.05 + lift, cz + jit);
         fade = false;
@@ -675,12 +697,20 @@ export function buildWorld(): World {
       case 'waterTower': {
         for (const [x, z] of [[b.x0 + 0.3, b.z0 + 0.3], [b.x1 - 0.3, b.z0 + 0.3], [b.x0 + 0.3, b.z1 - 0.3], [b.x1 - 0.3, b.z1 - 0.3]]) cyl(g, 0.1, 0.14, 5.2, 6, MP.woodDark(), x, 2.6, z);
         for (const y of [1.5, 3.4]) { box(g, w, 0.1, 0.1, MP.woodDark(), cx, y, b.z0 + 0.3); box(g, w, 0.1, 0.1, MP.woodDark(), cx, y, b.z1 - 0.3); }
-        const rustic = (b.seed ?? 0) % 2 === 0;
+        const rustic = variant % 2 === 0;
         for (const side of [-1, 1]) {
           for (let i = 0; i < 2; i++) box(g, 0.1, 3.07, 0.08, MP.rust(), cx, 1.38 + i * 2.15, cz + side * 1.19).rotation.z = i ? 0.85 : -0.85;
           box(g, 0.06, 5.36, 0.06, MP.iron(), cx + side * 0.26, 2.68, cz + 1.73);
         }
         for (let k = 1; k <= 15; k++) box(g, 0.54, 0.046, 0.05, MP.rust(), cx, k * 0.34, cz + 1.73);
+        if(!rustic) {
+          for (let i=0; i<12; i++) {
+            const a=i*Math.PI/6;
+            cyl(g,.035,.035,1,5,MP.rust(),cx+1.91*Math.cos(a),5.7,cz+1.91*Math.sin(a));
+          }
+          const rail=new THREE.Mesh(new THREE.TorusGeometry(1.91,.04,4,12),MP.rust());
+          rail.rotation.x=Math.PI/2;rail.position.set(cx,6.18,cz);g.add(rail);
+        }
         cyl(g, 1.87, 1.87, 0.12, 12, MP.iron(), cx, 5.16, cz);
         const tank = cyl(g, 1.7, 1.7, 2.6, 12, rustic ? MP.plank() : MP.tin(), cx, 6.5, cz); worldUV(tank, 0.4);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.0, 12), MP.tin(2, 1)); cap.position.set(cx, 8.3, cz); cap.castShadow = true; g.add(cap);
@@ -693,7 +723,14 @@ export function buildWorld(): World {
           const leg = cyl(g, 0.05, 0.09, 10, 4, MP.iron(), x + (cx - x) * 0.35, 5, z + (cz - z) * 0.35);
           leg.rotation.set((cz - z) * 0.06, 0, -(cx - x) * 0.06);
         }
-        const mast = (b.seed ?? 0) % 2 ? MP.iron() : MP.rust();
+        if(facades) {
+          box(g,2.22,.12,2.22,MP.iron(),cx,6.3,cz);
+          for(let i=0;i<3;i++){
+            box(g,.058,2.58,.058,MP.iron(),cx-1+i,7.59,cz-1.02);
+            box(g,.49,.19,.07,MP.color(0xd2bf88),cx-1+i,8.18+i*.28,cz-1);
+          }
+        }
+        const mast = variant % 2 ? MP.iron() : MP.rust();
         for (let k = 0; k < 5; k++) {
           const y = 1 + k * 2, r = 0.95 - y * 0.06;
           for (const side of [-1, 1]) {
@@ -716,8 +753,14 @@ export function buildWorld(): World {
       }
       case 'kiosk': {
         const k = box(g, w, b.h, d, MP.plank(1, 1), cx, b.h / 2, cz); worldUV(k, 0.4);
-        const enamel = (b.seed ?? 0) % 2 ? MP.color(0xa25136) : MP.color(0x4a7369);
-        gable(g, w, d, 0.6, MP.shingle(), cx, b.h, cz, false, 0.25, MP.iron());
+        const enamel = variant % 2 ? MP.color(0xa25136) : MP.color(0x4a7369);
+        if(variant%2)gable(g, w, d, 0.6, MP.shingle(), cx, b.h, cz, false, 0.25, MP.iron());
+        else {
+          box(g,w+.51,.14,d+.47,MP.tin(),cx,b.h+.18,cz).rotation.x=.13;
+          box(g,1.66,.28,.53,MP.color(0x3e5e68),cx,b.h+.47,cz);
+          for(let i=-2;i<=2;i++)box(g,.19,.17,.04,glow(0xffbd73,.69),cx+i*.29,b.h+.47,cz+.27);
+        }
+        covers.push({x0:cx-1.17,x1:cx+1.17,z0:b.z1,z1:b.z1+.81,h:2.16});
         box(g, 1.75, 0.44, 0.06, MP.sign(), cx, 2.41, b.z1 + 0.31);
         // 旧帆布遮篷由交错色块组成，下摆随阵风微动。
         for (let i = 0; i < 9; i++) {
