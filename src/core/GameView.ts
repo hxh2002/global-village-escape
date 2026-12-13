@@ -367,7 +367,7 @@ export class GameView {
       } else y = this.groundY(x, z);
       v.y += (y - v.y) * Math.min(1, dt * 14);      // 上下台面时平滑过渡，不跳变
       if (dt === 0) v.y = y;
-      v.rig.root.position.set(x, v.y, z);
+      v.rig.root.position.set(x, v.y+4*u.vault*(1-u.vault)*1.2, z);
       if (u.role === 'custodian') {
         const pursuing = st.units.some(c => c.role === 'civilian' && c.visible && !c.hidden &&
           (c.state === 'healthy' || c.state === 'injured') && Math.hypot(c.x - x, c.z - z) < 9);
@@ -729,6 +729,15 @@ export class GameView {
       if (cust && (cust.visible || !play)) this.units.get(cust.id)?.rig.signal(e.type);
     }
     switch (e.type) {
+      case 'clank': {
+        if(!play) break;
+        const volume=this.vol(e.x,e.z,e.source==='decoy'?34:e.source==='wall'?17:5);
+        if(volume>0){
+          A?.footstep('metal',true,volume,this.pan(e.x,e.z));
+          if(e.source!=='locker')this.particles.emit('spark',e.x,e.source==='wall'?1:.2,e.z,6);
+        }
+        break;
+      }
       case 'step': {
         const v = this.vol(e.x, e.z, e.heavy ? 26 : 14);
         if (v > 0.02) { A?.footstep(e.surface, e.heavy, v * (play ? 1 : 0.5), this.pan(e.x, e.z)); if (v > .3 && this.units.get(e.id)?.rig.root.visible)

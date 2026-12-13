@@ -10,6 +10,7 @@ export const input = {
   interactQueued: false,     // 交互 / 攻击（按下一次即排队一次）
   skill1Queued: false,       // 监护者：点名
   skill2Queued: false,       // 监护者：封锁
+  vault:false, skip:false,
   pauseQueued: false,
 };
 
@@ -18,6 +19,8 @@ const out: Input = { mx:0, mz:0, sprint:false, interact:false, skill1:false, ski
 export function consumeInput(): Input {
   out.mx=input.mx; out.mz=input.mz; out.sprint=input.sprint;
   out.interact=input.interactQueued; out.skill1=input.skill1Queued; out.skill2=input.skill2Queued;
+  out.vault=input.vault;out.skip=input.skip;
+  input.vault=input.skip=false;
   input.interactQueued = false; input.skill1Queued = false; input.skill2Queued = false;
   return out;
 }
@@ -40,6 +43,8 @@ export function attachKeyboard(): () => void {
   const down = (e: KeyboardEvent) => {
     if (e.repeat) return;
     keys.add(e.code);
+    if(e.code==='KeyV') input.vault=true;
+    if(e.code==='KeyF') input.skip=true;
     if (e.code === 'KeyE' || e.code === 'Space') { input.interactQueued = true; e.preventDefault(); }
     if (e.code === 'KeyQ' || e.code === 'Digit1') input.skill1Queued = true;
     if (e.code === 'KeyR' || e.code === 'Digit2') input.skill2Queued = true;

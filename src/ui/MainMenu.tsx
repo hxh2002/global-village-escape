@@ -128,6 +128,10 @@ const CONTROLS: [string, string, string][] = [
   ['移动', 'W A S D / 方向键', '拖动左下方摇杆'],
   ['奔跑', '按住 Shift', '按住「奔跑」'],
   ['交互 · 出手', 'E 或 空格', '「交互」/「出手」'],
+  ['投出响片', 'Q', '「投响片」'],
+  ['靠墙翻越', 'V', '「翻越」'],
+  ['派人救援 / 亲自救援 / 取消', 'R', '遇险时的救援按钮'],
+  ['离场快进', 'F', '「快进至结算」'],
   ['点名（人类）', 'Q', '「点名」'],
   ['封锁（人类）', 'R', '「封锁」'],
   ['暂停', 'Esc', '右上角暂停按钮'],
@@ -171,6 +175,8 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
 
       <h3 style={sectionTitle}>行动要点</h3>
       <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14, lineHeight: 1.8 }}>
+        <li>朝面向的空地投响片。校长若没有刚看到目标，会追查声音。靠近矮墙可消耗四分之一体力翻越，落地会发声。</li>
+        <li>有人倒地或被拘束时可指派队友救援，再按一次改为自己前往。失去行动能力时可呼救。被目击入柜后立即离开可以骗校长搜空柜。</li>
         <li>场内有6处设施，任意完成4处后，两处出口通电。</li>
         <li>操作设施时会出现节奏校验，指针进入黄区时再按交互。失误会发出声响。</li>
         <li>在通电的出口拉闸约12秒，闸门开启后即可撤离。</li>
@@ -349,7 +355,7 @@ export function MainMenu(props: { loading: boolean; onField: (line:0|1)=>void; o
         {menu}
       </div>
 
-      {!smallScreen && <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.2.0</div>}
+      {!smallScreen && <div style={{ position: 'absolute', right: safe.right + 14, bottom: safe.bottom + 10, ...smallLabel(alpha(C.cream, 0.55)), pointerEvents: 'none' }}>GV-01 · v2.3.0</div>}
       {!smallScreen && <div aria-hidden="true" style={{ position: 'absolute', left: safe.left + 14, bottom: safe.bottom + 10, ...stamp(alpha(C.cream, 0.4), -3, { fontSize: 10, padding: '1px 6px', borderWidth: 2, mixBlendMode: 'normal' }), pointerEvents: 'none' }}>
         示范村
       </div>}

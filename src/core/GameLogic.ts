@@ -1,3 +1,4 @@
+import { departed, mobile, needsHelp, range, landing, soundTarget, type Order, type Jump, type Point } from './Pursuit';
 import { createSkillCheck } from './SkillCheck';
 /**
  * GameLogic.ts v2 — 4v1 对局模拟（与渲染完全解耦）
@@ -19,7 +20,7 @@ export type Role = 'civilian' | 'custodian';
 export type CivState = 'healthy' | 'injured' | 'down' | 'carried' | 'restrained' | 'removed' | 'escaped';
 export type Action =
   | 'idle' | 'walk' | 'run' | 'crawl' | 'work' | 'rescue' | 'heal' | 'lever' | 'hide'
-  | 'carry' | 'swing' | 'wipe' | 'pickup' | 'place' | 'search' | 'struggle';
+  | 'vault' | 'carry' | 'swing' | 'wipe' | 'pickup' | 'place' | 'search' | 'struggle';
 export type Surface = 'gravel' | 'wood' | 'metal';
 
 export interface Unit {
@@ -29,6 +30,7 @@ export interface Unit {
   charIndex: number;      // 0–3 平民外观，4 = 校长
   x: number; z: number; rot: number;
   state: CivState;
+  vault: number;
   action: Action;
   speedNow: number;       // 当前实际速度（动画用）
   hidden: boolean;        // 藏在储物柜
@@ -62,6 +64,7 @@ export type Outcome = 'civilian_win' | 'draw' | 'custodian_win';
 export interface SkillCheck { t: number; dur: number; z0: number; z1: number }
 
 export type GameEvent =
+  | { type: 'clank'; x:number; z:number; source:'wall'|'decoy'|'locker' }
   | { type: 'step'; id: string; x: number; z: number; heavy: boolean; surface: Surface }
   | { type: 'taskTick'; id: string }
   | { type: 'taskDone'; taskId: string; x: number; z: number }
@@ -86,6 +89,7 @@ export type GameEvent =
   | { type: 'lockerOpen'; lockerId: string };
 
 export interface Input {
+  vault?:boolean; skip?:boolean;
   mx: number; mz: number;      // 归一化移动向量（屏幕上方 = -z）
   sprint: boolean;
   interact: boolean;           // 本帧按下
@@ -94,6 +98,11 @@ export interface Input {
 }
 
 export interface MatchState {
+  order: Order|null;
+  heard: Point|null;
+  message:string;
+  lureCd:number;
+  canVault:boolean;
   phase: MatchPhase;
   outcome: Outcome | null;
   time: number; timeLeft: number;
@@ -127,6 +136,8 @@ const VIEW_R = 12;
 const NAMES = ['林秋', '玛拉', '陈守时', '伊莱亚斯'];
 
 interface Internal extends Unit {
+  jump: Jump|null;
+  vaultCd:number;
   path: [number, number][];
   pathTarget: [number, number] | null;
   repath: number;
@@ -166,6 +177,14 @@ export class GameLogic {
   private posts: Post[];
   private lockers = LOCKERS.map(l => ({ ...l, occupant: null as string | null }));
   private time = 0;
+  private order: Order|null=null;
+  private lureCd=0;
+  private lure: (Point & {delay:number})|null=null;
+  private heard:(Point & {until:number})|null=null;
+  private searchSite:string|null=null;
+  private searchUntil=0;
+  private notice='';
+  private noticeUntil=0;
   private phase: MatchPhase = 'playing';
   private outcome: Outcome | null = null;
   private events: GameEvent[] = [];
@@ -203,6 +222,7 @@ export class GameLogic {
       hidden: false, lockerId: null, carriedBy: null, carrying: null, postId: null,
       restraintLeft: 0, restraintMax: 1, restraintCount: 0, actionProgress: 0, stamina: 1,
       revealed: 0, visible: true, isLocal: false,
+      jump:null,vault:0,vaultCd:0,
       path: [], pathTarget: null, repath: 0, stepAcc: 0, timer: 0, swingCd: 0, burst: 0, protect: 0,
       carryTime: 0, think: this.rngSafe() * 0.3, goal: '', lastSeen: null, investigate: null,
       patrolIdx: Math.floor(this.rngSafe() * TASKS.length), linger: 0, aiFailAcc: 0, hideFor: 0,
@@ -222,7 +242,20 @@ export class GameLogic {
     // 渲染预热、重复的帧时间戳不能推进 AI，也不能用零时长计算移动速度。
     if (this.phase !== 'playing' || !(dt > 0)) return;
     dt = Math.min(dt, 0.05);
+    if(input.skip && departed(this.unit(this.localId)!)){
+      this.fastForward();
+      return;
+    }
     this.time += dt;
+    this.lureCd=Math.max(0,this.lureCd-dt);
+    if(this.lure && (this.lure.delay-=dt)<=0){
+      this.clank(this.lure,'decoy',34);
+      this.lure=null;
+    }
+    if(this.order){
+      const target=this.unit(this.order.target), helper=this.unit(this.order.helper);
+      if(!target||!needsHelp(target)||!helper||!mobile(helper))this.order=null;
+    }
     this.prompt = null;
 
     const cust = this.custodian;
@@ -234,11 +267,13 @@ export class GameLogic {
       u.revealed = Math.max(0, u.revealed - dt);
       u.swingCd = Math.max(0, u.swingCd - dt);
       u.burst = Math.max(0, u.burst - dt);
+      u.vaultCd=Math.max(0,u.vaultCd-dt);
       u.protect = Math.max(0, u.protect - dt);
     }
 
     // 本地 / AI 控制
     for (const u of this.units) {
+      if (u.jump) { this.advanceVault(u,dt); continue; }
       if (u.isLocal && !this.autopilot) this.controlLocal(u, input, dt);
       else if (u.role === 'civilian') this.aiCivilian(u, dt);
       else this.aiCustodian(u, dt);
@@ -253,15 +288,78 @@ export class GameLogic {
     this.checkEnd();
   }
 
+  private tell(text:string,duration=2.8){
+    this.notice=text; this.noticeUntil=this.time+duration;
+  }
+
+  /** 按原规则跑完余局，离场角色不会被重新交给 AI。 */
+  private fastForward(){
+    const idle={mx:0,mz:0,interact:false,sprint:false,skill1:false,skill2:false};
+    while(this.phase==='playing'){
+      this.update(1/30,idle);
+      this.events.length=0;
+    }
+  }
+
+  private giveOrder(me:Internal){
+    if(departed(me))return;
+    const priority=(u:Unit)=>u===me?-1:u.state==='down'?99:u.restraintLeft;
+    const target=this.civs.filter(needsHelp).sort((a,b)=>priority(a)-priority(b))[0];
+    if(!target){ this.tell('目前无人倒地或被拘束'); return; }
+    if(this.order && (this.order.helper===me.id || !mobile(me))){
+      this.order=null; this.tell('恢复自主救援'); return;
+    }
+    const helper=this.order?me:this.closestHelper(target)??(mobile(me)?me:null);
+    if(!helper){this.tell('没有可行动的同伴');return}
+    this.order={target:target.id,helper:helper.id};
+    helper.think=0;
+    this.tell(helper===me?'我去救'+target.name:helper.name+' · 我去接'+(me===target?'你':target.name));
+  }
+
+  private startVault(u:Internal,to:Point){
+    u.action='vault';u.jump={from:{x:u.x,z:u.z},to,progress:0};
+    u.rot=angTo(u.x,u.z,to.x,to.z);
+    u.speedNow=0;u.stamina-=.25;u.vaultCd=2.4;u.path=[];u.think=0;
+    this.clank(to,'wall',17);
+  }
+
+  private advanceVault(u:Internal,dt:number){
+    const j=u.jump!;
+    const p=j.progress=Math.min(1,j.progress+dt/.57);
+    u.vault=p;
+    u.x=j.from.x+(j.to.x-j.from.x)*p;
+    u.z=j.from.z+(j.to.z-j.from.z)*p;
+    if(p>=1){u.action='idle';u.vault=0;u.jump=null}
+  }
+
+  private clank(point:Point,source:'wall'|'decoy'|'locker',strength:number){
+    const {x,z}=point;
+    this.emit({type:'clank',x,z,source});
+    this.noise(x,z,strength);
+  }
+
   // ── 本地玩家 ──────────────────────────────────────────────────────
   private controlLocal(u: Internal, inp: Input, dt: number) {
     const moving = Math.hypot(inp.mx, inp.mz) > 0.1;
     if (u.role === 'civilian') {
+      if(inp.skill2)this.giveOrder(u);
       if (u.state === 'removed' || u.state === 'escaped' || u.state === 'restrained' || u.state === 'carried') { u.speedNow = 0; return; }
       if (u.hidden) {
         this.prompt = '离开储物柜';
         if (moving || inp.interact) this.leaveLocker(u);
         return;
+      }
+      if(mobile(u) && !this.isBusy(u)){
+        if(inp.vault){
+          const to=landing(u);
+          if(to && u.vaultCd<=0 && u.stamina>=.25){ this.startVault(u,to);return }
+          this.tell(to?'稍等片刻，恢复四分之一体力':'贴近矮墙中段再翻越');
+        }
+        if(inp.skill1 && this.lureCd<=0){
+          const to=soundTarget(u);
+          if(range(u,to)<2)this.tell('前方受阻 · 转向空地');
+          else {this.lure={...to,delay:.65};this.lureCd=18;this.tell('响片已投出 · 离开声源')}
+        }
       }
       // 技能校验
       if (this.skillCheck) {
@@ -396,11 +494,21 @@ export class GameLogic {
     else { t.progress = Math.max(0, t.progress - 0.06); this.noise(t.x, t.z, 24); }
   }
 
-  private noise(x: number, z: number, strength: number) { this.emit({ type: 'noise', x, z, strength }); this.pendingNoise.push({ x, z, strength }); }
+  private noise(x: number, z: number, strength: number) {
+    this.emit({ type: 'noise', x, z, strength });
+    if(!this.custodian.isLocal||this.autopilot)this.pendingNoise.push({ x, z, strength });
+    else if(range(this.custodian,{x,z})<strength)this.heard={x,z,until:this.time+3};
+  }
   private pendingNoise: { x: number; z: number; strength: number }[] = [];
 
   private enterLocker(u: Internal, lockerId: string) {
     const l = this.lockers.find(l => l.id === lockerId)!;
+    const k=this.custodian;
+    if(range(k,u)<12 && hasLineOfSight(k.x,k.z,u.x,u.z) &&
+       (k.lastSeen?.id===u.id&&this.time-k.lastSeen.t<1 || range(k,u)<3.5)){
+      this.searchSite=l.id;this.searchUntil=this.time+5;
+    }
+    this.clank(l,'locker',5);
     l.occupant = u.id; u.hidden = true; u.lockerId = l.id; u.action = 'hide';
     u.x = l.x; u.z = l.z; u.speedNow = 0;
     this.emit({ type: 'hideIn', id: u.id, lockerId });
@@ -447,6 +555,10 @@ export class GameLogic {
       if (da < 1.0 || d < 0.7) { hit = c; break; }
     }
     if (hit) {
+      if(hit.jump){
+        const spot=hit.jump.progress<.5?hit.jump.from:hit.jump.to;
+        hit.x=spot.x;hit.z=spot.z;hit.vault=0;hit.jump=null;
+      }
       this.stats.hits++;
       this.emit({ type: 'hit', id: hit.id, x: hit.x, z: hit.z });
       if (hit.state === 'healthy') { hit.state = 'injured'; hit.burst = 1.8; }
@@ -485,6 +597,7 @@ export class GameLogic {
       const l = this.lockers.find(l => l.id === target);
       if (l) {
         this.emit({ type: 'lockerOpen', lockerId: l.id });
+        if(this.searchSite===l.id)this.searchSite=null;
         const c = this.unit(l.occupant);
         if (c) {
           this.leaveLocker(c);
@@ -597,7 +710,10 @@ export class GameLogic {
 
     if (u.think <= 0) {
       u.think = 0.35 + this.rng() * 0.25;
-      if (threatened) {
+      const ordered=this.order?.helper===u.id?this.unit(this.order.target):null;
+      if (ordered && (!sees || cd>4.5)){
+        u.goal=(ordered.state==='down'?'heal:':'rescue:')+ordered.id;
+      } else if (threatened) {
         // 受伤且附近有柜子 → 有时躲起来
         if (u.state === 'injured' && cd > 4.5 && this.rng() < 0.25) {
           const l = this.lockers.filter(l => !l.occupant).sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
@@ -622,6 +738,8 @@ export class GameLogic {
 
     const g = u.goal;
     if (g === 'flee' && u.investigate) {
+      const to=u.vaultCd<=0 && u.stamina>=.25?landing(u):null;
+      if(to && range(to,cust)>cd+.5){this.startVault(u,to);return}
       const sprint = u.stamina > 0.05;
       this.moveTo(u, u.investigate[0], u.investigate[1], this.civSpeed(u, sprint), dt, 1.2);
       if (sprint) u.stamina = Math.max(0, u.stamina - dt * 0.22);
@@ -669,6 +787,11 @@ export class GameLogic {
 
   private chooseCivGoal(u: Internal): string {
     const cust = this.custodian;
+    const assignment=this.order;
+    if(assignment?.helper===u.id){
+      const target=this.unit(assignment.target);
+      if(target && needsHelp(target))return (target.state==='down'?'heal:':'rescue:')+target.id;
+    }
     const open = this.exits.filter(e => e.open);
     if (open.length) {
       const e = open.sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
@@ -682,7 +805,7 @@ export class GameLogic {
       if (dist(cust.x, cust.z, r.x, r.z) > 9 && this.closestHelper(r) === u) return 'rescue:' + r.id;
     }
     const downs = this.civs.filter(o => o !== u && o.state === 'down');
-    for (const d of downs) if (dist(cust.x, cust.z, d.x, d.z) > 9 && dist(u.x, u.z, d.x, d.z) < 16) return 'heal:' + d.id;
+    for (const d of downs) if (this.order?.target!==d.id && dist(cust.x, cust.z, d.x, d.z) > 9 && dist(u.x, u.z, d.x, d.z) < 16) return 'heal:' + d.id;
     if (u.state === 'healthy') {
       const hurt = this.civs.find(o => o !== u && o.state === 'injured' && !o.hidden && dist(u.x, u.z, o.x, o.z) < 7 && dist(cust.x, cust.z, o.x, o.z) > 13);
       if (hurt && this.rng() < 0.5) return 'heal:' + hurt.id;
@@ -705,9 +828,10 @@ export class GameLogic {
   }
 
   private closestHelper(target: Internal): Internal | null {
+    if(this.order?.target===target.id)return this.unit(this.order.helper);
     let best: Internal | null = null, bd = 1e9;
     for (const o of this.civs) {
-      if (o === target || (o.isLocal && !this.autopilot) || (o.state !== 'healthy' && o.state !== 'injured') || o.hidden) continue;
+      if (this.order?.helper===o.id || o === target || (o.isLocal && !this.autopilot) || (o.state !== 'healthy' && o.state !== 'injured') || o.hidden) continue;
       const d = dist(o.x, o.z, target.x, target.z);
       if (d < bd) { bd = d; best = o; }
     }
@@ -751,10 +875,23 @@ export class GameLogic {
       return;
     }
 
+    // 搜查依据是目击的柜门。即便人已钻出，也会搜空柜。
+    if(this.searchSite && this.time<this.searchUntil){
+      const site=this.lockers.find(l=>l.id===this.searchSite);
+      if(site){
+        if(this.moveTo(u,site.x,site.z,CUST_SPEED,dt,1.2)){
+          u.action='search';u.timer=.9;u.speedNow=0;u.rot=angTo(u.x,u.z,site.x,site.z);
+          this.actionTarget.set(u.id,site.id);
+          u.lastSeen=null;u.investigate=null;
+        }else u.action='walk';
+        return;
+      }
+    }
+    this.searchSite=null;
     // 有倒地的人在附近 → 带走（若正在追的人还健康且很近则先追）
     const downed = this.civs.filter(c => c.state === 'down').sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
     const chase = u.lastSeen && this.time - u.lastSeen.t < 4 ? this.unit(u.lastSeen.id) : null;
-    const chaseOk = chase && (chase.state === 'healthy' || chase.state === 'injured') && !chase.hidden;
+    const chaseOk = chase && (chase.state === 'healthy' || chase.state === 'injured');
     if (downed && (!chaseOk || dist(u.x, u.z, downed.x, downed.z) < 6)) {
       if (this.moveTo(u, downed.x, downed.z, CUST_SPEED, dt, 1.1)) { u.action = 'pickup'; u.timer = PICKUP_TIME; this.actionTarget.set(u.id, downed.id); }
       else u.action = 'walk';
@@ -762,7 +899,7 @@ export class GameLogic {
     }
 
     if (chaseOk && chase) {
-      const fresh = this.time - u.lastSeen!.t < 0.4;
+      const fresh = !chase.hidden && this.time - u.lastSeen!.t < 0.4;
       const tx = fresh ? chase.x : u.lastSeen!.x, tz = fresh ? chase.z : u.lastSeen!.z;
       const d = dist(u.x, u.z, chase.x, chase.z);
       if (fresh && d < SWING_RANGE + 0.6 && u.swingCd <= 0 && chase.protect <= 0) {
@@ -771,8 +908,8 @@ export class GameLogic {
       }
       if (this.moveTo(u, tx, tz, CUST_SPEED, dt, 0.6) && !fresh) {
         // 跟丢了：检查附近储物柜或点名
-        const l = this.lockers.find(l => dist(l.x, l.z, u.x, u.z) < 3.5 && l.occupant && this.rng() < 0.7);
-        if (l) { if (this.moveTo(u, l.x, l.z, CUST_SPEED, dt, 1.2)) { u.action = 'search'; u.timer = 0.9; this.actionTarget.set(u.id, l.id); } }
+        const l = this.lockers.find(l => range(l,u)<3.5 && this.rng()<.55);
+        if (l) { this.searchSite=l.id;this.searchUntil=this.time+3; }
         else if (this.scanCd <= 0) this.doScan(u);
         u.lastSeen = null;
       }
@@ -877,7 +1014,7 @@ export class GameLogic {
       if (u.stepAcc >= stride) {
         u.stepAcc -= stride;
         this.emit({ type: 'step', id: u.id, x: u.x, z: u.z, heavy: u.role === 'custodian', surface: surfaceAt(u.x, u.z) });
-        if (u.role === 'civilian' && u.action === 'run') this.pendingNoise.push({ x: u.x, z: u.z, strength: 9 });
+        if (u.role === 'civilian' && u.action === 'run' && (!this.custodian.isLocal || this.autopilot)) this.pendingNoise.push({ x: u.x, z: u.z, strength: 9 });
       }
     }
   }
@@ -930,12 +1067,16 @@ export class GameLogic {
     }
     const strip = (u: Internal): Unit => ({
       id: u.id, role: u.role, name: u.name, charIndex: u.charIndex, x: u.x, z: u.z, rot: u.rot,
-      state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
+      vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
       carriedBy: u.carriedBy, carrying: u.carrying, postId: u.postId, restraintLeft: u.restraintLeft,
       restraintMax: u.restraintMax, restraintCount: u.restraintCount, actionProgress: u.actionProgress,
       stamina: u.stamina, revealed: u.revealed, visible: u.visible, isLocal: u.isLocal,
     });
     return {
+      message:this.noticeUntil>this.time?this.notice:'',
+      canVault:mobile(me)&&me.vaultCd<=0&&me.stamina>=.25&&!me.jump&&!this.isBusy(me)&&!!landing(me),
+      lureCd:this.lureCd,order:this.order?{...this.order}:null,
+      heard:this.heard&&this.heard.until>this.time?{...this.heard}:null,
       phase: this.phase, outcome: this.outcome,
       time: this.time, timeLeft: Math.max(0, MATCH_TIME - this.time),
       tasksDone: this.tasks.filter(t => t.done).length, tasksNeeded: TASKS_NEEDED,

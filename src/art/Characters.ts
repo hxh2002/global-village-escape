@@ -650,6 +650,9 @@ export class CharacterRig {
       p.legL = -1.35; p.legR = -1.35; p.kneeL = 2.3; p.kneeR = 2.3;
       p.armLX = 0.55 + j; p.armRX = 0.55 - j; p.armLZ = 0.25; p.armRZ = -0.25; p.elbL = -0.9; p.elbR = -0.9;
       p.torsoRY = j * 0.6;
+    } else if (action === 'vault') {
+      p.torsoRX=.65; p.armLX=-1.35;p.armRX=-.9;p.legL=-1.55;p.legR=-.9;
+      p.kneeL=1.9;p.kneeR=1.45;p.hipsRZ=-.22;p.headRX=-.38;
     } else if (action === 'work' || action === 'lever') {
       // 操作设施：前倾，双手在台面上敲击 / 拉闸
       const tap = action === 'work' ? Math.sin(t * 13) * 0.12 : Math.sin(t * 2.4) * 0.35;

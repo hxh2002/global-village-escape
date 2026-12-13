@@ -1,3 +1,4 @@
+import './pursuit-test';
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { GameLogic, type Role } from '../src/core/GameLogic';
 

@@ -8,6 +8,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { MatchState, Unit, Role, CivState, Action, ExitPoint, TaskPoint } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
+import { guideTarget, needsHelp, waypoint, mobile, departed } from '../core/Pursuit';
 import { input } from '../core/InputState';
 import { SkillDial } from './SkillDial';
 import { CAM_YAW } from '../core/GameView';
@@ -573,27 +574,40 @@ function PauseButton({ onPause }: { onPause: () => void }) {
   );
 }
 
-// 只读站区公开点位。按固定相机的水平基向量投影，箭头表示直线方向，不推算敌方位置。
-function DirectionSign({ me, state, powered }: { me: Unit; state: MatchState; powered: boolean }) {
-  const civ = me.role === 'civilian';
-  const carrying = !!me.carrying;
-  const sites = carrying ? state.posts : powered ? state.exits : state.tasks;
-  const preferOpen = civ && powered && state.exits.some(e => e.open);
-  let nearest: (typeof sites)[number] | undefined;
-  let metres = Infinity;
-  for (const site of sites) {
-    if ('done' in site && (site.done || site.lockedFor > 0)) continue;
-    if ('open' in site && preferOpen && !site.open) continue;
-    if ('occupant' in site && site.occupant) continue;
-    const d = Math.hypot(site.x - me.x, site.z - me.z);
-    if (d < metres) { nearest = site; metres = d; }
-  }
-  if (!nearest) return null;
-  const angle = Math.atan2(nearest.x - me.x, me.z - nearest.z) + CAM_YAW;
-  const label = 'label' in nearest ? nearest.label : '临时登记桩';
-  let action = '巡查';
-  if (carrying) action = '送往';
-  else if (civ) action = powered ? (preferOpen ? '撤离' : '拉闸') : metres < 1.6 ? '停下操作' : '前往';
+function Command({hotkey,label,fire,disabled=false}:{
+  hotkey:string;label:string;fire:()=>void;disabled?:boolean;
+}){
+  return <button className="eev-btn" {...tapHandlers(fire)} disabled={disabled}
+    style={hudPanel({pointerEvents:'auto',fontSize:13,padding:'4px 10px',whiteSpace:'nowrap'})}>
+    <b style={{color:C.warn,fontFamily:FONT.mono}}>{hotkey}</b>　{label}
+  </button>;
+}
+
+function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
+  if(departed(me))return <Command hotkey="F" label="快进至结算" fire={()=>input.skip=true}/>;
+  const helping=s.units.some(needsHelp);
+  const help=s.order?(s.order.helper===me.id||!mobile(me)?'取消指令':'我去救'):mobile(me)?'派人救援':'呼救';
+  const available=mobile(me)&&!['work','lever','rescue','heal','vault'].includes(me.action);
+  return <>
+    {s.message && <div role="status" style={hudPanel({color:C.warn,padding:'6px 9px',fontSize:13})}>{s.message}</div>}
+    {s.order && !s.message && <div style={hudPanel({padding:'4px 8px',fontSize:12})}>
+      {s.units.find(u=>u.id===s.order?.helper)?.name} → 救援 {s.units.find(u=>u.id===s.order?.target)?.name}
+    </div>}
+    {(available||helping)&&<div style={{display:'flex',justifyContent:'center',gap:5}}>
+      {available&&<Command hotkey="Q" label={s.lureCd>0?'响片 '+Math.ceil(s.lureCd)+'s':'投响片'} disabled={s.lureCd>0} fire={()=>input.skill1Queued=true}/>}
+      {s.canVault&&<Command hotkey="V" label="翻越" fire={()=>input.vault=true}/>}
+      {helping&&<Command hotkey="R" label={help} fire={()=>input.skill2Queued=true}/>}
+    </div>}
+  </>;
+}
+
+function DirectionSign({me,state}:{me:Unit;state:MatchState}){
+  const choice=guideTarget(me,state);
+  if(!choice)return null;
+  const {site,label,verb:action}=choice;
+  const civ=me.role==='civilian';
+  const {metres,bearing}=waypoint(me,site);
+  const angle=bearing+CAM_YAW;
   return (
     <div style={hudPanel({ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 12px', whiteSpace: 'nowrap',
       fontSize: 13, borderColor: alpha(C.paper, 0.45) })}>
@@ -720,15 +734,16 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
           <div role="status" style={hudPanel({ color: C.cyan, padding: '5px 12px', fontSize: 14 })}>已被点名 · {Math.ceil(me.revealed)} 秒</div>
         )}
         {canAct && settings.showHints && !prompt && !actLabel && !sc &&
-          <DirectionSign me={me} state={state} powered={powered} />}
+          <DirectionSign me={me} state={state} />}
         {actLabel && <ActionBar label={actLabel} p={q(clamp01(me!.actionProgress), 0.01)} />}
         {sc && isCiv && <SkillGauge t={sc.t} z0={sc.z0} z1={sc.z1} size={gaugeSize} touch={touch} />}
-        {!touch && prompt && (
+        {prompt && (
           <div className="eev-anim-fade" style={{ ...hudPanel({ padding: '6px 16px', borderRadius: 16, borderColor: alpha(C.warn, 0.6) }), fontSize: 14, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
-            {!prompt.includes('已被封锁') && <b style={{ fontFamily: FONT.mono, color: C.warn, padding: '0 6px', border: `1px solid ${alpha(C.warn, 0.7)}`, borderRadius: 3, marginRight: 8 }}>E</b>}
+            {!prompt.includes('已被封锁') && <b style={{ fontFamily: FONT.mono, color: C.warn, padding: '0 6px', border: `1px solid ${alpha(C.warn, 0.7)}`, borderRadius: 3, marginRight: 8 }}>{touch?'交互':'E'}</b>}
             {prompt}
           </div>
         )}
+        {isCiv&&me&&!sc&&<TeamControls me={me} state={state}/>}
       </div>
 
       {/* 桌面监护者技能 */}
@@ -740,7 +755,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
       )}
 
       {touch && active && me.state !== 'restrained' && me.state !== 'carried' && (
-        <TouchControls role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} prompt={prompt} />
+        <TouchControls role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} prompt={null} />
       )}
     </div>
   );
