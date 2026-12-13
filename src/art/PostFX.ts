@@ -82,7 +82,7 @@ uniform int steps;
 uniform vec3 ray;
 uniform vec4 rect, lights[5];
 uniform vec3 hues[5];
-uniform vec2 texel;
+uniform vec2 texel, subject;
 uniform float time, bloom, flash, distant, threat, dim, saturation, vignette;
 uniform bool lighting, hasVision, autoEV, palette, outline, grain, crt, dither, cheap, dynamicNoise;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
@@ -129,14 +129,28 @@ vec3 paint(vec3 c,vec3 p,float cover){
   vec3 dab=texture2D(brush,plane*.19).rgb;
   vec3 impasto=texture2D(brush,plane*.064+vec2(.13,.71)).rgb;
   float dry=dot(vec2(dab.r,impasto.r)-.5,vec2(.29,.20));
-  c*=max(.42,1.+dry+.125*(dab.b-.45));
+  float radius=distance(p.xz,subject);
+  float outside=smoothstep(.63,2.12,radius);
+  float quiet=mix(.32,1.,outside);
+  c*=max(.42,1.+(dry+.125*(dab.b-.45))*quiet);
+  // A broad layer of broken colour under the fine dry brush. Four values
+  // separate the cool slate from the brass, leaving skin and scarf continuous.
+  float value=dot(c,vec3(.22,.64,.14));
+  float lum=sqrt(value/(value+.33));
+  float halfBand=clamp(fwidth(lum)*.54,.016,.082);
+  vec3 edge=vec3(.18,.43,.74);
+  vec3 levels=smoothstep(edge-halfBand,edge+halfBand,vec3(lum+.042*(impasto.g-.5)));
+  float band=.123+dot(levels,vec3(.18,.235,.297));
+  c*=mix(1.,clamp(band/max(.09,lum),.64,1.32),.59*outside);
+  c+=vec3(.001,.008,.012)*levels.x*(1.-levels.y)*outside;
+  if(p.y<.13)c*=mix(.77,1.,outside);
   if(!lighting)return c;
   float sky=1.-cover;
   vec2 ridge=vec2(plane.x+.35*plane.y,plane.y-.35*plane.x);
   float shaft=field(vec2(ridge.x*.34-time*.031,ridge.y*.058));
   float light=smoothstep(.49,.87,shaft+dry*.17);
   float stroke=max(0.,impasto.g*1.14+dab.b*.58-.69);
-  c*=.71+.68*light;
+  c*=mix(1.,.68+.82*light,outside);
   c+=sky*light*vec3(.002,.033,.042)*(.34+stroke*.4);
   if(p.y>-.01 && p.y<.03 && sky>.25){
     float wet=smoothstep(.53,.81,field(plane*.44+4.)+.1*(impasto.r-.5));
@@ -150,7 +164,7 @@ vec3 paint(vec3 c,vec3 p,float cover){
       float spec=max(0.,1.-dx*dx*.94-dz*dz*.09);
       glint+=hues[i]*lights[i].w*spec*spec*1.28;
     }
-    c+=glint*sky*(.13+wet*.73)*(.13+stroke);
+    c+=glint*sky*(.16+wet*.91)*(.1+stroke)*quiet;
   }
   return c;
 }
@@ -226,6 +240,7 @@ export class PostFX {
   readonly state = { flash: 0, staticI: 0, desat: 0, saturation: 1, vignette: .72, distant: 0 };
   readonly size = { w: 1, h: 1 };
   readonly lamps = Array.from({ length: 5 }, () => new THREE.Vector4(0,0,0,0));
+  readonly subject = new THREE.Vector2(100,100);
   readonly colors = Array.from({ length: 5 }, () => new THREE.Color());
   private readonly quad = new FullScreenQuad();
   private readonly smaa = new SMAAPass(1, 1);
@@ -238,7 +253,7 @@ export class PostFX {
   private readonly adapt = shader(METER,{src:{value:null}, previous:{value:null},blend:{value:1}});
   private readonly blurPass = shader(BLUR, { src:{value:null},texel:{value:new THREE.Vector2()},up:{value:false},extract:{value:false} });
   private readonly grade = shader(GRADE, {
-    brush:{value:this.brush},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
+    subject:{value:this.subject},brush:{value:this.brush},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
@@ -254,6 +269,7 @@ export class PostFX {
   private historyIndex = 0;
   private fresh = true;
   private scale = 1;
+  get strained(){return this.scale<.85}
   private samples = 0;
   private frameTime = 0;
 
@@ -280,7 +296,9 @@ export class PostFX {
     u.steps.value=s.quality==='high'?12:6;
     this.useSMAA=s.smaa && !u.cheap.value && !s.pixel;
     this.bloom=s.kawaseBloom && !u.cheap.value;
-    if(this.quality!==s.quality || this.pixel!==s.pixel) this.scale=1;
+    if(this.quality!==s.quality || this.pixel!==s.pixel){
+      this.scale=1;this.samples=this.frameTime=0;
+    }
     this.quality=s.quality; this.pixel=s.pixel;
     this.resize();
   }
@@ -299,14 +317,14 @@ export class PostFX {
     if(++this.samples<45) return;
     const avg=this.frameTime/this.samples;
     this.samples=this.frameTime=0;
-    const next=THREE.MathUtils.clamp(this.scale+(avg>37?-.1:avg<23?.05:0),.7,1);
+    const next=THREE.MathUtils.clamp(this.scale+(avg>35?-.1:avg<23?.05:0),.7,1);
     if(Math.abs(next-this.scale)>.001) { this.scale=next; this.resize(); }
   }
 
   resize() {
     const canvas=this.renderer.domElement;
     const base=this.quality==='high'?1:this.quality==='medium'?.9:.68;
-    const ratio=this.pixel?.5:Math.min(base*this.scale,1440/Math.max(canvas.width,canvas.height));
+    const ratio=this.pixel?.5:Math.min(base,1440/Math.max(canvas.width,canvas.height))*this.scale;
     const w=this.size.w=Math.max(1,Math.round(canvas.width*ratio));
     const h=this.size.h=Math.max(1,Math.round(canvas.height*ratio));
     this.scene.setSize(w,h); this.color.setSize(w,h); this.smaa.setSize(w,h);
@@ -323,6 +341,9 @@ export class PostFX {
 
   render(scene:THREE.Scene, camera:THREE.OrthographicCamera, dt:number) {
     const r=this.renderer, u=this.grade.uniforms, s=this.state;
+    // Keep the HUD, the near lights and the silhouette pass at all budgets.
+    u.cheap.value=this.quality==='low'||this.strained;
+    u.steps.value=this.quality==='high'&&this.scale>.95?12:6;
     r.setRenderTarget(this.scene);
     r.render(scene,camera);
     if(u.autoEV.value) {
@@ -334,8 +355,8 @@ export class PostFX {
       u.meter.value=this.history[this.historyIndex].texture;
       this.fresh=false;
     }
-    u.bloom.value=this.bloom?.23:0;
-    if(this.bloom) {
+    u.bloom.value=this.bloom&&!this.strained?.23:0;
+    if(u.bloom.value>0) {
       const b=this.blurPass.uniforms, depth=this.quality==='high'?3:2;
       let src=this.scene;
       for(let j=0;j<depth*2-1;j++) {
@@ -352,7 +373,7 @@ export class PostFX {
     u.time.value+=dt; u.flash.value=u.dynamicNoise.value?s.flash:0;
     u.distant.value=s.distant; u.threat.value=s.staticI;
     u.saturation.value=s.saturation; u.dim.value=s.desat; u.vignette.value=s.vignette;
-    const aa=this.useSMAA && this.smaa.areaTexture.image.naturalWidth && this.smaa.searchTexture.image.naturalWidth;
+    const aa=this.useSMAA && !this.strained && this.smaa.areaTexture.image.naturalWidth && this.smaa.searchTexture.image.naturalWidth;
     this.pass(this.grade,aa?this.color:null);
     if(aa)this.smaa.render(r,this.color,this.color,dt,false);
   }

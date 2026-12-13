@@ -250,7 +250,7 @@ export function MainMenu(props:Props) {
             无限模式
           </button>
         </div>
-        <span className="ns-version">试玩版　/　2.5.1</span>
+        <span className="ns-version">试玩版　/　2.7.0</span>
       </footer>
     </nav>
     {tab==='case'&&book.runs>0&&<InquiryDesk enter={props.onCase} close={back}/>}

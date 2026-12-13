@@ -10,9 +10,9 @@ export function canopy() {
   const verts:number[]=[], inks:number[]=[], indices:number[]=[];
   const clusters:{x:number;y:number;z:number;r:number;palette:number}[]=[];
   const palettes=[
-    [0x051026,0x091a30,0x0a3642,0x006867,0x279582,0x77d9b8],
-    [0x1d0d25,0x491428,0x77112b,0xc72d13,0xf25812,0xffaf34],
-    [0x061124,0x0d1838,0x202960,0x214285,0x2a8eab,0x73deea],
+    [0x051328,0x0c1d30,0x123340,0x225661,0x347474,0x80b09a],
+    [0x141226,0x211728,0x45242e,0x783534,0xb45722,0xdd9f48],
+    [0x091229,0x0b1a32,0x132444,0x2b4361,0x416777,0x6da6af],
   ];
 
   function leaf(x:number,y:number,z:number,angle:number,w:number,h:number,tint:number) {
@@ -92,7 +92,9 @@ export function canopy() {
         p=p*cluster.w+cluster.xyz;
         float wave=sin(p.z*2.1+p.x+clock*1.3)+.42*sin(clock*3.+p.z*4.3);
         p.x+=wind*wave*.018*min(p.y,3.);
-        tint=pigment*(.64+.32*sin(p.x*1.26+p.z*.71)+wave*.06*wind);
+        float bank=.58+.29*sin(p.x*.92+p.z*.71)+wave*.04*wind;
+        float distanceFade=1.-.45*smoothstep(27.,33.,max(abs(p.x),abs(p.z)));
+        tint=pigment*bank*distanceFade;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`

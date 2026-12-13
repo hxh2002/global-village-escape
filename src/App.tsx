@@ -18,6 +18,7 @@ import { MainMenu } from './ui/MainMenu';
 import type { Investigator } from './core/Inquiry';
 import { StoryFilm, type Film } from './ui/StoryFilm';
 import { canPlayInfinite, readJournal, saveJournal } from './core/NightShift';
+import { review } from './core/Playtest';
 import { departed } from './core/Pursuit';
 import { ChapterPage, type Decision } from './ui/Chapter';
 import { FieldRun } from './core/FieldRun';
@@ -83,6 +84,8 @@ export default function App() {
       }
       audioRef.current.start();
     };
+    const visibility=()=>review?.visibility(document.hidden);
+    if(review)document.addEventListener('visibilitychange',visibility);
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     const unsubscribe = subscribeSettings(s => {
@@ -109,6 +112,7 @@ export default function App() {
       cancelled = true;
       close?.();
       unsubscribe();
+      document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       audioRef.current?.dispose();
@@ -143,6 +147,8 @@ export default function App() {
         const elapsed = now - last;
         const dt = Math.max(0, Math.min(0.05, elapsed / 1000)); last = now;
         const g = logicRef.current; if (!g) return;
+        review?.frame(now,screenRef.current==='game'&&!pausedRef.current&&!awaitingAction.current&&
+          !(g instanceof FieldRun)&&!document.hidden,getSettings());
         if (training.current||filmRef.current||screenRef.current==='menu'||screenRef.current==='result') {
           consumeInput();input.pauseQueued=false;
           return;
@@ -250,11 +256,12 @@ export default function App() {
     screenRef.current='game';
   }, []);
 
-  const startMatch = useCallback((r: Role, actor?:Investigator) => {
+  const startMatch = useCallback((r: Role, actor?:Investigator,afterOpening=false) => {
     if(actor===undefined&&!canPlayInfinite())return;
     if(actor!==undefined&&(r!=='civilian'||actor!==0&&readJournal().runs===0))return;
     const view = viewRef.current; if (!view) return;
     setRun(null);
+    if(actor!==undefined&&!afterOpening)review?.begin();
     awaitingAction.current=actor!==undefined;
     chapter.current={seen:0,finds:0};
     decision.current=undefined;
@@ -287,9 +294,10 @@ export default function App() {
   };
   const click = () => audioRef.current?.uiClick();
   const finishFilm=()=>{
-    click();input.pauseQueued=false;consumeInput();
+    click();input.pauseQueued=false;input.mx=input.mz=0;input.sprint=false;consumeInput();
     setFilm(null);
-    if(film==='opening')enterWorld(()=>startMatch('civilian',actor));
+    if(film==='morning'&&hud)review?.finish(hud);
+    if(film==='opening')enterWorld(()=>startMatch('civilian',actor,true));
   };
 
   return (
@@ -300,8 +308,8 @@ export default function App() {
 
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>
-      {film&&<StoryFilm kind={film} actor={actor} state={hud} done={finishFilm} cue={key=>audioRef.current?.chapter(key)}/>}
-      {!film && screen === 'menu' && <MainMenu onCase={chosen=>{click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {film&&<StoryFilm audio={audioRef.current} renderer={ready?glRenderer:null} kind={film} actor={actor} state={hud} done={finishFilm} cue={key=>audioRef.current?.chapter(key)}/>}
+      {!film && screen === 'menu' && <MainMenu onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {!film && screen==='game' && !!page && hud?.inquiry && <ChapterPage state={hud} page={page} resume={choice=>{
         click();consumeInput();decision.current=choice;setPage(0);

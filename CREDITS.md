@@ -1,4 +1,4 @@
-# 《逃离地球村》2.5.1 制作与授权
+# 《逃离地球村》2.7.0 制作与授权
 
 ## 随游戏分发的外部材料
 
@@ -11,6 +11,15 @@
 | React、React DOM、Scheduler | [React](https://github.com/facebook/react) 的界面与调度库。锁定版本随附的三份许可内容一致 | [MIT](public/licenses/React.txt) |
 
 构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台矢量动画、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
+
+## 2.7.0 第三十七页
+
+- 林秋的手臂、手指、服装、药包、车厢和蒸汽由项目程序生成。图书室的[红枫插页](src/art/plates/maple.webp)由 OpenAI 内置 imagegen 生成，压缩后作为书页上的静态印刷图。[完整提示词与画面](docs/v270/README.md#红枫插页)。
+- [21 段普通话合成音频](public/voice/)取自项目的[分镜台词](src/cinema/Direction.ts)。离线制作使用 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)及 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的 ONNX 转换版，MP3 由 lameenc 编码。只随包发布渲染好的音频。模型权重、语音库和合成工具无需随游戏安装。配音为合成样音，未经真人演播。
+
+## 2.6.0 实时三维演出
+
+图书室、站台、电报所和清晨的模型、印刷物、笔触与动作均由项目代码生成，未新增外部素材。旧版三张插画保留在菜单、加载和暂停等界面。见[实机画面](docs/v260/README.md)。
 
 ## 2.5.1 场景插画
 

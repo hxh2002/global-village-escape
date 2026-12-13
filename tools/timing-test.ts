@@ -1,3 +1,5 @@
+import './cinema-test';
+import './playtest-test';
 import './pursuit-test';
 import './inquiry-test';
 import './chapter-test';

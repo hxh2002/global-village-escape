@@ -72,7 +72,9 @@ function Crew({state:s,me}:{state:MatchState;me:Unit}) {
         guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':STATE_LABEL[state];
       return <div key={u.id} className={u.isLocal?'fg-you':''} style={{color}}>
         <StateIcon s={state} size={14} color={color}/>
-        <span>{u.name}{u.isLocal&&<em>你</em>}</span>
+        <span>{s.inquiry?.holder===u.id&&<svg viewBox="0 0 14 17" width="12" height="14" style={{verticalAlign:'middle',marginRight:2}} aria-label="原件" role="img">
+          <path fill="#ffdf9a" d="M1 1H9L13 5V16H1Z"/><path fill="#95381c" d="M3 7H11V9H3ZM8 1H9V16H8Z"/>
+        </svg>}{u.name}{u.isLocal&&<em>你</em>}</span>
         <small>{label}</small>
         {u.isLocal&&<i aria-label="体力" style={{width:Math.round(100*u.stamina)+'%'}}/>}
       </div>

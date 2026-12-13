@@ -9,12 +9,15 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { visibleThreat } from './Pursuit';
 import { FrameMeter } from './FrameMeter';
-import { PLATFORM } from '../world/MapData';
+import { PLATFORM, RAIL_Z } from '../world/MapData';
 import type { MatchState, GameEvent, Unit, Input } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
+import { Steam } from '../art/Steam';
+import { Receipt } from '../art/Receipt';
 import { Afterglow } from '../art/Afterglow';
 import { WindowLight, blobTexture } from '../art/FX';
 import { Clues } from '../world/Clues';
@@ -90,11 +93,14 @@ export class GameView {
   private emitterLevel = new Map<Emitter, number>();
   private readonly watch: Unit[] = [];
   private readonly vision = new Vision();   // 有限视野遮罩
+  private readonly plume = new Steam(true);
+  private readonly receipt = new Receipt();
   private afterglow: Afterglow;
   private winLight: WindowLight;           // 窗光地面光斑
   private lantern: THREE.PointLight;       // 提灯（常驻场景，强度 0 时不发光）
   private lanternK = 0;
   private disposed = false;
+  private readonly reduced=matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -152,7 +158,10 @@ export class GameView {
     this.rain = new Rain(floor, this.post.lamps, this.world.covers);
     this.post.setShelter(this.rain.shelter);
     this.afterglow = new Afterglow(this.world);
-    this.scene.add(this.afterglow);
+    this.plume.position.set(-5.1,1.25,RAIL_Z-1.9);
+    this.plume.rotation.x=-.4;
+    this.plume.scale.setScalar(.86);
+    this.scene.add(this.afterglow,this.plume,this.receipt);
     this.winLight = new WindowLight(this.world.windows.map(w => w.mesh));
     this.particles = new ParticleSystem(this.world.vfx, floor);
     this.scene.add(this.rain.mesh, this.winLight.mesh, this.particles.mesh);
@@ -204,6 +213,7 @@ export class GameView {
     }
     this.units.clear();
     this.particles.clear();
+    this.receipt.visible=false;
     this.lockerAnim.clear();
     this.lightChanged = true;
     this.slotEm.fill(null); this.slotK.fill(0);
@@ -220,7 +230,7 @@ export class GameView {
     this.settings = s;
     this.post.configure(s);
     this.particles.configure(s.quality, s.particles, s.flashes);
-    this.rain.configure(s.quality);
+    this.rain.configure(this.post.strained?'low':s.quality);
     this.rain.mesh.visible=s.particles;
     if (!s.flashes) this.post.state.flash = 0;
     if (!s.shake) this.shake = 0;
@@ -258,7 +268,10 @@ export class GameView {
 
   // ── 每帧 ──────────────────────────────────────────────────────────
   frame(dt: number, st: MatchState, events: GameEvent[], elapsed = dt * 1000) {
+    const previous=this.post.strained;
     if (dt > 0) this.post.adaptSize(elapsed);
+    if(previous!==this.post.strained&&this.settings)
+      this.rain.configure(this.post.strained?'low':this.settings.quality);
     this.time += dt;
     this.flashCd = Math.max(0, this.flashCd - dt);
     SharedUniforms.uTime.value = this.time;
@@ -270,6 +283,9 @@ export class GameView {
     }
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
+    this.receipt.update(dt,st,this.units);
+    this.plume.visible=!!this.settings?.particles && this.focus.z < -4;
+    if(this.plume.visible)this.plume.update(this.settings?.flashes?this.time:0,!st.inquiry?.outage);
     this.syncProps(dt, st);
     this.clues.sync(st.inquiry?.finds,this.time);
     this.updateCamera(dt, st);
@@ -302,13 +318,14 @@ export class GameView {
     this.winLight.update(dt, this.settings?.flashes ? this.time : 0, this.settings?.lights ? 1 : 0);
     this.afterglow.update(!!this.settings?.lights, !!this.settings?.flashes, !!st.inquiry?.outage);
     this.updateLantern(dt, obs);
+    this.post.subject.set(obs?.x??100,obs?.z??100);
     const threat = this.mode === 'play' ? st.threat : 0;
     P.staticI += ((threat > 0.25 ? (threat - 0.25) / 0.75 : 0) - P.staticI) * Math.min(1, dt * 4);
     P.flash = Math.max(0, P.flash - dt * 3.2);
     const downed = me && (me.state === 'down' || me.state === 'carried' || me.state === 'restrained');
     P.desat += ((downed ? 0.7 : 0) - P.desat) * Math.min(1, dt * 3);
     P.vignette = 0.75 + threat * 0.5 + (downed ? 0.4 : 0);
-    P.saturation = 1.25 - threat * 0.16;
+    P.saturation = 1.12 - threat * 0.16;
     this.meter?.begin();
     this.post.render(this.scene, this.camera, dt);
     this.meter?.end();
@@ -325,7 +342,7 @@ export class GameView {
     rig.root.add(blobMesh);
     let ring: THREE.Mesh | null = null;
     if (u.isLocal) {
-      const g = new THREE.RingGeometry(0.54, 0.585, 28, 1, .35, Math.PI * 2 - .7); g.rotateX(-Math.PI / 2);
+      const g = new THREE.RingGeometry(0.574, 0.601, 36, 1, .35, Math.PI * 2 - .7); g.rotateX(-Math.PI / 2);
       const col = u.isLocal ? 0xf0e2b8 : 0x8fb0a8;
       const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(0.8), transparent: true, opacity: u.isLocal ? 0.85 : 0.35, depthWrite: false });
       m.toneMapped = false;
@@ -361,7 +378,7 @@ export class GameView {
       // 淡入淡出用缩放实现（角色材质是共享的，不能逐个改透明度）：出现/消失不再"啪"地跳一下
       v.rig.root.visible = !!target && v.fade > 0.03;
       v.shadow.visible = u.state !== 'carried';
-      v.rig.root.scale.setScalar((0.6 + 0.4 * v.fade) * (u.isLocal ? 1.13 : 1.04));
+      v.rig.root.scale.setScalar((0.6 + 0.4 * v.fade) * (u.isLocal ? 1.23 : 1.045));
       if (v.ring) {
         v.ring.visible = v.rig.root.visible && u.state !== 'carried';
         (v.ring.material as THREE.MeshBasicMaterial).opacity = (u.isLocal ? 0.85 : 0.35) * v.fade;
@@ -511,9 +528,16 @@ export class GameView {
       }
       if (me && me.state === 'carried' && cust) { fx = cust.x; fz = cust.z; }
       // 前瞻：朝移动方向多看一点
-      const v = this.units.get(me?.id ?? '');
-      const look = me ? Math.min(1, me.speedNow / 4) * 1.8 : 0;
-      target.set(fx + Math.sin(me?.rot ?? 0) * look * (v ? 1 : 0), 0, fz + Math.cos(me?.rot ?? 0) * look * (v ? 1 : 0));
+      const steady=this.reduced.matches||!this.settings?.shake;
+      const pursuing=me&&!steady?visibleThreat(me,cust):null;
+      const look=me&&!steady&&me.state!=='escaped'&&me.state!=='removed'?
+        Math.min(1,me.speedNow/4)*(pursuing?.93:1.72):0;
+      target.set(fx+Math.sin(me?.rot??0)*look,0,fz+Math.cos(me?.rot??0)*look);
+      if(pursuing){
+        const pull=Math.min(.26,1.09/Math.max(1,Math.hypot(pursuing.x-fx,pursuing.z-fz)));
+        target.x+=(pursuing.x-fx)*pull;
+        target.z+=(pursuing.z-fz)*pull;
+      }
     }
     // 临界阻尼跟随
     const k = this.mode === 'attract' ? 1.5 : 6;
@@ -522,17 +546,24 @@ export class GameView {
     this.focus.addScaledVector(this.focusVel, dt);
 
     this.shake = Math.max(0, this.shake - dt * 2.5);
-    const sh = (this.settings?.shake ?? true) ? this.shake * this.shake * 0.35 : 0;
+    const sh = !this.reduced.matches && (this.settings?.shake ?? true) ? this.shake * this.shake * 0.35 : 0;
     this.camera.position.copy(this.focus).addScaledVector(SIGHT, CAM_DIST);
     this.camera.position.x += (Math.random() - .5) * sh;
     this.camera.position.y += (Math.random() - .5) * sh;
     this.camera.lookAt(this.focus.x, 0.6, this.focus.z);
     // 横竖屏切换后视野
     const sending=st.inquiry&&this.settings?.shake&&st.units.some(u=>u.isLocal&&u.action==='send');
-    const want = (this.mode === 'attract' ? 1.25 : sending ? .85 : 1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
+    // Compose the entrance closer to the librarian. The street opens up
+    // on the first steps; keep the original sight radius during pursuit.
+    const entry=st.inquiry&&!this.reduced.matches&&this.settings?.shake?THREE.MathUtils.smoothstep(st.time,0,3.5):1;
+    const wide=THREE.MathUtils.smoothstep(st.threat,.14,.6);
+    const framing=this.reduced.matches||!this.settings?.shake?1:
+      THREE.MathUtils.lerp(sending?.85:THREE.MathUtils.lerp(.73,.914,entry),1.04,wide);
+    const want = (this.mode === 'attract' ? 1.25 : st.inquiry?framing:1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
       ? Math.min(30, 11.5 / (this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight))) : 13.5);
     if (Math.abs(want - this.viewH) > 0.01) {
-      this.viewH += (want - this.viewH) * Math.min(1, dt * 2);
+      if(st.time===0)this.viewH=want;
+      else this.viewH += (want - this.viewH) * Math.min(1, dt * 2);
       const aspect = this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight);
       this.camera.left = -this.viewH * aspect / 2; this.camera.right = this.viewH * aspect / 2;
       this.camera.top = this.viewH / 2; this.camera.bottom = -this.viewH / 2;
@@ -661,7 +692,7 @@ export class GameView {
     key.shadow.needsUpdate=dirty || this.keySource!==closest || !key.shadow.map;
     if (dirty) {
       this.lastCasters=casters;
-      this.shadowTick=this.settings?.quality==='high'?.06:.12;
+      this.shadowTick=this.post.strained?.19:this.settings?.quality==='high'?.06:.12;
     }
     this.lightChanged=false;
     this.keySource=closest;
@@ -748,6 +779,7 @@ export class GameView {
       case 'passPaper': {
         const a=st.units.find(u=>u.id===e.from)!,b=st.units.find(u=>u.id===e.to)!;
         const angle=Math.atan2(b.x-a.x,b.z-a.z);
+        if(!this.reduced.matches)this.receipt.begin(a.id,b.id);
         this.units.get(a.id)?.rig.exchange(angle);
         this.units.get(b.id)?.rig.exchange(angle+Math.PI);
         if(play)A?.chapter('note');

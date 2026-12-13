@@ -9,6 +9,13 @@ export const needsHelp = (u:Unit) => u.state==='restrained'||u.state==='down';
 export type Order = { target:string; helper:string };
 export type Jump = { from:Point; to:Point; progress:number };
 
+// A sound through a wall can raise static, but never supplies a bearing.
+export function visibleThreat(observer:Unit,guard:Unit|undefined){
+  if(!guard||observer.role!=='civilian'||!mobile(observer)||!guard.visible||
+    guard.hidden||range(observer,guard)>10||!hasLineOfSight(observer.x,observer.z,guard.x,guard.z))return null;
+  return guard;
+}
+
 export function landing(u:Point) {
   for(const b of BLOCKS) {
     if(b.kind!=='lowWall') continue;
@@ -23,6 +30,16 @@ export function landing(u:Point) {
     if(isWalkable(x,z) && Math.hypot(x-rx,z-rz)<.001)return {x,z};
   }
   return null;
+}
+
+// Preview only a short, unobstructed approach. A queued jump still has to
+// pass the real reach, cooldown, and stamina checks at takeoff.
+export function approachingWall(u:Point,mx:number,mz:number){
+  const speed=Math.hypot(mx,mz);
+  if(speed<=.1)return false;
+  const x=u.x+.46*mx/speed,z=u.z+.46*mz/speed;
+  const target=landing({x,z});
+  return !!target&&(target.x-u.x)*mx+(target.z-u.z)*mz>0&&hasLineOfSight(u.x,u.z,x,z);
 }
 
 export function soundTarget(u:Unit) {

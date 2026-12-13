@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { Action, MatchState, Unit } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
 import { guideTarget } from '../core/Guide';
-import { departed, mobile, waypoint } from '../core/Pursuit';
+import { departed, mobile, visibleThreat, waypoint } from '../core/Pursuit';
 import { bypass, crew, paperLabel, progressTitle } from '../core/Inquiry';
 import { fieldLine } from '../core/NightShift';
 import { input } from '../core/InputState';
@@ -14,14 +14,19 @@ const actions: Partial<Record<Action,string>> = {
 };
 const bearings = ['上','右上','右','右下','下','左下','左','左上'];
 
-const Compass = memo(function Compass({angle}:{angle:number}) {
+const Compass = memo(function Compass({angle,danger}:{angle:number;danger:number|null}) {
   const name=bearings[(Math.round(angle*4/Math.PI)+8)%8];
-  return <svg className="fg-compass" role="img" aria-label={'朝屏幕'+name+'方'} viewBox="-36 -36 72 72">
+  const warning=danger===null?'':'，校长在屏幕'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方';
+  return <svg className="fg-compass" role="img" aria-label={'朝屏幕'+name+'方'+warning} viewBox="-38 -38 76 76">
     <circle r="31" fill="#091528" stroke="#c18c55" strokeWidth="1.4"/>
     <circle r="27" fill="#132c3f" stroke="#8cd0d4" strokeOpacity=".4"/>
     {Array.from({length:24},(_,i)=><path key={i} transform={'rotate('+15*i+')'}
       d={i%6===0?'M0 -36L3 -31L0 -26L-3 -31Z':i%3===0?'M-1 -28h2v6h-2Z':'M-.6 -28h1.2v3H-.6Z'}
       fill={i%6===0?'#ffdf99':'#94a7a9'}/>)}
+    {danger!==null&&<g transform={'rotate('+(danger*180/Math.PI)+')'}>
+      <path d="M-18 -31Q0 -42 18 -31L14 -25Q0 -33 -14 -25Z" fill="#ff6339" stroke="#230e0c" />
+      <path d="M-6 -34L0 -25L6 -34Z" fill="#fff9e6"/>
+    </g>}
     <g transform={'rotate('+(angle*180/Math.PI)+')'}>
       <path fill="#ed6a40" d="M0 22L-5 5L0 2L5 5Z"/>
       <path fill="#ffe5a1" d="M0 -24L10 6L0 2L-10 6Z"/>
@@ -56,6 +61,8 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
   const target=guide&&!run?guideTarget(me,s):null;
   const aim=guide&&run?{bearing:run.bearing,metres:run.distance}:target?waypoint(me,target.site):null;
   const prompt=guide?s.prompt:null;
+  const guard=guide&&civ?visibleThreat(me,s.units.find(u=>u.role==='custodian')):null;
+  const danger=guard?Math.atan2(guard.x-me.x,me.z-guard.z)+CAM_YAW:null;
   const press=touch?(civ?'交互':'出手'):'E';
   const locked=prompt&&/已被封锁|等待复电/.test(prompt);
   const title=run?run.route.name:pick&&!c.destination?'任选一处中继':c?progressTitle(s.tasks,c):
@@ -66,6 +73,10 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
   const order=s.order&&s.units.find(u=>u.id===s.order?.helper)?.name+' → 救援 '+s.units.find(u=>u.id===s.order?.target)?.name;
   const alert=run?.note||(s.message!=='路线 · '+title&&s.message)||order;
   const intro=c&&s.time===0&&hints;
+  // Reserve a single feedback slot during pursuit. A command failure or
+  // exposure takes precedence over chatter; discoveries remain in the book.
+  const exposed=civ&&me.revealed>0&&!departed(me);
+  const feedback=alert||(exposed?'已被点名 · '+Math.ceil(me.revealed)+' 秒':danger!==null?'校长在'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方 · '+(s.canVault?'贴墙翻越':s.lureCd<=0?'可投响片':'绕过街角'):'');
   const check=s.skillCheck||(c&&!s.tasksDone&&me.action==='work');
   const pct=Math.round(Math.min(1,me.actionProgress)*100);
   const Goal=pick?'button':'div';
@@ -79,7 +90,7 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
         <span>{Math.min(s.tasksDone,s.tasksNeeded)} / {s.tasksNeeded}</span>
       </div>
       <div className="fg-content">
-        {aim&&<Compass angle={aim.bearing+CAM_YAW}/>}
+        {aim&&<Compass angle={aim.bearing+CAM_YAW} danger={danger}/>}
         <div className="fg-route">
           <Goal className="fg-goal" onClick={pick?()=>input.route=true:undefined}>
             {pick&&<small>{touch?'切换':'B'} ↻ </small>}<b>{title}</b>
@@ -110,11 +121,10 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
     </div>
     {intro&&<div className="fg-help">
       <b>{touch?'左摇杆移动，停下点「交互」':'WASD 移动 · Shift 奔跑 · 停下按 E'}</b>
-      <div>「{touch?'':'X · '}{crew[c.actor].skill}」{crew[c.actor].detail}</div>
+      <div>{touch?'':'X · '}{crew[c.actor].skill}　{c.actor===0?'自动通过两次校验':crew[c.actor].detail}</div>
     </div>}
     {check&&hints&&<div className="fg-help"><b>{touch?'指针进入黄区时点仪表':'指针进入黄区时按 E'}</b></div>}
-    {civ&&me.revealed>0&&!departed(me)&&<div className="fg-alert">已被点名 · {Math.ceil(me.revealed)} 秒</div>}
-    {alert&&<div className="fg-alert" role="status">{alert}</div>}
-    {line&&!s.skillCheck&&<div className="fg-line" role="status">{line}</div>}
+    {feedback?<div className="fg-alert" role="status">{feedback}</div>:
+      line&&!s.skillCheck&&<div className="fg-line" role="status">{line}</div>}
   </aside>;
 }

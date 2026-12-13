@@ -34,7 +34,7 @@ export interface Outfit {
 }
 
 export const OUTFITS: Outfit[] = [
-  { kind: 'librarian',  skin: 0xD9AE88, hair: 0x2A1E14, top: 0x327789, topDark: 0x153153, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xf13225 },
+  { kind: 'librarian',  skin: 0xD9AE88, hair: 0x2A1E14, top: 0x255871, topDark: 0x14203c, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xe5311a },
   { kind: 'telegraph',  skin: 0xB88462, hair: 0x6E3324, top: 0x809477, topDark: 0x425C54, pants: 0x3E3226, shoes: 0x241A12, accent: 0xE1B65B },
   { kind: 'watchmaker', skin: 0xD4A27A, hair: 0x9A968E, top: 0xC69867, topDark: 0x67473A, pants: 0x4A4032, shoes: 0x2A1E12, accent: 0xA45D48 },
   { kind: 'medic',      skin: 0x9C6A4C, hair: 0x18120E, top: 0xD8DFCE, topDark: 0x678D89, pants: 0x2C2F36, shoes: 0x16181C, accent: 0x78B8B5 },
@@ -167,10 +167,10 @@ export class CharacterRig {
     const topD = { color: o.topDark, rough: 0.86 };
     const pants = { color: o.pants, rough: 0.9 };
     const dark = { color: o.shoes, rough: 0.6 };   // 鞋 / 腰带 / 眼睛 / 镜框共用一个深色
-    const acc = { color: o.accent, light: isLib ? .53 : 0, rough: 0.6, metal: isTel ? 0.6 : 0 };
+    const acc = { color: o.accent, light: isLib ? .66 : 0, rough: 0.6, metal: isTel ? 0.6 : 0 };
     const book = isLib ? { color: 0x6a2e28, rough: 0.8 } : null;
     const paper = isLib || isTel ? { color: 0xE8DFC8, rough: 0.9 } : null;
-    const leather = isWatch ? { color: 0x5a3e26, rough: 0.7 }
+    const leather = isLib ? { color: 0x713a24, rough: .74 } : isWatch ? { color: 0x5a3e26, rough: 0.7 }
       : isMed ? { color: 0x3a2a22, rough: 0.7 } : null;
     const steel = isWatch ? { color: 0x2a2e33, rough: 0.25, metal: 0.8 } : null;
     const brass = { color: 0xdbad62, rough: 0.43, metal: 0.36 };
@@ -253,7 +253,8 @@ export class CharacterRig {
     // 临运单随左手，封条与纸页共用手臂的蒙皮。
     this.folder=pivot(this.elbowL,[-.02,-.385,.054]);
     new Kit(this.folder,this.parts)
-      .box({color:0xffdfa0,rough:.8,light:.18},.32,.24,.035,0,-.066,0)
+      .box({color:0xffe3a2,rough:.8,light:.52},.346,.25,.035,0,-.066,0)
+      .box({color:0xfffae1,rough:.87,light:.58},.321,.015,.043,0,.051,0)
       .box({color:0xac4025,rough:.6},.043,.244,.041,.069,-.066,0)
       .box({color:0xfff6cc,rough:.85},.116,.045,.04,-.064,-.089,0);
 
@@ -287,8 +288,18 @@ export class CharacterRig {
       hd.box(hair, 0.03, 0.13, 0.16, -0.135, 0.28, -0.02);
       const bun = this.addSway(pivot(this.head, [0, 0.3, -0.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
       new Kit(bun.obj, this.parts)
-        .taper(hair, 0.165, 0.205, 0.18, 0.16, 0.18, 0, 0.045, -0.063, 0, 0, -0.14, 0.25)                       // 发髻
+        .taper(hair,.172,.195,.122,.166,.191,0,.043,-.072,.05,0,-.14,.29)
+        .taper(hair,.094,.173,.061,.079,.166,.012,.128,-.076,0,0,-.14,.32)
+        .taper(hair,.195,.122,.052,.191,.109,-.007,-.041,-.073,0,0,-.14,.3)
+        .box({color:0xd98c43,rough:.5,light:.14},.054,.044,.047,.141,.141,-.042,0,.18,.24)                       // 发髻
         .box(brass, 0.28, 0.023, 0.036, 0, 0.117, -0.066, 0, -0.2, 0.2); // 发簪
+      // Combed locks define the edge of the bun from the overhead camera.
+      for(const side of [-1,1]){
+        hd.taper({color:0x402725,rough:.76},.077,.056,.126,.248,.237,side*.097,.359,-.012,.07,side*.18,side*.34,.22);
+        hd.box(brass,.017,.024,.017,side*.14,.173,.019);
+      }
+      hd.taper(hair,.085,.218,.041,.11,.22,0,.443,-.023,0,0,.05,.29);
+      hd.box({color:0x875039,rough:.75},.012,.013,.166,-.045,.445,-.035,0,-.1,.1);
       // 眼镜：两圈镜框 + 鼻梁架 + 镜腿
       for (const sd of [-1, 1]) {
         hd.box(dark, 0.075, 0.012, 0.012, sd * 0.062, 0.262, 0.137);
@@ -347,6 +358,34 @@ export class CharacterRig {
         .box(top, 0.03, 0.176, 0.24, 0.2, -0.09, 0)
         .box(top, 0.14, 0.18, 0.03, -0.13, -0.09, 0.115)
         .box(top, 0.14, 0.18, 0.03, 0.13, -0.09, 0.115);
+      for(const side of [-1,1]){
+        const facing={color:0x4c8090,rough:.84};
+        tk.taper(facing,.196,.073,.115,.321,.262,side*.176,.549,0,0,0,-side*.19,.25);
+        tk.box(topD,.028,.168,.013,side*.158,.43,-.134,.08,0,-side*.35);
+      }
+      // The brass clasp and single repaired seam have the same silhouette
+      // in the station shot and in the playable street.
+      const seam={color:0xd7925a,rough:.8};
+      tk.box(leather!, .056,.676,.022,0,.322,.134,0,0,-.62)
+        .box(leather!,.056,.676,.022,0,.322,-.136,0,0,-.62)
+        .box(brass,.072,.05,.03,-.085,.207,.135,0,0,-.62)
+        .box(acc,.103,.245,.027,.115,.46,.153,-.04,0,.12);
+      for(let i=0;i<4;i++)tk.box(brass,.023,.023,.024,0,.17+.093*i,.128);
+      const satchel=this.addSway(pivot(this.hips,[-.193,.09,-.135]),{k:72,c:8,back:.28,gait:.075,idle:.015});
+      new Kit(satchel.obj,this.parts)
+        .taper(leather!,.266,.285,.237,.109,.13,0,-.116,0,0,0,.045,.1)
+        .box({color:0x994a24,rough:.76},.268,.118,.034,0,-.066,-.065)
+        .box(brass,.063,.048,.023,0,-.123,-.094)
+        .box(dark,.026,.014,.024,0,-.123,-.096);
+      for(let i=0;i<5;i++)new Kit(t2.obj,this.parts).box(seam,.016,.02,.008,-.058+i*.028,-.253+i*.004,-.047);
+      new Kit(t1.obj,this.parts).box({color:0x9e221c,rough:.86},.025,.366,.018,.063,-.187,-.045);
+      new Kit(t2.obj,this.parts).box({color:0x922a1f,rough:.85},.149,.031,.048,0,-.207,-.025);
+      for(let i=0;i<7;i++)new Kit(t2.obj,this.parts).box(acc,.011,.052+(i%3)*.015,.019,-.058+i*.019,-.379,-.025);
+      for(const elbow of [this.elbowL,this.elbowR]){
+        const cuff=new Kit(elbow,this.parts);
+        cuff.box(seam,.121,.011,.129,0,-.238,0);
+        for(let i=0;i<4;i++)cuff.box(skin,.016,.054-i*.004,.039,-.029+i*.019,-.414,.018);
+      }
       // 旧纸书贴着前臂内侧，书脊从袖口露出。
       const bk = new Kit(this.elbowL, this.parts);
       bk.box(book!, 0.014, 0.274, 0.203, 0.096, -0.178, 0.028);              // 封面
@@ -476,11 +515,14 @@ export class CharacterRig {
     tk.box(plate, 0.165, 0.39, 0.082, 0, 0.53, -0.15);
     tk.box(light, 0.073, 0.225, 0.016, 0, 0.535, -0.2);
     for (const side of [-1, 1]) {
+      tk.taper({color:0x4d9291,rough:.46,light:.24},.16,.241,.076,.284,.327,.301*side,.727,-.011,0,0,-.26*side,.17);
+      tk.box(light,.152,.016,.209,.317*side,.762,-.015,0,0,-.26*side);
       const cover = pivot(this.torso, [0.257 * side, 0.729, -0.184]);
       this.covers.push(cover);
       new Kit(cover, this.parts)
         .taper(coat, 0.213, 0.148, 0.395, 0.145, 0.097, 0, -0.178, 0, 0, 0, 0, 0.12)
         .box(trim, 0.218, 0.029, 0.145, 0, -0.017, 0)
+        .box(light,.143,.033,.129,0,-.344,0)
         .box(light, 0.021, 0.287, 0.107, -side * 0.082, -0.193, 0);
     }
     tk.box(trim, 0.06, 0.5, 0.04, 0, 0.36, 0.14);                       // 门襟扣条
@@ -580,6 +622,9 @@ export class CharacterRig {
    */
   setDocument(held:boolean){
     this.folder?.scale.setScalar(held?1:.001);
+  }
+  paperPoint(out:THREE.Vector3){
+    return (this.folder??this.elbowL).getWorldPosition(out);
   }
   exchange(yaw:number){
     this.handing=.78;

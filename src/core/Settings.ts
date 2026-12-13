@@ -23,6 +23,7 @@ export interface Settings {
   particles: boolean;    // GPU 粒子特效（雨溅、蒸汽、火花等）
   volume: number;        // 0–1
   muted: boolean;
+  narration: boolean;
   showHints: boolean;    // 交互提示文字
 }
 
@@ -40,7 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: detectQuality(), dither: true, crt: false, grain: false,
   flashes: true, shake: true, pixel: false, outline: true, palette: true, vision: true, lights: true,
   smaa: true, autoExposure: true, kawaseBloom: true, particles: true,
-  volume: 0.8, muted: false, showHints: true,
+  volume: 0.8, muted: false, narration: true, showHints: true,
 };
 
 let current: Settings = (() => {

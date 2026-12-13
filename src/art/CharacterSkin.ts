@@ -50,7 +50,7 @@ export class Kit {
 }
 
 function outfitMaterial() {
-  const m = matInstance({ vertexColors: true, ao: 0.33, aoH: 0.7, rim: 1.35, rimColor: 0x91eaff });
+  const m = matInstance({ vertexColors: true, ao: 0.33, aoH: 0.7, rim: 1.01, rimColor: 0xb5e7ee });
   // 保留全场统一的月光和接地处理。每片的粗糙度、金属度、设备灯通量随顶点传入。
   const base = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
@@ -70,6 +70,10 @@ function outfitMaterial() {
   float tint = fract((p.x + p.z) * p.y) - 0.5;
   float fade = 1. - smoothstep(0.43, 1.43, length(fwidth(stroke)));
   diffuseColor.rgb *= 1. + vec3(0.19, 0.14, 0.09) * (tint * fade * vFabric.x);
+  float wool = smoothstep(.61,.79,vFabric.x)*(1.-step(.1,vFabric.y));
+  float thread = sin(vCut.y*347.+vCut.x*98.)*sin(vCut.x*261.-vCut.z*157.);
+  float close = 1.-smoothstep(.002,.009,length(fwidth(vCut)));
+  diffuseColor.rgb *= 1.+wool*(.075*thread*close-.14*(1.-smoothstep(.4,1.,vCut.y)));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFabric.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFabric.y;')

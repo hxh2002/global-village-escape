@@ -1,3 +1,4 @@
+import { review } from '../core/Playtest';
 import { useState } from 'react';
 import { documents, ending, finales, finds } from '../core/NightShift';
 
@@ -57,6 +58,7 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
         <div>{paperLabel(c,s.units)}　{c.sent?'副本已送达':'未发报'}　交接 {c.handoffs} 次</div>
         <div>撤离 {s.stats.escaped} 人　救援 {s.stats.rescues} 次　拾记 {notes.length} / {finds.length}</div>
         <small>{saved?'已归档，可在主菜单的证据册回看。':'无法写入浏览器，记录仅保留到本次会话结束。'}</small>
+        {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
         <footer>
           <button className="eev-btn" onClick={onMenu}>返回菜单</button>
           <button className="eev-btn" onClick={onRetry}>再走一次　→</button>

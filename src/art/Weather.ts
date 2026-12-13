@@ -11,6 +11,9 @@ const N = COUNT.high;
 /** Landing points and flight phases belong to the map. The camera never
  * participates in particle positions, re-seeding or the time of impact. */
 export class Rain {
+  // Keep a stable, time-distributed subset when the rain budget is reduced.
+  private readonly rank = new Uint16Array(N);
+  private count = N;
   private readonly points = new Float32Array(N*4);
   private readonly mat: THREE.ShaderMaterial;
   readonly mesh: THREE.LineSegments;
@@ -50,12 +53,19 @@ export class Rain {
       pos[i*6+3]=pos[i*6];
     }
     const geo=new THREE.BufferGeometry();
+    const order=new Uint16Array(N*2);
+    for(let i=0;i<N;i++){
+      const id=(i*7919)%N; // coprime with 12600
+      this.rank[id]=i;
+      order[i*2]=id*2;order[i*2+1]=id*2+1;
+    }
+    geo.setIndex(new THREE.BufferAttribute(order,1));
     geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
     geo.setAttribute('landing',new THREE.BufferAttribute(landing,4));
     this.mat=new THREE.ShaderMaterial({
-      uniforms:{phase:{value:0},lamps:{value:lamps},density:{value:1}},
+      uniforms:{phase:{value:0},lamps:{value:lamps}},
       vertexShader:`
-        uniform float phase, density;
+        uniform float phase;
         uniform vec4 lamps[5];
         attribute vec4 landing;
         varying float a, light;
@@ -71,7 +81,7 @@ export class Rain {
             lit+=lamps[i].w/(1.+dot(d,d));
           }
           light=min(lit,1.);
-          a=(.083+.22*light)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h))*step(variation,density);
+          a=(.083+.22*light)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h));
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`
@@ -84,19 +94,21 @@ export class Rain {
     this.mesh.renderOrder=5;
   }
 
-  configure(q:Quality) { this.mat.uniforms.density.value=COUNT[q]/N; }
+  configure(q:Quality) {
+    this.count=COUNT[q];
+    this.mesh.geometry.setDrawRange(0,this.count*2);
+  }
 
   update(dt:number, particles:ParticleSystem) {
     this.clock+=dt;
     const time=this.clock/PERIOD;
     this.mat.uniforms.phase.value=time;
     const stop=Math.floor(time*N+.5);
-    const stride=Math.round(7/this.mat.uniforms.density.value);
+    if(!this.mesh.visible){this.cursor=stop;return}
+    const stride=Math.round(7*N/this.count);
     while(this.cursor<stop){
       const next=this.cursor++, id=next%N, flight=Math.floor(next/N);
-      if((id+5*flight)%stride)continue;
-      const variation=this.mesh.geometry.attributes.position.getX(id*2)+flight*.61803399;
-      if(variation%1>this.mat.uniforms.density.value)continue;
+      if(this.rank[id]>=this.count||(id+5*flight)%stride)continue;
       const i=id*4;
       if(this.points[i+1]>.8)continue;
       particles.emit('splash',this.points[i],this.points[i+1]+.035,this.points[i+2],1,0,dt-((time*N-next-.5)/N)*PERIOD);

@@ -9,8 +9,8 @@ export function roadside() {
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
   const vertices: number[] = [], colors: number[] = [], uv: number[] = [], indices: number[] = [];
   const pigment = new THREE.Color();
-  const green = [0x18cc9c, 0x84d678, 0x278b80, 0xa7cc46, 0x34a4ad];
-  const gold = [0xff9625, 0xe93f16, 0xffdc5b, 0xff5e1b, 0xb72a1e];
+  const green = [0x35a387, 0x77ac6e, 0x25766f, 0xa4b55b, 0x377b84];
+  const gold = [0xcb8531, 0xbb5223, 0xedd074, 0xe77a2e, 0x943126];
 
   function dab(x: number,y: number,z: number,angle: number,w: number,length: number,h: number,tint: number,root: number,flutter: number) {
     const nx=Math.sin(angle), nz=Math.cos(angle);

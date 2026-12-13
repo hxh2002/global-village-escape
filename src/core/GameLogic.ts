@@ -1,6 +1,6 @@
 import { finds } from './NightShift';
 import { type Inquiry, type Investigator, type Relay, newInquiry, crew, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
-import { departed, mobile, needsHelp, range, landing, soundTarget, type Order, type Jump, type Point } from './Pursuit';
+import { departed, mobile, needsHelp, range, landing, approachingWall, soundTarget, type Order, type Jump, type Point } from './Pursuit';
 import { createSkillCheck } from './SkillCheck';
 /**
  * GameLogic.ts v2 — 4v1 对局模拟（与渲染完全解耦）
@@ -186,6 +186,8 @@ export class GameLogic {
   private inquiry:Inquiry|null;
   private order: Order|null=null;
   private lureCd=0;
+  private vaultUntil=0;
+  private winded=false;
   private lure: (Point & {delay:number})|null=null;
   private heard:(Point & {until:number})|null=null;
   private searchSite:string|null=null;
@@ -443,6 +445,8 @@ export class GameLogic {
   private controlLocal(u: Internal, inp: Input, dt: number) {
     const moving = Math.hypot(inp.mx, inp.mz) > 0.1;
     if (u.role === 'civilian') {
+      if(!moving||!mobile(u)||this.isBusy(u)||inp.interact||inp.skill1)this.vaultUntil=0;
+      if(!inp.sprint||u.stamina>=.23)this.winded=false;
       if(inp.skill2)this.giveOrder(u);
       if (u.state === 'removed' || u.state === 'escaped' || u.state === 'restrained' || u.state === 'carried') { u.speedNow = 0; return; }
       if (u.hidden) {
@@ -466,10 +470,19 @@ export class GameLogic {
         }
       }
       if(mobile(u) && !this.isBusy(u)){
-        if(inp.vault){
+        if(inp.vault||this.time<this.vaultUntil){
           const to=landing(u);
-          if(to && u.vaultCd<=0 && u.stamina>=.25){ this.startVault(u,to);return }
-          this.tell(to?'稍等片刻，恢复四分之一体力':'贴近矮墙中段再翻越');
+          const ready=u.vaultCd<=0&&u.stamina>=.25;
+          const forward=to&&(to.x-u.x)*inp.mx+(to.z-u.z)*inp.mz>0;
+          if(to&&ready&&(inp.vault||forward)){
+            this.vaultUntil=0;this.startVault(u,to);return;
+          }
+          if(!to&&ready&&approachingWall(u,inp.mx,inp.mz)){
+            if(inp.vault)this.vaultUntil=this.time+.18;
+          }else{
+            this.vaultUntil=0;
+            if(inp.vault)this.tell(!to?'贴近矮墙中段再翻越':u.vaultCd>0?'翻越冷却 · '+Math.ceil(u.vaultCd)+' 秒':'翻越需要四分之一体力');
+          }
         }
         if(inp.skill1 && this.lureCd<=0){
           const to=soundTarget(u);
@@ -487,7 +500,8 @@ export class GameLogic {
       if (moving) {
         if (this.isBusy(u)) {
           if(u.action==='send')this.tell('已中断 · 副本未送达'); u.action = 'idle'; u.actionProgress = 0; this.skillCheck = null; }
-        const sprint = inp.sprint && u.stamina > 0.02 && u.state !== 'down';
+        if(inp.sprint&&u.stamina<=.02)this.winded=true;
+        const sprint = inp.sprint && !this.winded && u.state !== 'down';
         this.moveDir(u, inp.mx, inp.mz, this.civSpeed(u, sprint), dt);
         if (sprint) u.stamina = Math.max(0, u.stamina - dt * 0.22);
         else u.stamina = Math.min(1, u.stamina + dt * 0.12);
@@ -567,7 +581,7 @@ export class GameLogic {
     const target = this.actionTarget.get(u.id);
     if (!this.isBusy(u) || !target) return;
     if(this.inquiry && (u.action==='work'||u.action==='send')&&this.inquiry.outage>0&&!bypass(this.inquiry)){
-      if(u.isLocal){this.skillCheck=null;this.tell('停电 · 进度暂停，原地等候复电',1)}
+      if(u.isLocal){this.skillCheck=null;this.tell('停电 · 已保留 '+Math.floor(u.actionProgress*100)+'% · 原地等候复电',1)}
       u.speedNow=0;return;
     }
     if(u.action==='send'&&this.inquiry){
@@ -1254,7 +1268,8 @@ export class GameLogic {
     return {
       inquiry:this.inquiry?{...this.inquiry}:null,
       message:this.noticeUntil>this.time?this.notice:'',
-      canVault:mobile(me)&&me.vaultCd<=0&&me.stamina>=.25&&!me.jump&&!this.isBusy(me)&&!!landing(me),
+      canVault:mobile(me)&&me.vaultCd<=0&&me.stamina>=.25&&!me.jump&&!this.isBusy(me)&&
+        (!!landing(me)||(me.speedNow>.25&&approachingWall(me,Math.sin(me.rot),Math.cos(me.rot)))),
       lureCd:this.lureCd,order:this.order?{...this.order}:null,
       heard:this.heard&&this.heard.until>this.time?{...this.heard}:null,
       phase: this.phase, outcome: this.outcome,

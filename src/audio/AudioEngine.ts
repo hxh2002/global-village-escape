@@ -1,10 +1,12 @@
 /**
- * Fully procedural Web Audio engine. No audio files: everything is synthesized
- * from oscillators, a shared noise buffer, filters and gain envelopes.
+ * Web Audio mixer. Procedural score and effects, plus on-demand Mandarin lines.
  *
  * Design rules: light horror, never shrill. Everything above ~3 kHz is kept
  * quiet, master level is modest and a compressor guards the output.
  */
+
+import { dialogue } from './Dialogue';
+import type { Sound } from '../cinema/Direction';
 
 type Surface = 'gravel' | 'wood' | 'metal';
 
@@ -582,10 +584,33 @@ export class AudioEngine {
     this.tone({ type: 'square', freq: 50, t: t0, a: 0.002, d: 0.3, peak: 0.06 * v, dest, lp: 400 });
   }
 
-  chapter(cue:'note'|'school'|'power'|'radio'){
+  speak(key:string){
+    if(this.muted||!this.ctx||!this.master||!this.ambBus||this.disposed)return;
+    return dialogue(this.ctx,this.master,this.ambBus,key);
+  }
+
+  chapter(cue:Sound){
     const ctx=this.ctx,dest=this.sfxBus;
     if(!ctx||!dest)return;
     const t=ctx.currentTime+.004;
+    if(cue==='paper'||cue==='steam'||cue==='tear'){
+      const steam=cue==='steam';
+      this.noise({t,a:steam?.18:.017,d:steam?1.85:cue==='tear'?.08:.37,peak:steam?.085:.12,
+        filter:'bandpass',freq:steam?1200:2300,freqEnd:steam?450:750,q:1,dest});
+      if(steam)this.horn(t+.18,dest,.11);
+      return;
+    }
+    if(cue==='wood'||cue==='knock'||cue==='lock'||cue==='bell'){
+      const metal=cue==='bell';
+      const count=cue==='wood'?1:cue==='lock'?3:2;
+      for(let i=0;i<count;i++){
+        const start=t+i*(metal?.26:.21);
+        this.noise({t:start,a:.002,d:.055,peak:.085,filter:'bandpass',freq:cue==='lock'?1410:780,q:2,dest});
+        this.tone({t:start,type:'sine',freq:metal?1384:275,freqEnd:metal?1384:119,a:.002,d:metal?.97:.1,peak:.094,dest});
+        if(metal)this.tone({t:start,type:'sine',freq:1988,a:.003,d:.4,peak:.032,dest});
+      }
+      return;
+    }
     const notes={note:[554,830],school:[466,349,233],radio:[392,523,659],power:[294,220,110]}[cue];
     this.noise({t,a:.01,d:cue==='note'?.12:.46,peak:.04,filter:'bandpass',freq:1600,q:2,dest});
     notes.forEach((freq,i)=>{

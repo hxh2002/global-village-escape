@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { type MatchState } from '../core/GameLogic';
 import { mobile } from '../core/Pursuit';
 import { exchangePartner, relays, sendPossible, paperLabel } from '../core/Inquiry';
-import { documents, finales, finds, readJournal, remarks } from '../core/NightShift';
+import { documents, finales, finds, readJournal, remarks, telegram } from '../core/NightShift';
 import { Overlay } from './Overlay';
 import { C, enamelPlaque, FONT, paperCard, ruledPaper, smallLabel, stamp } from './theme';
 
 // 用每份原件的票孔、签章和手写改动表现线索，保留文字抄录供小屏阅读。
 function Slip({page}:{page:number}){
   const [left,right,mark]=[
-    ['','',''],['P · 1940','28 / 28','检讫'],['N · 0719','刘　× 1','临运'],['N · 0719','21:06','撤销'],['南　岸','沿河路 7 号','待核']
+    ['','',''],['P · 1940','28 / 28','检讫'],['N · 0719','刘　× 1','临运'],['N · '+telegram.number,telegram.revoked,'撤销'],['南　岸','沿河路 7 号','待核']
   ][page];
   return <svg viewBox="0 0 380 94" width="100%" aria-hidden style={{display:'block',marginBlock:10,background:C.coal}}>
     <path fill="none" stroke="#527170" d="M0 70L55 51H88L120 65H180L250 40H320L380 63M0 80H380M0 84H380"/>

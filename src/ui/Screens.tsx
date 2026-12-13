@@ -2,6 +2,7 @@
  * Screens.tsx — 行动简报 / 暂停 / 设置 / 结算
  * 文案取自设定集 附录A（公开内容），不出现第五至七章的内部设定。
  */
+import { review } from '../core/Playtest';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
@@ -131,6 +132,7 @@ export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { stat
         <button className="eev-btn" data-initial-focus onClick={onResume}>继续　→</button>
         <button className="eev-btn" onClick={()=>show(true)}>证据册</button>
         <button className="eev-btn" onClick={onSettings}>设置</button>
+        {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
         <button className="eev-btn" onClick={onQuit}>退出行动</button>
       </article>:<Sheet width={340}>
         <Header tag="暂停" title="行动暂停" />
@@ -185,6 +187,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <Toggle label="新手引导与交互提示" note="指向最近的目标，靠近后显示操作说明" value={s.showHints} onChange={v => updateSettings({ showHints: v })} />
           <div style={{ ...smallLabel(C.inkDim), marginTop: 14 }}>音量 · {Math.round(s.volume * 100)}</div>
           <input className="eev-range" type="range" min={0} max={1} step={0.05} value={s.volume} aria-label="音量" onChange={e => updateSettings({ volume: Number(e.target.value) })} />
+          <Toggle label="普通话对白" note="合成配音 · 关闭后仍显示字幕" value={s.narration} onChange={v => updateSettings({ narration: v })} />
           <Toggle label="静音" value={s.muted} onChange={v => updateSettings({ muted: v })} />
           <div style={{ ...smallLabel(C.inkDim), marginTop: 12 }}>视野</div>
           <Toggle label="有限视野" note="压暗墙后与远处的场景，保留已探索区域的记忆" value={s.vision} onChange={v => updateSettings({ vision: v })} />
