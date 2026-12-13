@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "sim": "esbuild tools/sim.ts --bundle --platform=node --outfile=.sim/sim.cjs --log-level=warning && node .sim/sim.cjs 60"
+    "sim": "esbuild tools/sim.ts --bundle --platform=node --outfile=.sim/sim.cjs --log-level=warning && node .sim/sim.cjs 60",
+    "test": "esbuild tools/timing-test.ts --bundle --platform=node --outfile=.sim/timing-test.cjs --log-level=warning && node .sim/timing-test.cjs"
   },
   "dependencies": {
     "react": "^18.2.0",

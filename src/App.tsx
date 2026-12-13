@@ -115,7 +115,7 @@ export default function App() {
         } else consumeInput();
 
         const st = g.getState();
-        view.frame(playing || sc === 'menu' || sc === 'briefing' ? dt : 0, st, g.drainEvents());
+        view.frame(playing || sc === 'menu' || sc === 'briefing' ? dt : 0, st, g.drainEvents(), elapsed);
 
         const a = audioRef.current;
         if (a) { a.setThreat(sc === 'game' ? st.threat : 0); a.setTension(sc === 'game' ? st.tasksDone / st.tasksNeeded : 0.15); }

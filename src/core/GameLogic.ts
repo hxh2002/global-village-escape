@@ -219,7 +219,8 @@ export class GameLogic {
   private emit(e: GameEvent) { this.events.push(e); }
 
   update(dt: number, input: Input) {
-    if (this.phase !== 'playing') return;
+    // 渲染预热、重复的帧时间戳不能推进 AI，也不能用零时长计算移动速度。
+    if (this.phase !== 'playing' || !(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     this.time += dt;
     this.prompt = null;

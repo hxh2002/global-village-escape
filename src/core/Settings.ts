@@ -37,8 +37,8 @@ function detectQuality(): Quality {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: detectQuality(), dither: true, crt: true, grain: true,
-  flashes: true, shake: true, pixel: true, outline: true, palette: true, vision: true, lights: true,
+  quality: detectQuality(), dither: true, crt: false, grain: false,
+  flashes: true, shake: true, pixel: false, outline: true, palette: true, vision: true, lights: true,
   smaa: true, autoExposure: true, kawaseBloom: true, particles: true,
   volume: 0.8, muted: false, showHints: true,
 };

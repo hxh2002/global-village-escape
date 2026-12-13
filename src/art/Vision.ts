@@ -35,7 +35,7 @@ export class Vision {
   }
 
   /** 世界坐标 → 遮罩 uv 的换算参数（PostFX 用） */
-  get rect() { return { minX: WORLD.min, minZ: WORLD.min, sizeX: WORLD.max - WORLD.min, sizeZ: WORLD.max - WORLD.min }; }
+  readonly rect = { minX: WORLD.min, minZ: WORLD.min, sizeX: WORLD.max - WORLD.min, sizeZ: WORLD.max - WORLD.min };
 
   /** 每帧调用；观察者位置 (px, pz)，near 内无条件可见，far 内按视线可见 */
   update(dt: number, px: number, pz: number, near: number, far: number) {
