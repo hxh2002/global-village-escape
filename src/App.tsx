@@ -32,6 +32,12 @@ export default function App() {
   const logicRef = useRef<GameLogic | FieldRun | null>(null);
   const audioRef = useRef<AudioEngine | null>(null);
   const training = useRef(false);
+  const compiled = useRef(false);
+  const queued = useRef<(() => void) | null>(null);
+  const [waiting, setWaiting] = useState(() => {
+    const role = new URLSearchParams(location.search).get('autoplay');
+    return role === 'civilian' || role === 'custodian';
+  });
   const screenRef = useRef<Screen>('menu');
   const pausedRef = useRef(false);
 
@@ -53,10 +59,49 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     let close: (() => void) | undefined;
-    prepareTextures().then(() => {
+    // A first gesture can happen in the archive while the village is loading.
+    const unlock = () => {
+      if (!audioRef.current) {
+        const a = new AudioEngine();
+        audioRef.current = a;
+        viewRef.current?.setAudio(a);
+        const settings = getSettings();
+        a.setMuted(settings.muted);
+        a.setVolume(settings.volume);
+      }
+      audioRef.current.start();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    const unsubscribe = subscribeSettings(s => {
+      viewRef.current?.applySettings(s);
+      audioRef.current?.setMuted(s.muted);
+      audioRef.current?.setVolume(s.volume);
+    });
+    // Let the opening motion finish on the compositor before constructing
+    // thousands of scene objects. A role selection unmounts the nav and
+    // cancels its animation, so an early start does not wait for a timer.
+    const nav = canvasRef.current?.parentElement?.querySelector('nav');
+    const entrance = nav ? new Promise<void>(resolve => {
+      requestAnimationFrame(() => {
+        const animations = nav.getAnimations?.() ?? [];
+        Promise.allSettled(animations.map(a => a.finished)).then(() => {
+          requestAnimationFrame(() => resolve());
+        });
+      });
+    }) : Promise.resolve();
+    Promise.all([prepareTextures(), entrance]).then(() => {
       if (!cancelled) close = mount();
     }).catch(err => { if (!cancelled) { console.error(err); setError('站区加载失败，请刷新重试。'); } });
-    return () => { cancelled = true; close?.(); };
+    return () => {
+      cancelled = true;
+      close?.();
+      unsubscribe();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      audioRef.current?.dispose();
+      audioRef.current = null;
+    };
 
     function mount() {
       const canvas = canvasRef.current!;
@@ -66,7 +111,6 @@ export default function App() {
       viewRef.current = view;
       setGlRenderer(view.renderer);
       view.applySettings(getSettings());
-      const unsubS = subscribeSettings(s => { view.applySettings(s); audioRef.current?.setMuted(s.muted); audioRef.current?.setVolume(s.volume); });
 
       // 菜单背景：AI 对 AI
       const attract = () => {
@@ -77,7 +121,6 @@ export default function App() {
       const q = qs.get('autoplay');
       if (q === 'civilian' || q === 'custodian') {
         startMatch(q, true, qs.has('seed') ? Number(qs.get('seed')) : undefined, Number(qs.get('ff')));
-        screenRef.current = 'game';
       } else attract();
 
       const detachKb = attachKeyboard();
@@ -85,17 +128,7 @@ export default function App() {
       window.addEventListener('resize', onResize);
       window.visualViewport?.addEventListener('resize', onResize);
 
-      // 首次触摸 / 点击时解锁音频（iOS 要求）
-      const unlock = () => {
-        if (!audioRef.current) {
-          const a = new AudioEngine(); audioRef.current = a; view.setAudio(a);
-          const s = getSettings(); a.setMuted(s.muted); a.setVolume(s.volume);
-        }
-        audioRef.current.start();
-      };
-      window.addEventListener('pointerdown', unlock);
-      window.addEventListener('keydown', unlock);
-
+      view.setAudio(audioRef.current);
       let last = performance.now(), hudAcc = 0, raf = 0;
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
@@ -138,6 +171,10 @@ export default function App() {
       };
       view.precompile(logicRef.current!.getState()).catch(console.warn).then(() => {
         if (cancelled) return;
+        compiled.current = true;
+        const enter = queued.current;
+        queued.current = null;
+        enter?.();
         last = performance.now();
         loop(last);
         setReady(true);
@@ -145,10 +182,9 @@ export default function App() {
       });
 
       return () => {
-        cancelAnimationFrame(raf); detachKb(); unsubS();
+        cancelAnimationFrame(raf); detachKb();
         window.removeEventListener('resize', onResize); window.visualViewport?.removeEventListener('resize', onResize);
-        window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock);
-        view.dispose(); audioRef.current?.dispose(); audioRef.current = null; viewRef.current = null;
+        view.dispose(); viewRef.current = null;
       };
     }
   }, []);
@@ -178,6 +214,7 @@ export default function App() {
     view.setMode('play'); view.newMatch(g.getState()); view.resize();
     input.mx = 0; input.mz = 0; input.sprint = false; consumeInput();
     setHud(g.getState()); setPaused(false); setScreen('game');
+    screenRef.current = 'game';
   }, []);
 
   const toMenu = useCallback(() => {
@@ -187,6 +224,13 @@ export default function App() {
     setRun(null); setPaused(false); setScreen('menu');
   }, []);
 
+  // Opening the ledger, practice and briefings does not require a WebGL frame.
+  // Only entries into 3D wait. Consume the selection once, after precompilation.
+  const enterWorld = (enter: () => void) => {
+    if (compiled.current) { enter(); return; }
+    queued.current = enter;
+    setWaiting(true);
+  };
   const click = () => audioRef.current?.uiClick();
 
   return (
@@ -195,10 +239,10 @@ export default function App() {
 
       {error && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#E8DFC8', padding: 24, textAlign: 'center', fontSize: 15 }}>{error}</div>}
 
-      {!error && !ready && <LoadingScreen />}
-      {ready && <>
-      {screen === 'menu' && <MainMenu onField={startField} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
-      {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); startMatch(role); }} onBack={() => { click(); setScreen('menu'); }} />}
+      {!error && !ready && waiting && <LoadingScreen />}
+      {!error && (ready || !waiting) && <>
+      {screen === 'menu' && <MainMenu loading={!ready} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { click(); setRole(r); setScreen('briefing'); }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {screen === 'game' && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !showSettings && <PauseMenu onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}

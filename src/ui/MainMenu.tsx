@@ -286,7 +286,7 @@ function Archive({ onClose }: { onClose: () => void }) {
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function MainMenu(props: { onField: (line:0|1)=>void; onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
+export function MainMenu(props: { loading: boolean; onField: (line:0|1)=>void; onStart: (role: Role) => void; onSettings: () => void; onTrainingChange?: (active: boolean) => void }): JSX.Element {
   injectGlobalUIStyles();
   const { onStart, onSettings } = props;
   const { portrait: vertical, w, h, safe } = useOrientation();
@@ -301,8 +301,8 @@ export function MainMenu(props: { onField: (line:0|1)=>void; onStart: (role: Rol
   };
 
   const menu = (
-    <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.15s' }}>
-      <div style={{ ...smallLabel(C.cream), marginBottom: 2, textShadow:'0 1px 4px #000', background:alpha(C.coalDark,.86), padding:'6px 9px', alignSelf:'start' }}>选择身份　/　单人行动　4 对 1</div>
+    <nav aria-label="主菜单" className="eev-anim-slide" style={{ display: 'flex', flexDirection: 'column', gap: 10, width: portrait ? '100%' : w < 900 ? '44%' : 340, flex: 'none', animationDelay: '0.04s' }}>
+      <div aria-live="polite" style={{ ...smallLabel(C.cream), marginBottom: 2, textShadow:'0 1px 4px #000', background:alpha(C.coalDark,.86), padding:'6px 9px', alignSelf:'start' }}>{props.loading ? '选择身份　/　正在载入站区…' : '选择身份　/　单人行动　4 对 1'}</div>
       <RoleButton title="以平民身份行动" sub="潜入 · 操作设施 · 撤离" tag="平民" dark={false} onClick={() => onStart('civilian')} />
       <RoleButton title="以监护者身份巡查" sub="巡查 · 追踪 · 拘束" tag="人类" dark onClick={() => onStart('custodian')} />
       <button className="eev-btn" style={enamelPlaque({ display:'flex', gap:10, alignItems:'center', padding:'4px 12px',
@@ -328,6 +328,12 @@ export function MainMenu(props: { onField: (line:0|1)=>void; onStart: (role: Rol
         ? `linear-gradient(180deg, ${alpha(C.shadow, 0.55)} 0%, transparent 30%, ${alpha(C.shadow, 0.35)} 55%, ${alpha(C.shadow, 0.9)} 100%)`
         : `radial-gradient(ellipse at 62% 45%, transparent 0%, ${alpha(C.shadow, 0.2)} 40%, ${alpha(C.shadow, 0.85)} 100%), linear-gradient(90deg, ${alpha(C.shadow, 0.55)} 0%, transparent 55%)`,
     }}>
+      {props.loading && <div aria-hidden="true" style={{position:'absolute', inset:0, overflow:'hidden', zIndex:-1,
+        background:'linear-gradient(168deg, #13232b, #27454a 54%, #0b1c22)'}}>
+        <div style={{position:'absolute',bottom:'4%',left:portrait?'-70%':'-7%',width:portrait?'235%':'114%',opacity:.33}}>
+          <Station />
+        </div>
+      </div>}
       <div style={{
         minHeight: '100%', display: 'flex', flexDirection: portrait ? 'column' : 'row',
         alignItems: portrait ? 'stretch' : 'center', justifyContent: portrait ? 'flex-start' : 'space-between',
