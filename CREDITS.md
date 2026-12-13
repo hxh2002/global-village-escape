@@ -1,30 +1,26 @@
-# 第三方资产与参考
+# 《逃离地球村》2.2.0 制作与授权
 
-本仓库所有 3D 模型、贴图、角色动画与音效均为代码程序生成（`src/art/`、`src/audio/`），无外部模型或音频文件。
-以下为随仓库分发的第三方资产，以及仅作技术参考（未复制源码）的开源项目。
+## 随游戏分发的外部材料
 
-## 随仓库分发的资产
+| 内容 | 来源与用途 | 许可证 |
+|---|---|---|
+| `public/assets/hdri/moonless_golf_1k.hdr` | Greg Zaal 的 [Moonless Golf](https://polyhaven.com/a/moonless_golf)。精细画质下用于夜间环境反射，随 2.1.0 源码提供 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `public/assets/fonts/NotoSerifSC-title-subset.woff2` | Google / Adobe 的 [Noto Serif SC](https://fonts.google.com/noto/specimen/Noto+Serif+SC)。沿用标题字子集，正文回退到系统字体 | [SIL OFL 1.1](public/licenses/NotoSerifSC-OFL.txt) |
+| Three.js r163 | [框架及官方附加模块](https://github.com/mrdoob/three.js/tree/r163/examples/jsm)。通过 npm 导入 RGBELoader、BufferGeometryUtils、FullScreenQuad 和 SMAAPass | [MIT](public/licenses/three.txt) |
+| SMAA 着色器和查找表 | Jorge Jimenez、Jose I. Echevarria、Belen Masia、Fernando Navarro、Diego Gutierrez 的 [SMAA](https://github.com/iryoku/smaa)，由 Three.js 的 SMAAPass 引入 | [作者许可全文](public/licenses/SMAA.txt) |
+| React、React DOM、Scheduler | [React](https://github.com/facebook/react) 的界面与调度库。锁定版本随附的三份许可内容一致 | [MIT](public/licenses/React.txt) |
 
-| 资产 | 位置 | 作者 / 来源 | 授权 |
-|---|---|---|---|
-| HDRI「Moonless Golf」1K | `public/assets/hdri/moonless_golf_1k.hdr` | Greg Zaal · [Poly Haven](https://polyhaven.com/a/moonless_golf) | CC0 1.0 |
-| Noto Serif SC（标题用字子集，woff2） | `public/assets/fonts/NotoSerifSC-title-subset.woff2` | Google / Adobe · [Google Fonts](https://fonts.google.com/noto/specimen/Noto+Serif+SC) | SIL Open Font License 1.1 |
+构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台插图、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
 
-字体子集只包含游戏标题与按钮用到的汉字；正文使用系统中文字体（PingFang / 微软雅黑 / Noto Sans SC）。
+## 2.2 的技术取舍
 
-## 运行时依赖
+- [Three.js r163 的 SMAAPass](https://github.com/mrdoob/three.js/blob/r163/examples/jsm/postprocessing/SMAAPass.js) 提供边缘检测、权重和邻域混合。直接使用这个模块，保留快速转向和雨丝的瞬时边缘，省去跨帧历史缓冲。
+- [InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html) 适用于几何和材质相同的路灯与枕木。单独编写屋面遮挡分组、材质图集和距离切换，让掀开的屋檐不牵连相邻建筑。
+- [WebGLRenderer.compileAsync](https://threejs.org/docs/pages/WebGLRenderer.html) 用于预热场景和角色程序。游戏另外安排首帧之后再请求高档 HDR 环境，避免它和首屏争用编译时间。
+- [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) 和 [OffscreenCanvas](https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas) 都可将部分制图工作移出主线程。本项目的颜色与高度来自数值场，选择模块 Worker 直接传递数组，保留同步生成的回退路径。
 
-- [three.js](https://github.com/mrdoob/three.js) r163（MIT），含 `RGBELoader`、`BufferGeometryUtils` 两个官方附加模块
-- [React](https://github.com/facebook/react) 18（MIT）
+## 创作参考
 
-## 技术参考（重新实现，未复制源码）
+《奥日》和《死亡细胞》只提供冷暖空间层次、动作剪影和短促反馈的感受参考。模型、世界、角色与插图均围绕第七示范村原创。没有取用上述作品的素材、关卡或代码。
 
-- [Cinderwatch](https://github.com/kevintngo/cinderwatch)（Kevin Ngo，MIT）— 低分辨率渲染 + 有序抖动 + 移轴景深 + 两级泛光 + 胶片颗粒的后处理思路，以及「光作为主角」的夜景布光
-- FrostPunchGames《Rainy Corner》— 90 年代预渲染画面 + CRT 显像管质感的方向
-- [voxel-tactics](https://github.com/Dankcode/voxel-tactics) — 早期原型的 2.5D 相机参考（当前版本已改为固定倾斜正交相机）
-
-## v2.1 新增技术参考（重新实现，未复制源码）
-
-- [pmndrs/postprocessing](https://github.com/pmndrs/postprocessing) v7（MIT）— 双重 Kawase 泛光的降/升采样循环思路；本项目独立实现于 `src/art/PostFX.ts`，不引入该库
-- [three.js Journey](https://threejs-journey.com/)（Bruno Simon，MIT 教学资源）— 正交相机下顶点 AO 的接触阴影方法，以及静态网格按「可遮挡/不可遮挡」分组合并的策略
-- Townscaper（Oskar Stålberg）— 低多边形建筑靠轮廓变化（阳台进深、雨棚悬挑、排水管竖线）产生辨识度的建模思路；本项目独立实现，无资产复用
+早期版本记录的参考包括 [Cinderwatch](https://github.com/kevintngo/cinderwatch) 的夜景层次、FrostPunchGames《Rainy Corner》的复古显像、[voxel-tactics](https://github.com/Dankcode/voxel-tactics) 的相机、[pmndrs/postprocessing](https://github.com/pmndrs/postprocessing) 的多级后处理、[Three.js Journey](https://threejs-journey.com/) 的场景组织，以及 Oskar Stålberg《Townscaper》的建筑轮廓变化。项目自行实现相关渲染与场景逻辑，未随包分发这些参考项目的代码和美术。
