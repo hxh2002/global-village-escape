@@ -1,3 +1,4 @@
+import './art-upgrade-test';
 import './cinema-test';
 import './playtest-test';
 import './pursuit-test';

@@ -78,6 +78,44 @@ interface Sway {
   a: number; v: number;     // 当前角度 / 角速度
 }
 
+// 两条一秒循环在同一足相采样。缓冲姿势只包含下肢，避免 Mixer 写回时
+// 覆盖持纸、受伤、点名和地面支撑校正。关键帧依次是着地、承重、蹬离与收膝。
+function gaitClip(name: string, thigh: number[], knee: number[]) {
+  const tracks: THREE.NumberKeyframeTrack[] = [];
+  for (const [side, shift] of [['L',0],['R',4]] as const) {
+    for (const [joint, curve] of [['leg',thigh],['knee',knee]] as const) {
+      const times = Array.from({length:9}, (_,i)=>i/8);
+      tracks.push(new THREE.NumberKeyframeTrack('.'+joint+side, times,
+        times.map((_,i)=>curve[(i+shift)%8]), THREE.InterpolateSmooth));
+    }
+  }
+  return new THREE.AnimationClip(name,1,tracks);
+}
+
+const walkCycle = gaitClip('walk',[0,.45,.62,.39,0,-.46,-.62,-.42],[.07,.06,.19,.68,.95,.58,.12,.17]);
+const runCycle = gaitClip('run',[0,.66,.9,.53,0,-.71,-.9,-.58],[.15,.1,.39,1.22,1.5,1.05,.29,.34]);
+
+class Stride extends THREE.Object3D {
+  legL=0; legR=0; kneeL=0; kneeR=0;
+  blend=0;
+  private mixer=new THREE.AnimationMixer(this);
+  private walk=this.mixer.clipAction(walkCycle).play();
+  private run=this.mixer.clipAction(runCycle).play();
+
+  sample(phase:number, running:boolean, dt:number) {
+    this.blend += ((running ? 1 : 0)-this.blend)*(1-Math.exp(-12*dt));
+    this.walk.setEffectiveWeight(1-this.blend);
+    this.run.setEffectiveWeight(this.blend);
+    this.walk.time=this.run.time=(phase/(2*Math.PI))%1;
+    this.mixer.update(0);
+  }
+
+  release() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this);
+  }
+}
+
 export class CharacterRig {
   readonly root = new THREE.Group();
   readonly isCustodian: boolean;
@@ -111,6 +149,7 @@ export class CharacterRig {
   private readonly pose: Pose = { ...REST };
   private readonly seed = rand(0, 100);
 
+  private readonly stride = new Stride();
   private phase = Math.random() * 10;
   private headYaw = 0;
   private torsoYaw = 0;
@@ -192,6 +231,8 @@ export class CharacterRig {
       kk.taper(pants, 0.15, 0.13, 0.36, 0.17, 0.15, 0, -0.18, 0);         // 小腿
       kk.box(pants, 0.15, 0.035, 0.165, 0, -0.352, 0);                   // 裤脚卷边
       kk.box(dark, 0.13, 0.05, 0.14, 0, -0.39, 0);                       // 脚踝
+      kk.taper(dark,.158,.173,.105,.168,.222,0,-.365,.004,0,0,0,.2);
+      kk.taper({color:0x624333,rough:.67},.164,.161,.025,.181,.184,0,-.327,0,0,0,0,.17);
       kk.box(dark, 0.14, 0.07, 0.11, 0, -0.428, -0.05);                  // 鞋跟
       kk.slope(dark, 0.136, 0.065, 0.17, 0, -0.43, 0.075, 0.03);        // 鞋头：前端下压（比鞋跟窄 2mm，侧面不共面）
       kk.box(dark, 0.15, 0.02, 0.28, 0, -0.462, 0.025);                  // 鞋底
@@ -340,6 +381,10 @@ export class CharacterRig {
 
     // ── 职业辨识物（设定集 §4.1）──
     if (isLib) {
+      // 围巾斜结与翻卷的亮边。从高机位能读出两层织物。
+      tk.taper({color:0xae201b,rough:.86},.42,.52,.091,.35,.39,0,.584,.009,0,0,.12,.23)
+        .taper(acc,.16,.125,.134,.14,.102,-.142,.601,.162,-.22,.26,.52,.23)
+        .taper({color:0xff6140,rough:.79,light:.23},.32,.38,.028,.31,.348,0,.659,.01,0,0,-.068,.22);
       // 图书馆员：长围巾（围脖 + 两节可摆动的垂尾，末端分叉）+ 夹着的书 + 开衫下摆
       tk.taper(top, 0.29, 0.673, 0.163, 0.24, 0.388, 0, 0.54, 0, 0, 0, 0, 0.145);
       tk.taper(acc, 0.31, 0.424, 0.106, 0.275, 0.36, 0, 0.603, 0.005, 0, 0, -0.068, 0.21);
@@ -394,6 +439,9 @@ export class CharacterRig {
       bk.box(paper!, 0.04, 0.261, 0.189, 0.069, -0.178, 0.03);          // 书页（比封面浅 2mm）
       bk.box(acc, 0.012, 0.054, 0.02, 0.069, -0.292, 0.125);                // 书签带
     } else if (isTel) {
+      hd.taper(top,.32,.382,.05,.31,.368,-.014,.492,.008,-.1,0,.07,.21);
+      for(const side of [-1,1])
+        hd.taper(brass,.083,.083,.118,.133,.133,side*.151,.215,0,0,0,0,.24);
       // 电报员：制服翻领 + 双排铜扣 + 肩章 + 斜挎带 + 电报夹
       tk.box(topD, 0.09, 0.05, 0.03, 0.055, 0.6, 0.108, 0, 0, -0.5);     // 翻领比肩板略靠前：正面不共面
       tk.box(topD, 0.09, 0.05, 0.03, -0.055, 0.6, 0.108, 0, 0, 0.5);
@@ -411,6 +459,12 @@ export class CharacterRig {
         .box(acc, 0.035, 0.035, 0.02, 0, -0.125, 0.055)
         .box(paper!, 0.1, 0.06, 0.02, 0, -0.04, -0.012); // 露出的电报纸
     } else if (isWatch) {
+      // 黄铜怀表与弧形短链，嵌在围裙的胸片上。
+      tk.box(brass,.097,.097,.024,-.058,.403,.156,0,0,.785)
+        .box({color:0xe8dfc8,rough:.69},.074,.074,.02,-.058,.403,.169,0,0,.785)
+        .box(dark,.011,.045,.01,-.048,.417,.181,0,0,-.5);
+      for(let i=0;i<6;i++)
+        tk.box(brass,.026,.018,.022,.012+i*.023,.409-.048*Math.sin(i*.63),.155,0,0,.5);
       // 钟表匠：衬衫领 + 背心 + 皮围裙（胸片 / 颈带 / 可摆动的下摆）+ 腰后工具包 + 放大镜
       tk.box(top, 0.09, 0.05, 0.03, 0.05, 0.6, 0.1, 0, 0, -0.45);
       tk.box(top, 0.09, 0.05, 0.03, -0.05, 0.6, 0.1, 0, 0, 0.45);
@@ -452,6 +506,12 @@ export class CharacterRig {
         .box(topD, 0.1, 0.09, 0.02, -0.14, -0.3, 0.14)                   // 口袋
         .box(topD, 0.1, 0.09, 0.02, 0.14, -0.3, 0.14);
       const med = this.addSway(pivot(this.elbowR, [0.01, -0.4, 0.02]), { k: 45, c: 5, back: 0.1, gait: 0.22, idle: 0.02 });
+      for(const side of [-1,1]) {
+        new Kit(med.obj,this.parts)
+          .box(acc,.029,.16,.116,.081*side,-.143,0)
+          .box(brass,.034,.037,.026,.081*side,-.095,.059);
+        tk.taper(top,.185,.087,.134,.331,.29,side*.166,.55,0,0,0,-side*.26,.23);
+      }
       new Kit(med.obj, this.parts)
         .box(leather!, 0.24, 0.16, 0.1, 0, -0.14, 0)
         .box(leather!, 0.25, 0.03, 0.11, 0, -0.055, 0)
@@ -547,6 +607,12 @@ export class CharacterRig {
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
       const arm = pivot(this.torso, [side * 0.31, 0.66, 0]);
       const ak = new Kit(arm, this.parts);
+      // 肩甲向两侧压低，三层搭接，侧边嵌站钟同款黄铜刻度。
+      for (let k=0;k<3;k++) {
+        ak.taper(k===0 ? plate : coat,.175,.232,.093,.243,.265,
+          side*(.035-.008*k),.037-.068*k,0,0,0,-side*.31,.2);
+        ak.box(k===0 ? light : trim,.034,.029,.179,side*(.145-.008*k),-.03-.068*k,0,0,0,-side*.31);
+      }
       ak.box(coat, 0.16, 0.08, 0.18, 0, 0, 0);
       ak.taper(coat, 0.14, 0.12, 0.42, 0.16, 0.14, 0, -0.21, 0);
       ak.box(trim, 0.125, 0.03, 0.145, 0, -0.3, 0);                     // 臂章
@@ -580,6 +646,14 @@ export class CharacterRig {
     hd.box(plate, 0.11, 0.08, 0.06, 0, 0.19, 0.155);                    // 呼吸阀
     hd.box(coat, 0.09, 0.012, 0.02, 0, 0.205, 0.19);                    // 格栅条
     hd.box(coat, 0.09, 0.012, 0.02, 0, 0.178, 0.19);
+    hd.taper(coat,.454,.37,.114,.396,.334,0,.577,.016,-.114,0,0,.19);
+    hd.taper(plate,.447,.464,.027,.393,.405,0,.638,.01,-.114,0,0,.19);
+    hd.box(trim,.112,.016,.112,0,.657,.015,-.114,.785);
+    for(const s of [-1,1]){
+      hd.box(trim,.124,.023,.036,s*.099,.535,.201,0,0,s*.27);
+      hd.taper(coat,.077,.053,.19,.168,.125,s*.152,.267,-.025,.14,0,0,.22);
+      hd.box(light,.018,.079,.028,s*.188,.278,.004);
+    }
     hd.taper(coat, 0.408, 0.321, 0.104, 0.37, 0.314, 0, 0.502, 0.018, -0.114, 0, 0, 0.17);              // 帽顶
     hd.taper(trim, 0.333, 0.325, 0.024, 0.326, 0.312, 0, 0.436, 0, 0, 0, 0, 0.16);                        // 帽箍
     hd.slope(coat, 0.33, 0.03, 0.2, 0, 0.425, 0.2, 0.03);               // 帽檐
@@ -633,7 +707,7 @@ export class CharacterRig {
   readSlip(){this.reading=1.45}
 
   update(dt: number, speed: number, yaw: number, action: Action, state: CivState,
-         distance = 0, flashes = true, shake = true): void {
+         distance = 0, flashes = true, shake = true, cornerLook = 0): void {
     // 首帧 dt 可能为零，避开位移除以零后将整棵骨架污染为 NaN。
     if (!Number.isFinite(speed)) speed = 0;
     this.handing=Math.max(0,this.handing-dt);
@@ -672,6 +746,8 @@ export class CharacterRig {
     const moving = speed > 0.25;
     this.phase += dt * (cust ? speed * 2.0 : speed * (run ? 2.6 : 2.9));
     const ph = this.phase;
+    const stride = this.stride;
+    if (moving || stride.blend > .001) stride.sample(ph, moving && run, dt);
     const amp = moving ? Math.min(1, speed / (cust ? 3.6 : 3.4)) : 0;
 
     const p = this.pose;
@@ -758,30 +834,27 @@ export class CharacterRig {
     } else if (moving) {
       // 步行 / 奔跑
       const sw = Math.sin(ph);
-      const legAmp = cust ? (run ? 0.59 : 0.46) : run ? 0.9 : 0.62;
-      const armAmp = cust ? (run ? 0.55 : 0.18) : run ? 1.1 : 0.5;
-      const lA = 1, rA = injured ? 0.55 : 1;
-      p.legL = sw * legAmp * amp * lA; p.legR = -sw * legAmp * amp * rA;
-      const kneeK = (run ? 1.5 : 0.95) * amp;
-      p.kneeL = (Math.max(0, -Math.cos(ph)) * kneeK + Math.max(0, -sw) * 0.08 * amp) * lA;
-      p.kneeR = (Math.max(0, Math.cos(ph)) * kneeK + Math.max(0, sw) * 0.08 * amp) * rA;
-      p.armLX = -sw * armAmp * amp; p.armRX = sw * armAmp * amp;
-      p.elbL = run ? -1.3 + sw * 0.25 : -0.35; p.elbR = run ? -1.3 - sw * 0.25 : -0.35;
-      // §4.2：校长追逐时大幅前倾（威胁形态）；巡逻时几乎直立（平稳非人感）
-      const custChase = cust && run;
-      p.torsoRX = custChase ? 0.52 : cust ? 0.02 : run ? 0.32 : 0.08;
-      p.headRX = custChase ? -0.43 : (run && !cust ? -0.12 : 0);
-      p.bodyY = cust ? 0 : (Math.abs(Math.cos(ph)) - 0.5) * (run ? 0.09 : 0.045) * amp;
-      // 校长追逐：双臂向后展开（非人类的机械扑冲），形成三角形轮廓
-      if (custChase) {
-        p.armLX = -sw * 0.44 * amp + 0.26; p.armRX = sw * 0.44 * amp + 0.26;
-        p.armLZ = 0.35; p.armRZ = -0.35;
-        p.elbL = -0.5 + sw * 0.2; p.elbR = -0.5 - sw * 0.2;
+      const w = stride.blend;
+      const scale = amp * (cust ? .74-.085*w : 1);
+      const right = injured ? .55 : 1;
+      p.legL = stride.legL*scale; p.legR = stride.legR*scale*right;
+      p.kneeL = Math.max(0,stride.kneeL)*amp;
+      p.kneeR = Math.max(0,stride.kneeR)*amp*right;
+      const swing = sw * amp * (cust ? .18+.26*w : .5+.6*w);
+      p.armLX = -swing; p.armRX = swing;
+      if (cust) {
+        p.armLX += .26*w; p.armRX += .26*w;
+        p.armLZ = .35*w; p.armRZ = -.35*w;
       }
-      p.hipsRY = -sw * (run ? 0.14 : 0.08) * amp * (cust ? 0.2 : 1);
-      p.hipsRZ = -Math.cos(ph) * 0.045 * amp * (cust ? 0.2 : 1);
-      p.torsoRY = sw * (run ? 0.2 : 0.13) * amp * (cust ? 0.15 : 1);
-      p.torsoRZ = Math.cos(ph) * 0.03 * amp * (cust ? 0.2 : 1);
+      const bend = -.35 - (cust ? .15 : .95)*w;
+      p.elbL = bend + sw*.23*w; p.elbR = bend - sw*.23*w;
+      p.torsoRX = cust ? .02+.5*w : .08+.24*w;
+      p.headRX = (cust ? -.43 : -.12)*w;
+      p.bodyY = cust ? 0 : (Math.abs(Math.cos(ph))-.5)*.045*(1+w)*amp;
+      p.hipsRY = -sw * (.08+.06*w) * amp * (cust ? .2 : 1);
+      p.hipsRZ = -Math.cos(ph) * .045 * amp * (cust ? .2 : 1);
+      p.torsoRY = sw * (.13+.07*w) * amp * (cust ? .15 : 1);
+      p.torsoRZ = Math.cos(ph) * .03 * amp * (cust ? .2 : 1);
       if (injured) {
         p.bodyRZ = -0.06 + sw * 0.05;
         p.bodyY -= Math.max(0, -sw) * 0.05 * amp;
@@ -860,6 +933,10 @@ export class CharacterRig {
       p.armLZ += 0.4 * hurt; p.armRZ -= 0.4 * hurt; p.kneeL += 0.3 * hurt; p.kneeR += 0.3 * hurt;
     }
 
+    if (moving && (action === 'walk' || action === 'run')) {
+      p.torsoRY += .28*cornerLook;
+      p.headRZ -= .09*cornerLook;
+    }
     // 奔跑时随转向侧倾
     this.lean = lerp(this.lean, cust ? 0 : Math.max(-0.25, Math.min(0.25, -turnRate * 0.05)) * amp, 6, dt);
 
@@ -875,7 +952,7 @@ export class CharacterRig {
     this.torso.rotation.z = lerp(this.torso.rotation.z, p.torsoRZ, k, dt);
     this.head.rotation.x = lerp(this.head.rotation.x, p.headRX + this.lookPitch * lookW, k, dt);
     this.head.rotation.z = lerp(this.head.rotation.z, p.headRZ, k, dt);
-    this.head.rotation.y = lerp(this.head.rotation.y, Math.max(-0.95, Math.min(0.95, dT + this.lookYaw * lookW)), 20, dt);
+    this.head.rotation.y = lerp(this.head.rotation.y, Math.max(-0.95, Math.min(0.95, dT + this.lookYaw * lookW + .72*cornerLook)), 20, dt);
     this.legL.rotation.x = lerp(this.legL.rotation.x, p.legL, kLeg, dt);
     this.legR.rotation.x = lerp(this.legR.rotation.x, p.legR, kLeg, dt);
     this.kneeL.rotation.x = lerp(this.kneeL.rotation.x, p.kneeL, kLeg, dt);
@@ -914,5 +991,5 @@ export class CharacterRig {
   }
 
   markLocal() { this.skin.markLocal(this.root); }
-  dispose() { this.skin.dispose(); }
+  dispose() { this.stride.release(); this.skin.dispose(); }
 }

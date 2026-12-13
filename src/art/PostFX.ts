@@ -152,18 +152,31 @@ vec3 paint(vec3 c,vec3 p,float cover){
   float stroke=max(0.,impasto.g*1.14+dab.b*.58-.69);
   c*=mix(1.,.68+.82*light,outside);
   c+=sky*light*vec3(.002,.033,.042)*(.34+stroke*.4);
+  // 靛蓝暗部留出冷色厚涂边缘。横向刮刀痕随世界坐标固定。
+  float knife=smoothstep(.61,.91,dab.g+.31*(impasto.r-.5));
+  float shade=(1.-levels.y)*outside;
+  c*=1.+vec3(-.12,-.08,.13)*shade;
+  c+=vec3(.012,.047,.069)*shade*knife*(.32+dab.b);
   if(p.y>-.01 && p.y<.03 && sky>.25){
     float wet=smoothstep(.53,.81,field(plane*.44+4.)+.1*(impasto.r-.5));
     vec3 glint=vec3(.023,.139,.185)*light*smoothstep(.005,.011,p.y);
     // The reflected virtual bulb is below the road. Project toward
     // the eye until the ray meets the water plane.
+    vec3 streak=vec3(0.);
+    vec3 drag=cheap ? dab : texture2D(brush,vec2(dot(plane,vec2(.929,.371))*.068,
+                                                  dot(plane,vec2(-.371,.929))*.39)).rgb;
     for(int i=0;i<5;i++){
       vec2 d=p.xz-lights[i].xz-ray.xz*lights[i].y/ray.y;
       float dx=dot(d,vec2(.929,.371))+.44*(impasto.g-.5);
       float dz=dot(d,vec2(-.371,.929));
       float spec=max(0.,1.-dx*dx*.94-dz*dz*.09);
+      // 灯下的断续亮带，离虚像越远越窄。
+      float lobe=max(0.,1.-abs(dx+.42*(drag.r-.5))*.96-abs(dz)*.19);
+      streak+=hues[i]*lights[i].w*lobe*lobe;
       glint+=hues[i]*lights[i].w*spec*spec*1.28;
     }
+    c+=sky*quiet*(.23+.77*wet)*smoothstep(.46,.93,drag.g+.26*drag.b)*
+       (streak*1.82+light*vec3(.046,.105,.14));
     c+=glint*sky*(.16+wet*.91)*(.1+stroke)*quiet;
   }
   return c;
@@ -176,9 +189,17 @@ vec3 air(vec3 c,vec3 p,float cover){
   float extent=max(0.,6.8-h)/ray.y;
   vec2 q=(p.xz+ray.xz*1.4)*vec2(.16,.24)+vec2(time*.035,time*.012);
   float density=(.014+.039*field(q))*(1.+.56*field(q*2.13+9.))*(1.-.84*cover);
+  // 薄雾贴地，远处横过街道。避开角色和雨棚下方。
+  float bank=0.;
+  if(!cheap){
+    vec2 drift=q*vec2(.84,2.7)+vec2(time*.017,0.);
+    bank=smoothstep(.42,.78,field(drift)+.16*field(drift*2.9));
+    bank*=smoothstep(2.,8.,distance(p.xz,subject))*(1.-cover)*exp(-h*.74);
+    density+=bank*.071;
+  }
   float optical=density*(exp(-h*.53)-exp(-3.604))/(.53*ray.y);
   vec3 sky=vec3(.009,.052,.139)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
-  vec3 fog=mix(c,sky,1.-exp(-max(0.,optical)));
+  vec3 fog=mix(c,sky+bank*vec3(.052,.112,.145),1.-exp(-max(0.,optical)));
   if(!cheap && extent>0.){
     for(int i=0;i<5;i++){
       vec3 d=lights[i].xyz-p;

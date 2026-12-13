@@ -226,7 +226,7 @@ export class WorldBatch {
       g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
       if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
       g.computeBoundingSphere();
-      if (building && !lit && g.boundingSphere!.radius < 0.54) details.push(g);
+      if (building && !lit && !o.userData.keep && g.boundingSphere!.radius < 0.54) details.push(g);
       else { body.push(g); low += g.index!.count; }
       o.geometry.dispose();
     });

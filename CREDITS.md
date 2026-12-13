@@ -42,3 +42,7 @@
 《奥日》和《死亡细胞》只提供冷暖空间层次、动作剪影和短促反馈的感受参考。模型、世界、角色与插图均围绕第七示范村原创。没有取用上述作品的素材、关卡或代码。
 
 早期版本记录的参考包括 [Cinderwatch](https://github.com/kevintngo/cinderwatch) 的夜景层次、FrostPunchGames《Rainy Corner》的复古显像、[voxel-tactics](https://github.com/Dankcode/voxel-tactics) 的相机、[pmndrs/postprocessing](https://github.com/pmndrs/postprocessing) 的多级后处理、[Three.js Journey](https://threejs-journey.com/) 的场景组织，以及 Oskar Stålberg《Townscaper》的建筑轮廓变化。项目自行实现相关渲染与场景逻辑，未随包分发这些参考项目的代码和美术。
+
+## 夜班车 · 站钟与雨巷
+
+本次升级使用既有 Three.js r163（MIT）的 AnimationMixer、AnimationAction 和关键帧轨道。建模、步态、粒子与路面装饰均在项目内制作。阅读了 Effekseer、Godot Voxel、Recast Navigation、ozz-animation、three.quarks、three-pathfinding 和 voxel-engine，未分发这些参考项目的源代码、运行库或资产。[阅读版本、许可证、实现取舍及实机对照](docs/art-upgrade/README.md)。

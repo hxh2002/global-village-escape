@@ -117,7 +117,7 @@ with sync_playwright() as pw:
     chrome = shutil.which('chromium') or shutil.which('google-chrome')
     browser = pw.chromium.launch(executable_path=chrome, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     for version in (sys.argv[1:] or ['after']):
-        tag = {'before':'2.1.0', 'after':'2.2.0'}[version]
+        tag = os.getenv('SHEET_LABEL', {'before':'2.1.0', 'after':'2.2.0'}[version])
         files = modules(version)
         files['/'] = SHEET.replace('VERSION', tag)
         page = browser.new_page(viewport={'width':1280, 'height':720}, device_scale_factor=1)

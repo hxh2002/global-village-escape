@@ -94,6 +94,12 @@ window.quality=async()=>{
   return {widths,levels,high,low:!!view.scene.environment};
 };
 window.redraw=()=>view.frame(0,st,[]);
+window.artDetail=(scene)=>{
+  if(scene==='track')view.applySettings({...prefs,quality:'low'});
+  prepare(scene);
+  if(scene==='paper')for(let i=0;i<12;i++)view.frame(.04,st,[]);
+  redraw();
+};
 """
 def bundle(version):
     with tempfile.TemporaryDirectory() as tmp:
@@ -146,6 +152,10 @@ with sync_playwright() as pw:
             assert qa['widths']==[1152,1037,806,1152] and qa['high'] and not qa['low']
             assert qa['levels']==[[q,w,b,b,b] for q,w,b in [
                 ('low',870,False),('high',1280,True),('medium',1152,True),('high',1280,True)]]
+        if version=='after' and os.getenv('ART_DETAIL'):
+            for scene,label in [('paper','paper-late'),('track','track-low')]:
+                page.evaluate('name=>artDetail(name)',scene)
+                page.screenshot(path=str(out/f'after-fx-{label}.png'))
         print('browser errors', errors,flush=True)
         assert not errors
         page.close()

@@ -1,3 +1,4 @@
+import { box, cyl, stationMetalwork, eaves, streets } from './StationCraft';
 /**
  * WorldBuilder.ts — 由 MapData 生成第七示范村·转运站的全部可见场景
  *
@@ -64,17 +65,6 @@ export interface World {
 // ── 小工具 ──────────────────────────────────────────────────────────
 function rng(seed: number) { let s = seed | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-function box(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, ry = 0): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.position.set(x, y, z); mesh.rotation.y = ry;
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  parent.add(mesh); return mesh;
-}
-function cyl(parent: THREE.Object3D, rt: number, rb: number, h: number, seg: number, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m);
-  mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
-  parent.add(mesh); return mesh;
-}
 /** 两坡屋顶：沿 along 轴的三角棱柱。ridge 给出时在屋脊上压一条脊木 */
 function gable(parent: THREE.Object3D, w: number, d: number, rise: number, m: THREE.Material, x: number, y: number, z: number, alongX: boolean, over = 0.35, ridge?: THREE.Material): THREE.Mesh {
   const span = (alongX ? d : w) + over * 2, len = (alongX ? w : d) + over * 2;
@@ -342,6 +332,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         const alongX = style !== 1 || variant % 2 === 0;
         const rise = 1.48 + r() * 0.46;
         gable(g, w, d, rise, style === 1 ? MP.shingle() : MP.roof(), cx, b.h, cz, alongX, 0.35, MP.woodDark());
+        eaves(g, b, alongX, rise, .35);
         if (alongX) {
           const dx = style === 2 ? cx + w * 0.22 : cx - w * 0.19;
           box(g, 1.38, 1.1, 1.44, MP.plank(), dx, b.h + 0.59, b.z1 - 0.79);
@@ -431,6 +422,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
           }
           drips.push(new THREE.Vector3(cx, b.h, b.z1 + 0.18), new THREE.Vector3(b.x1 + 0.36, b.h, cz));
         } else {
+          eaves(g, b, true, 1.1, .4);
           // 旧仓的抬高天窗让屋脊在窄屏上也有前后落差。
           gable(g, w, d, 1.1, roofM, cx, b.h, cz, true, 0.4, MP.iron());
           box(g, w * 0.78, 0.94, 1.8, MP.iron(), cx, b.h + 1.21, cz);
@@ -521,6 +513,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         for (const x of [b.x0 + 1.5, cx - 1.2, cx + 1.2, b.x1 - 1.5]) cyl(g, 0.1, 0.12, 3.0, stStyle === 2 ? 4 : 6, colM, x, 1.5, b.z1 + 1.6);
         box(awning, w, 0.14, 2.0, MP.tin(3, 1), cx, 3.05, b.z1 + 1.0).rotation.x = 0.12;
         for(let j=0;j<=8;j++) box(awning,.04,.05,2.01,MP.iron(),b.x0+j*w/8,3.132,b.z1+1.0).rotation.x=.12;
+        stationMetalwork(g, awning, b);
         const awningMesh=batch.bake(awning,true);
         root.add(awningMesh);
         occluders.push({x0:b.x0,z0:b.z1,x1:b.x1,z1:b.z1+2,h:3.25,canopy:true,mats:cloneMats(awningMesh),fade:1});
@@ -1122,6 +1115,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   root.add(clockHand);
 
   // 合并全局静态物
+  streets(root, batch);
   const grove=canopy();
   root.add(batch.bake(statics), roadside(), grove.mesh);
   const dispose = () => {

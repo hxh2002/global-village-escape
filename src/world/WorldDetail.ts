@@ -98,9 +98,8 @@ export function warehouseTrim(g: THREE.Object3D, x0: number, z0: number, x1: num
 
 /** 站房：门廊檐沟 + 落水管 + 挂钟外壳（摆锤由 pendulum() 提供） */
 export function stationTrim(g: THREE.Object3D, x0: number, z1: number, x1: number, h: number, clockX: number): void {
-  const w = x1 - x0, cx = (x0 + x1) / 2;
+  // 横向檐沟由雨棚铜边替代，遮挡人物时一起退隐。
   add(g, [
-    boxG(w + 0.1, 0.1, 0.12, cx, 2.95, z1 + 2.02),
     cylG(0.05, 0.05, 2.9, 6, x0 + 0.25, 1.45, z1 + 2.0), cylG(0.05, 0.05, 2.9, 6, x1 - 0.25, 1.45, z1 + 2.0),
   ], MP.iron());
   // 挂钟：外壳 + 表盘（摆锤是另一个可动对象）

@@ -73,15 +73,17 @@ export class Rain {
           float flight=ceil(phase-landing.w);
           float variation=fract(position.x+flight*.61803399);
           float h=fract(landing.w-phase)*(12.+5.*variation);
-          float dy=h+position.y*(.25+.24*position.x);
-          vec3 p=landing.xyz+vec3(-.088,1.,-.036)*dy;
+          float gust=sin(phase*1.43+landing.x*.19+landing.z*.27);
+          float heavy=smoothstep(.74,1.,variation);
+          float dy=h+position.y*(.25+.24*position.x+.32*heavy);
+          vec3 p=landing.xyz+vec3(-.115-.052*gust,1.,-.036)*dy;
           float lit=0.;
           for(int i=0;i<5;i++) {
             vec3 d=lamps[i].xyz-p;
             lit+=lamps[i].w/(1.+dot(d,d));
           }
           light=min(lit,1.);
-          a=(.083+.22*light)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h));
+          a=(.086+.31*light+.069*heavy)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h));
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`

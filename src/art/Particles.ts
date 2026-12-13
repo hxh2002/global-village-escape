@@ -37,7 +37,10 @@ void main(){
     }
     if(kind==3.){
       p.y-=4.905*t*t;
-      q*=vec2(.3,1.);
+      // 火星的长轴指向当前屏幕速度。
+      vec2 speed=(viewMatrix*vec4(motion.xyz-vec3(0.,9.81*t,0.),0.)).xy;
+      vec2 dir=normalize(speed+vec2(.00001));
+      q=mat2(dir.y,-dir.x,dir.x,dir.y)*(q*vec2(.37,1.+length(speed)*.57));
       ink=vec3(1.6,.75,.18);
     }
     if(kind==5.){
@@ -58,6 +61,7 @@ varying vec2 v;
 varying float kind, age, seed;
 varying vec3 ink;
 void main(){
+  vec3 color=ink;
   float a=1.-smoothstep(.55,1.,age);
   float r=length(v);
   if(kind==0. || kind==4.){
@@ -72,19 +76,27 @@ void main(){
       float sweep=pow(fract(turn-age*1.65),5.);
       a=(1.-smoothstep(.76,1.,age))*(a*(.33+.48*sweep)+band*ticks*.72+
          .15*sweep*smoothstep(.18,.84,r)*(1.-smoothstep(.86,.9,r)));
-    }else a*=.34*(1.-age);
+    }else {
+      float crown=abs(r-(.68+.14*sin(atan(v.y,v.x)*7.+seed)));
+      a=a*.41*(1.-age)+.48*(1.-smoothstep(.0,.32,age))*(1.-smoothstep(.02,.17,crown));
+    }
     // Capillary waves arrive behind the leading, broken crest.
     if(kind==0.)a+=.07*(1.-age)*(1.-smoothstep(0.,edge,abs(r-.57)));
     if(kind==0.)a*=.65+.35*sin(atan(v.y,v.x)*4.+seed);
   }else if(kind==2.){
     float curl=.07*sin(v.y*8.+seed)+.09*cos(v.x*5.+age*4.);
     a*=.18*smoothstep(0.,.26,age)*(1.-smoothstep(.08,1.,r+curl));
+  }else if(kind==5.){
+    // 回执上的铅字和折线，随纸片一起翻转。
+    float inkLine=step(.67,fract(v.y*2.7));
+    color*=1.-.61*inkLine*step(abs(v.x),.74)*step(abs(v.y),.7);
+    color*=v.x<-.6 ? .74 : 1.;
   }else if(kind==6.){
     float x=v.x*6.+seed;
     float d=abs(v.y-.26*sin(x)-.11*sin(x*3.8));
-    a*=1.-smoothstep(.02,.1,d);
+    a*=(1.-smoothstep(.02,.11,d))+.28*(1.-smoothstep(.0,.46,d));
   }else if(kind!=5.)a*=(1.-smoothstep(.1,1.,r))*(kind==1.?.42:1.);
-  gl_FragColor=vec4(ink,a);
+  gl_FragColor=vec4(color,a);
 }`;
 
 /** Bounded slots. Ambient emitters cannot overwrite event slots. GPU elapsed
@@ -154,8 +166,8 @@ export class ParticleSystem {
         case 'steam':span=1.2; life=2.6; vx=.32; vy=.65+kick*.34; vz=kick*.24;break;
         case 'spark':span=.1; life=.35+kick*.31; vx=2*Math.sin(seed);vy=1+kick*2;vz=2*Math.cos(seed); break;
         case 'scan':life=1.38; span=2*size/.91;break;
-        case 'paper':span=.19; life=1.47; vx=Math.sin(seed);vy=1.1+kick;vz=Math.cos(seed);break;
-        case 'arc':life=.23;span=.65;break;
+        case 'paper':span=.23+.12*kick; life=1.47; vx=Math.sin(seed);vy=1.1+kick;vz=Math.cos(seed);break;
+        case 'arc':life=.23;span=size || .65;break;
       }
       a[i]=x; a[i+1]=y; a[i+2]=z; a[i+3]=this.clock+delay;
       a[i+4]=vx; a[i+5]=vy; a[i+6]=vz; a[i+7]=life;
@@ -163,6 +175,22 @@ export class ParticleSystem {
       this.geo.instanceCount=Math.max(this.geo.instanceCount,id+1);
       this.dirty=true;
       if(kind==='drip')this.emit('splash',x,this.ground(x,z)+.035,z,1,.32,life);
+    }
+  }
+
+  // 在既有事件槽内编排多拍发射，延迟交给 GPU 时钟，换局时 clear 一并撤销。
+  burst(event:'receipt'|'gate', x:number, y:number, z:number) {
+    const low=this.end[2]===budgets.low;
+    if(event==='receipt'){
+      this.emit('steam',x,y+1.4,z,low?1:3);
+      this.emit('spark',x,y+1.6,z,low?5:14);
+      for(let i=0;i<(low?2:4);i++)
+        this.emit('paper',x,y+1.37,z,3,0,.078*i);
+    }else{
+      for(let i=0;i<(low?1:3);i++){
+        this.emit('arc',x,y+1.28,z,1,1.36-.24*i,i*.104);
+        this.emit('spark',x,y+1.3,z,8,0,i*.094);
+      }
     }
   }
 

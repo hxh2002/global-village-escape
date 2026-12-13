@@ -220,6 +220,30 @@ function nearestWalkable(gx: number, gz: number): [number, number] {
   return [gx, gz];
 }
 
+/** 仅给 AI 在接近拐角时试探下一段。用线段法向和两个世界轴检查
+ * 膨胀后的墙体，防止格心可走但角色肩部擦墙。原路线和目标保持不变。 */
+export function cornerAim(x:number, z:number, corner:[number,number], next:[number,number]) {
+  const [cx,cz] = corner;
+  const distance = Math.hypot(cx-x,cz-z);
+  if (distance >= 1.2) return corner;
+  const dx = next[0]-cx, dz = next[1]-cz;
+  const len = Math.hypot(dx,dz);
+  if (len < .05 || (cx-x)*dx+(cz-z)*dz < -.45*distance*len) return corner;
+  // 前瞄点保持在 moveTo 的 0.35 米到达圈内，不能绕过尚未消费的路径点。
+  const t = Math.min(1,.28/len,(1.2-distance)*.6/len);
+  const tx = cx+dx*t, tz = cz+dz*t;
+  const pad = UNIT_RADIUS+.04;
+  for (const b of BLOCKS) {
+    if (Math.max(x,tx)<b.x0-pad || Math.min(x,tx)>b.x1+pad ||
+        Math.max(z,tz)<b.z0-pad || Math.min(z,tz)>b.z1+pad) continue;
+    const nx = tz-z, nz = x-tx;
+    const offset = nx*(b.x0+b.x1-2*x)+nz*(b.z0+b.z1-2*z);
+    if (Math.abs(offset) <= Math.abs(nx)*(b.x1-b.x0+2*pad)+Math.abs(nz)*(b.z1-b.z0+2*pad))
+      return corner;
+  }
+  return [tx,tz] as [number,number];
+}
+
 // A* 用的复用缓冲
 const gScore = new Float32Array(N * N);
 const came = new Int32Array(N * N);

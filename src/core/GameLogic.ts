@@ -15,7 +15,7 @@ import { createSkillCheck } from './SkillCheck';
  */
 import {
   TASKS, EXITS, LOCKERS, RESTRAINTS, CIV_SPAWNS, CUSTODIAN_SPAWN, LAMPS,
-  resolveCollision, findPath, hasLineOfSight, PLATFORM,
+  resolveCollision, findPath, cornerAim, hasLineOfSight, PLATFORM,
 } from '../world/MapData';
 
 export type Role = 'civilian' | 'custodian';
@@ -35,6 +35,7 @@ export interface Unit {
   vault: number;
   action: Action;
   speedNow: number;       // 当前实际速度（动画用）
+  cornerLook?: number;     // 弯前视线偏角，仅用于骨架
   hidden: boolean;        // 藏在储物柜
   lockerId: string | null;
   carriedBy: string | null;
@@ -275,6 +276,7 @@ export class GameLogic {
     this.scanCd = Math.max(0, this.scanCd - dt);
     this.lockCd = Math.max(0, this.lockCd - dt);
     for (const u of this.units) {
+      u.cornerLook = 0;
       u.revealed = Math.max(0, u.revealed - dt);
       u.swingCd = Math.max(0, u.swingCd - dt);
       u.burst = Math.max(0, u.burst - dt);
@@ -846,6 +848,14 @@ export class GameLogic {
     }
     let [px, pz] = u.path[0];
     while (u.path.length > 1 && dist(u.x, u.z, px, pz) < 0.35) { u.path.shift(); [px, pz] = u.path[0]; }
+    // 提前看向走廊的下一段。保留实际速度、判定朝向和路径点的消费时机。
+    if (u.path.length > 1) {
+      const aim = cornerAim(u.x,u.z,u.path[0],u.path[1]);
+      if (aim !== u.path[0]) {
+        const turn = wrap(angTo(u.x,u.z,...aim)-angTo(u.x,u.z,px,pz));
+        u.cornerLook = Math.max(-.55,Math.min(.55,turn));
+      }
+    }
     this.moveDir(u, px - u.x, pz - u.z, speed, dt);
     return false;
   }
@@ -1260,7 +1270,7 @@ export class GameLogic {
     }
     const strip = (u: Internal): Unit => ({
       id: u.id, role: u.role, name: u.name, charIndex: u.charIndex, x: u.x, z: u.z, rot: u.rot,
-      vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
+      cornerLook: u.cornerLook, vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
       carriedBy: u.carriedBy, carrying: u.carrying, postId: u.postId, restraintLeft: u.restraintLeft,
       restraintMax: u.restraintMax, restraintCount: u.restraintCount, actionProgress: u.actionProgress,
       stamina: u.stamina, revealed: u.revealed, visible: u.visible, isLocal: u.isLocal,

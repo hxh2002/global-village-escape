@@ -403,7 +403,7 @@ export class GameView {
       v.rig.setDocument(st.inquiry?.holder===u.id);
       v.rig.update(dt, u.state === 'carried' ? 0 : u.speedNow,
         u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state,
-        Math.hypot(x - this.focus.x, z - this.focus.z), this.settings?.flashes, this.settings?.shake);
+        Math.hypot(x - this.focus.x, z - this.focus.z), this.settings?.flashes, this.settings?.shake, u.cornerLook);
       if (v.ring) {
         v.ring.position.set(x, y + .045, z);
         v.ring.rotation.y = u.rot - Math.PI / 2;
@@ -806,9 +806,7 @@ export class GameView {
           this.units.get(st.inquiry.holder)?.rig.readSlip();
         if (play) A?.taskDone(this.pan(e.x, e.z));
         const y = this.groundY(e.x,e.z);
-        this.particles.emit('spark',e.x,y+1.6,e.z,18);
-        this.particles.emit('paper',e.x,y+1.2,e.z,9);
-        this.particles.emit('steam',e.x,y+1.4,e.z,3);
+        this.particles.burst('receipt',e.x,y,e.z);
         break;
       }
       case 'exitsPowered':
@@ -818,8 +816,7 @@ export class GameView {
       case 'gateOpen': {
         const x = st.exits.find(g => g.id === e.exitId);
         if (x) {
-          this.particles.emit('arc',x.x,1.28,x.z,2,1.08);
-          this.particles.emit('spark',x.x,1.3,x.z,20);
+          this.particles.burst('gate',x.x,this.groundY(x.x,x.z),x.z);
           A?.zap(this.vol(x.x,x.z),this.pan(x.x,x.z));
         }
         break;
