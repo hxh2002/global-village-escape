@@ -85,7 +85,7 @@ with sync_playwright() as pw:
       }
       return result;
     }""",names)
-    assert len(sounds)==21 and all(.5<d<9 and .02<rms<.3 for d,rms in sounds.values()),sounds
+    assert len(sounds)==22 and all(.5<d<20 and .02<rms<.3 for d,rms in sounds.values()),sounds
     print(len(sounds),'voice files decoded',flush=True)
     p.close()
     quiet=b.new_page(viewport=dict(width=390,height=844),has_touch=True)

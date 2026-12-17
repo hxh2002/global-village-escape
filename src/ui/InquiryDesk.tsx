@@ -54,15 +54,15 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
   return <Overlay title="结算" close={onMenu}>
     <article className="ns-report eev-scroll eev-anim-slide">
       <header>
-        <Platform dawn={kept} empty={s.units[0].state!=='escaped'}/>
-        <div><small>第一章　/　夜班车　 ·　 {kept?'已结案':'待查'}</small>
+        <Platform dawn empty={s.units[0].state!=='escaped'}/>
+        <div><small>第一章　/　夜班车　 ·　 {kept?'去向有据':'去向待核'}</small>
           <h1>{story.title}</h1></div>
       </header>
       <section>
         <p>{story.line}</p>
-        {c.sent&&c.paper==='safe'&&s.stats.escaped<3&&<p>原件也送到了。刘老师留下空椅子，等没回来的人。</p>}
+        {s.stats.escaped>0&&s.stats.escaped<4&&<p>刘老师请回来的人留下同伴的名字，天亮后去站里问。</p>}
         <div className="ns-list">{s.units.filter(u=>u.role==='civilian').map(u=>
-          <div key={u.id}><Portrait index={u.charIndex}/><b>{u.name}</b><br/><span style={{color:u.state==='escaped'?C.cyan:'#f4a881'}}>{u.state==='escaped'?'已撤离':'已转运'}</span></div>)}</div>
+          <div key={u.id}><Portrait index={u.charIndex}/><b>{u.name}</b><br/><span style={{color:u.state==='escaped'?C.cyan:'#f4a881'}}>{u.state==='escaped'?'已撤离':'未归队'}</span></div>)}</div>
         <div>{paperLabel(c,s.units)}　{c.sent?'副本已送达':'未发报'}　交接 {c.handoffs} 次</div>
         <div>撤离 {s.stats.escaped} 人　救援 {s.stats.rescues} 次　拾记 {notes.length} / {finds.length}</div>
         <small>{saved?'已归档，可在主菜单的证据册回看。':'无法写入浏览器，记录仅保留到本次会话结束。'}</small>

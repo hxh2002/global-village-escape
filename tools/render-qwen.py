@@ -21,20 +21,21 @@ CAST = {
     "玛拉": ("sohee", "三十岁女电报员，咬字清楚，机敏干练。"),
     "陈守时": ("aiden", "年长的修表匠，平静又笃定，带一点沙哑的低音。"),
     "伊莱亚斯": ("ryan", "成年男医务员，低沉温和，富有同理心。"),
-    "旁白": ("uncle_fu", "低沉温暖的男声，像在清晨读一封旧信。语速适中，有克制的叙事感。")
+    "校长": ("uncle_fu", "低沉清楚的中年男声。像夜班站务广播一样平实，字音清楚，语调稳定。")
 }
 DIRECTION = {
     "book": "刚还了一本书，提起水渍时有些不好意思，后一句带一点笑意。",
     "portrait": "先唤她名字，迟疑片刻，再小心求证，最后是真切的疑问。",
-    "lift": "很轻地反问，难以置信，尾音微微上扬。",
-    "align": "像忽然想起一件事，稍快地低声说。",
-    "proof": "强调周三和周五，两个日期之间稍停。说到水渍时恍然，平静坚定。",
+    "lift": "翻看文件，先对熟人解释来由，再叫她稍等。动作快，声音轻。",
+    "align": "在桌上指指自己签的日期，停一拍让对方仔细看。",
+    "proof": "念完公文又想起昨天还书的人，压着惊讶，最后决定亲自去问。",
     "parcel": "依依不舍地轻声嘱咐，先吃饭再吃药，声音略微颤抖。",
-    "reels": "在暗处压着声音，把注意力引到第二封电报。",
-    "address": "压低音调，保持成年女性自然的中低音，读清四位数字，严肃而警惕。",
+    "reels": "在暗处压着声音，指挥同伴拨动纸带。",
+    "address": "像熟练的电报员，清楚读出零七一九。核对完轻轻松口气，后两句说得很稳。",
     "station": "在雨中催促同伴，语气果断，略快。",
-    "delivery": "平实地讲述，句子之间留短暂的停顿。",
-    "message": "留下告别的录音，藏住不安，轻声说出最后一句。",
+    "station-notice": "这是闭馆提醒，语气普通，匀速，不演反派。",
+    "delivery": "熬了一夜，略显疲惫。对着眼前的人谈接下来该做什么，语气朴素。",
+    "message": "出门前随手留了张纸条，像平常说话，勿使用告别语气。",
     "again": "成年女性自然的中低音，感到失落，最后又下定决心。",
     "reserve": "成年女性自然的中低音，平静郑重，像在写下自己的承诺。"
 }
@@ -83,7 +84,7 @@ def main():
     model = load_model(str(args.model.resolve()))
     for key in args.lines or script:
         shot = script[key]
-        actor = '旁白' if shot['cut']=='delivery' else shot['who'].split(' · ')[0]
+        actor = shot['who'].split(' · ')[0]
         voice, bio = CAST[actor]
         style = bio + DIRECTION.get(key, DIRECTION.get(shot['cut'], '')) + '普通话，正常对话音量，不要背景音乐。'
         seed = args.seed if args.seed is not None else SEEDS.get(key, int(hashlib.sha256(key.encode()).hexdigest()[:7], 16))
@@ -91,7 +92,7 @@ def main():
         text = shot['text'].replace('0719', '零七一九')
         start = time.time()
         results = list(model.generate(text=text, lang_code='chinese', voice=voice, instruct=style,
-                                      max_tokens=145, temperature=.74, top_k=40, top_p=.92))
+                                      max_tokens=220, temperature=.74, top_k=40, top_p=.92))
         pcm = prepare(np.concatenate([np.asarray(r.audio).ravel() for r in results]), model.sample_rate)
         duration = len(pcm) / (2 * model.sample_rate)
         write(args.out/key, model.sample_rate, pcm)

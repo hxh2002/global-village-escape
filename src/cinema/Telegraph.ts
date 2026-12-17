@@ -24,7 +24,7 @@ export function telegraph(root:T.Group){
   });
   cyl(root,flat(0xffdf83),.019,.02,0,.063,-.145);
   glow(root,0,.094,-.145,.28,0xffaa22,.82);
-  const tracks=[telegram.received+'　已交接',telegram.revoked+'　撤销'].map((name,i)=>{
+  const tracks=[telegram.received+'　南岸签收',telegram.revoked+'　撤下回执'].map((name,i)=>{
     const map=canvas(1536,144,g=>{
       g.fillStyle='#ffe2ab';g.fillRect(0,0,1536,144);g.fillStyle='#402520';
       for(let j=0;j<88;j++){
@@ -40,7 +40,7 @@ export function telegraph(root:T.Group){
   });
   const address=canvas(896,146,g=>{
     g.fillStyle='#ffeac2';g.fillRect(0,0,896,146);g.fillStyle='#254452';
-    g.font='bold 80px "Songti SC",serif';g.textAlign='center';g.fillText('南岸　沿河路七号',448,102);
+    g.font='bold 80px "Songti SC",serif';g.textAlign='center';g.fillText('南岸　'+telegram.address,448,102);
     grain(g,896,146);
   });
   const slip=plane(root,new T.MeshLambertMaterial({map:address}),.49,.08,0,.079,.12);

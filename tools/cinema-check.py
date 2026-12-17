@@ -45,7 +45,7 @@ with sync_playwright() as pw:
         action('下一幕')
         cut('lift')
         if phone:
-            action('移开注销章')
+            action('挪开印章')
         else:
             # A short, wrong-direction gesture must not submit the comparison.
             page.mouse.move(490, 280)
@@ -73,6 +73,8 @@ with sync_playwright() as pw:
         cut('parcel', 1750)
         action('下一幕')
         cut('station', 1650)
+        page.get_by_text('候车室关门了。', exact=False).wait_for()
+        action('下一幕')
         action('进入站区')
         page.get_by_label('剩余时间 08:00').wait_for()
         page.wait_for_timeout(750)

@@ -38,7 +38,7 @@ assert.equal(readJournal().runs,0);
 const branches:[number,boolean,boolean,Ending][]=[
   [0,false,false,'dark'],[0,false,true,'echo'],[1,true,false,'paper'],
   [2,false,false,'witness'],[2,false,true,'wire'],[3,true,true,'home'],
-  [2,true,true,'wire'],[4,true,true,'home']
+  [2,true,true,'home'],[4,true,true,'home']
 ];
 for(const [escaped,safe,sent,id] of branches){
   const g=new GameLogic('civilian',7,false,1);

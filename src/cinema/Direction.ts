@@ -1,6 +1,6 @@
 import type { MatchState } from '../core/GameLogic';
 import { crew, type Investigator } from '../core/Inquiry';
-import { ending, finales, telegram, type Ending } from '../core/NightShift';
+import { ending, telegram, type Ending } from '../core/NightShift';
 
 export type Film = 'opening' | 'wire' | 'morning';
 export type Cut = 'book' | 'portrait' | 'lift' | 'align' | 'proof' | 'parcel' | 'station' | 'reels' | 'address' | 'delivery' | 'window';
@@ -24,56 +24,57 @@ export function dawnFacts(s: MatchState): Dawn {
     original:c.paper==='safe',count:s.stats.escaped};
 }
 
-const notes:Record<Ending,[Sound,string]>={
-  home:['bell','窗外，两声车铃'], paper:['paper','湿纸贴上桌面'], wire:['tear','棉线绷断'],
-  echo:['knock','门外有人轻叩'], witness:['paper','铅笔擦过纸面'], dark:['lock','门锁响了三次']
+const dawnSound:Record<Ending,Sound>={
+  home:'bell', paper:'paper', wire:'wood', echo:'knock', witness:'paper', dark:'lock'
 };
 
-const narration:Record<Ending,string>={
-  home:'两份地址，一字不差。刘老师装好药包，门外响起了车铃。',
-  paper:'刘老师按住湿透的临运单。沿河路七号，她要亲自去问。',
-  wire:'刘老师把电报缝进了大衣。口袋里，藏着弟弟的去处。',
-  echo:'谁也没回来。值班员把电报上的地址，抄在一张废票背面。',
-  witness:'原件没带回来。他们拼出半个号码，约好今晚再去一趟。',
-  dark:'断纸藏进了茶叶罐。第二天，刘老师照旧多带了一份早饭。'
+const sister:Record<Ending,string>={
+  home:'原件你们收着。把电报给我，我到南岸问人。要是还说他去培训了，我就请他看签收章。',
+  paper:'别揭，这张纸一湿就破。等它干了，我拿去南岸，问问是谁签的字。',
+  wire:'他是从这里送过去的。你把地址再写一遍吧，我给医务室也留一张。',
+  echo:'你把地址念慢一点。写完再帮我拨一次站里的电话。我想问问，昨晚去找我弟的人呢？',
+  witness:'你先坐下，手都冻僵了。记得哪一段就写哪一段，空着的我再去问。',
+  dark:'站里还没人接。你把昨晚去的人都写下来，我到值班室，一个一个问。'
 };
 
 export function direct(kind:Film, actor:Investigator, dawn?:Dawn):Shot[]{
   if(kind==='opening')return [
-    {cut:'book',place:'十月十九日 · 周五　图书室',who:'刘先生',cue:'school',seconds:5.1,
-      text:'三十七页还湿着。修电机那本，帮我留到周一。'},
-    {cut:'portrait',place:'次日傍晚 · 闭馆前',who:'刘老师',cue:'note',seconds:6.3,
-      text:'林秋，村里说我弟周三就去培训了。你真见过他？'},
-    {cut:'lift',place:'周六 · 注销申请',who:'林秋',cue:'paper',seconds:2.4,action:'移开注销章',
-      text:'周三？'},
-    {cut:'align',place:'图书室 · 核对日期',who:'林秋',cue:'wood',seconds:3.3,action:'对齐日期栏',
-      text:'等等，让我对一下借阅卡。'},
-    {cut:'proof',place:'图书室 · 留书',who:'林秋',cue:'paper',seconds:6.1,
-      text:'周三离村，周五还书……这水渍，我和他一起擦的。'},
-    {cut:'parcel',place:'图书室 · 临走前',who:'刘老师',cue:'paper',seconds:5.45,
-      text:'见到他，叫他先吃口饭，再吃药。'},
-    {cut:'station',voice:'station-'+actor,place:'当晚 · 第七示范村转运站',who:crew[actor].name,cue:'steam',seconds:5.8,text:[
-      '我得给他留书。先去村委后院，查客车名册。',
-      '林秋，纸带没剪断。跟我去查名册。',
-      '那只钟我修过。找到名册，就能核对时间。',
-      '药我来拿。林秋，我们一起去核对名册。'
+    {cut:'book',place:'十月十九日 · 周五　图书室',who:'刘先生',cue:'school',seconds:11,
+      text:'第三十七页还湿着。修电机那本给我留一下吧。学校叫我去车站搭把手，我礼拜一再来拿。'},
+    {cut:'portrait',place:'十月二十日 · 周六　闭馆前',who:'刘老师',cue:'note',seconds:14.1,
+      text:'林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。一换季就咳得睡不着，他连药都没带。'},
+    {cut:'lift',place:'图书室 · 村委送来的注销申请',who:'林秋',cue:'paper',seconds:6,action:'挪开印章',
+      text:'刚送来的，让我销他的借书证。你等等，我还没盖。'},
+    {cut:'align',place:'图书室 · 核对日期',who:'林秋',cue:'wood',seconds:4,action:'对齐日期栏',
+      text:'这是我给他签的。你看日子。'},
+    {cut:'proof',place:'图书室 · 借阅记录',who:'林秋',cue:'paper',seconds:11,
+      text:'这上头写他周三就走了。可周五那本书是他亲手还的。我去问问夜班的，昨天站里谁见过他。'},
+    {cut:'parcel',place:'图书室 · 临走前',who:'刘老师',cue:'paper',seconds:10,
+      text:'你帮我带着药。有消息就往学校发电报，我在值班室等。先问他在哪儿，别跟人吵。'},
+    {cut:'station',voice:'station-notice',place:'周六夜 · 转运站',who:'校长 · 站内广播',cue:'steam',seconds:6.5,
+      text:'候车室关门了。进货场的，请先到窗口登记。'},
+    {cut:'station',voice:'station-'+actor,place:'南街 · 站外',who:crew[actor].name,cue:'note',seconds:[10,10,13.2,11][actor],text:[
+      '值班的说，周三的名册还在村委后院。趁这班的人还没来收，我们先去看一眼。',
+      '昨晚站里让我撤一封回执。先看客车名单。要是没他，再查那班货车。纸带我没丢。',
+      '村委后院那把锁我修过。先看名册。要是对不上，再去看昨晚的调度单。货车另记一本。',
+      '昨晚学校医务室没接到通知。先去后院查名册，问到他去了哪儿，我再托那边的医务室找人。'
     ][actor]}
   ];
   if(kind==='wire')return [
-    {cut:'reels',place:'站内电报所 · 回收袋',who:'玛拉',cue:'radio',seconds:5.1,action:'对齐两卷报头',
-      text:'先来的那封说已交接。再看这封。'},
-    {cut:'address',place:'临运 '+telegram.number+' · '+telegram.received+' — '+telegram.revoked,who:'林秋 · 手记',cue:'wood',seconds:5.6,
-      text:'两卷都是 0719。六分钟后，他们撤销了回执。'}
+    {cut:'reels',place:'电报所 · 玛拉的留底',who:'玛拉 · 留底便笺',cue:'radio',seconds:8.5,action:'对齐两卷报头',
+      text:'我就留了这两卷。你把后发的那卷拉过来，看它叫我撤的是哪一封。'},
+    {cut:'address',place:'临运 '+telegram.number+' · '+telegram.received+' — '+telegram.revoked,who:'玛拉 · 留底批注',cue:'wood',seconds:14.4,
+      text:'零七一九，对上了。南岸签收才六分钟，这边就叫我把回执撤掉。纸带还在，地址抄得下来。'}
   ];
   if(!dawn)throw Error('清晨需要结案快照');
   const {id,returned,original}=dawn;
-  const [cue,subtitle]=notes[id];
+  const cue=dawnSound[id];
   const safe=original||id==='wire'||id==='echo';
   return [
-    {cut:'delivery',voice:'delivery-'+id,place:'次日 · 清晨　'+subtitle,who:finales[id].title,cue,seconds:8.15,text:narration[id]},
-    {cut:'window',voice:!returned?'message':safe?'reserve':'again',place:'图书室 · 窗边的书',who:returned?'林秋':'林秋 · 出发前的留言',cue:returned?'wood':'paper',seconds:6.6,
-      text:returned?(safe?'替刘先生保留，归期不限。去南岸，带上这本书。':'他的借阅卡还在，书也还在。今晚，再去一趟车站。'):
-        '如果我没回来，书就留在窗边。他记得那个位置。'}
+    {cut:'delivery',voice:'delivery-'+id,place:'周日清晨 · 学校值班室',who:'刘老师',cue,seconds:10,text:sister[id]},
+    {cut:'window',voice:!returned?'message':safe?'reserve':'again',place:'图书室 · 窗边的书',who:returned?'林秋':'林秋 · 出发前的留言',cue:returned?'wood':'paper',seconds:returned?6.9:7.9,
+      text:returned?(safe?'刘老师，您等我一下。我把柜台锁了，跟您一道去。':'借书证我先留着。等白天换班，我再去问那个值班的。'):
+        '刘老师，要是您来得早，修电机那本在窗边。我答应给他留到礼拜一。'}
   ];
 }
 

@@ -1,4 +1,4 @@
-import { finds } from './NightShift';
+import { finds, telegram } from './NightShift';
 import { type Inquiry, type Investigator, type Relay, newInquiry, crew, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
 import { departed, mobile, needsHelp, range, landing, approachingWall, soundTarget, type Order, type Jump, type Point } from './Pursuit';
 import { createSkillCheck } from './SkillCheck';
@@ -387,15 +387,15 @@ export class GameLogic {
   }
 
   private collect(t:TaskPoint,c:Inquiry){
-    if(t.id==='task_4')this.tell('客运清单 · 没有刘先生的名字',4);
+    if(t.id==='task_4')this.tell('周三客车没有刘先生 · 去仓库查周五的货车',4);
     if(t.id==='task_1'){
       c.paper='held';
       const workers=this.civs.filter(u=>this.actionTarget.get(u.id)===t.id && !departed(u)&&range(u,t)<2);
       c.holder=(workers.find(u=>u.isLocal)??workers[0])?.id??null;
       if(!c.holder)c.paper='lost';
-      this.tell('临运单 0719 · 原件可交给同伴',4);
+      this.tell(`拿到临运单 ${telegram.number} · 去电报所核对签收`,4);
     }
-    if(t.id==='task_0')this.tell('查到南岸地址 · 选择发报或带走原件',5);
+    if(t.id==='task_0')this.tell('南岸签收已核对 · 可发给学校或带原件离开',5);
     if(t.id in relays){
       c.relay=t.id as Relay;
       c.relayTime=c.relay==='task_3'?45:c.relay==='task_5'?20:0;
@@ -598,7 +598,7 @@ export class GameLogic {
       if(u.actionProgress>=1){
         c.sent=true;u.action='idle';u.actionProgress=0;
         this.emit({type:'taskDone',taskId:t.id,x:t.x,z:t.z});
-        this.tell('电报所 · 南岸地址已签收',4);
+        this.tell('学校值班室 · 已收到副本',4);
       }
       return;
     }

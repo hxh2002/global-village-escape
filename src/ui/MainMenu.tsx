@@ -75,7 +75,7 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="行动规则" code="附 · 甲" onClose={onClose}>
       <div style={{fontSize:15,lineHeight:1.8}}>
         你是图书管理员林秋。跟随右上角罗盘去村委后院，停下操作登记处，再到仓库和电报所查证。按 X 校订可自动通过两次校验。<br/>
-        <b>把临运单或电报副本送出去，就能查明去向。</b>持有人离站时带出原件。若同伴持有，先招呼他，靠近后再取回。电报机旁持原件发报需要保持不动。发报后即使原件丢失，副本仍保留。
+        <b>把调度单带回学校，或把核对过的地址发给刘老师。</b>持有人离站时会带出原件。若同伴持有，先招呼，再靠近交接。持原件站在电报机旁可以抄发，移动会中断。学校收到副本后，原件即使被扣也还留有记录。
       </div>
       <h3 style={sectionTitle}>行动要点</h3>
       <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14, lineHeight: 1.8 }}>
@@ -242,7 +242,7 @@ export function MainMenu(props:Props) {
       </section>
       <footer className="term-bottom">
         <span>村历 87 年　·　十月二十日</span>
-        <i aria-hidden="true"/><span className="ns-version">试玩版　/　2.8.0</span>
+        <i aria-hidden="true"/><span className="ns-version">试玩版　/　2.9.0</span>
       </footer>
     </nav>
     {tab==='case'&&book.runs>0&&<InquiryDesk enter={props.onCase} close={back}/>}

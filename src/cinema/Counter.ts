@@ -3,6 +3,7 @@ import { box, brass, canvas, card, cherry, cyl, flat, glow, grain, group, hoop, 
 import maple from '../art/plates/maple.webp';
 import { librarian } from './Librarian';
 import { ease, type Cut, type Dawn } from './Direction';
+import { telegram } from '../core/NightShift';
 
 function binding(parent:T.Group) {
   const book=group(parent);
@@ -151,15 +152,14 @@ export function counter(root:T.Group,dawn?:Dawn){
   const book=binding(root),medicine=parcel(root);
   const lin=dawn?null:librarian(root,medicine);
   const opening=group(root);
-  const request=card(opening,'注销申请','周 三',['10 月 17 日','事由　外出培训','待　核　准']);
+  const request=card(opening,'借书证注销申请','周 三',['离村　10 月 17 日','事由　外地培训','待图书室签章']);
   request.position.x=-.097;
   const loan=card(opening,'借阅卡','周 五',['10 月 19 日','归还　刘先生','经手　林秋'],'#125568','#f2ebcc');
   const close=group(root);
   const deliver=dawn?morning(close,dawn):null;
   const last=group(root);
-  const keep=dawn?.original||dawn?.id==='echo'||dawn?.id==='wire';
-  const entry=card(last,dawn?.returned?'借阅卡':'出发前留言',dawn?.returned&&keep?'保 留':'留 书',
-    ['刘先生','家用电机维修',dawn?.returned&&keep?'归 期 不 限':'请放在窗边']);
+  const entry=card(last,dawn?.returned?'借阅卡':'出发前留言','留 书',
+    ['刘先生','家用电机维修','请留到周一']);
   const tab=group(opening);
   for(const side of [-1,1])box(tab,flat(0xffcd62),.008,.001,.05,side*.191,.004,-.014);
   return (cut:Cut,t:number,drag:number)=>{
@@ -177,8 +177,7 @@ export function counter(root:T.Group,dawn?:Dawn){
     const align=proof?1:cut==='align'?drag:0;
     loan.rotation.y=-.095*(1-align);
     loan.position.set(.103-.006*align,.001,.082*(1-align));
-    request.position.z=proof?-.33*ease((t-2.4)/1.7):0;
-    tab.visible=cut==='align'&&(t>8||drag>0)||proof&&t<2.4;
+    tab.visible=cut==='align'&&(t>8||drag>0)||proof;
     entry.position.set(.06,.061,end?.23*(1-rise):0);entry.rotation.y=-.09;
   };
 }
@@ -206,26 +205,30 @@ function soakedSeal(g:CanvasRenderingContext2D){
 
 function morning(parent:T.Group,dawn:Dawn){
   const {id,original,count}=dawn;
-  const wet=card(parent,'临运单','0719',['随车一人　刘','南岸转运处','沿河路七号'],'#1e5268','#d9d4b2',soakedSeal);
+  const wet=card(parent,'临运单',telegram.number,['随车一人　刘','南岸转运处',telegram.address],'#1e5268','#d9d4b2',soakedSeal);
   wet.visible=original;
-  const wire=card(parent,id==='echo'?'废票背面':'电报副本','0719',['南岸转运处','沿河路七号','转交　刘老师']);
+  const wire=card(parent,id==='echo'?'电报抄件':'学校收报联',telegram.number,['南岸转运处',telegram.address,'转交　刘老师']);
   wire.visible=['home','wire','echo'].includes(id);
   const pocket=group(parent,.066,0,.204);
   box(pocket,0x1a3443,.251,.015,.189,0,.014,0);
   for(let i=0;i<18;i++)box(pocket,brass,.006,.002,.002,i*.013-.11,.022,.057-.124);
   pocket.visible=id==='wire';
   const notes=Array.from({length:2},(_,i)=>{
-    const note=card(parent,'口述记录',i?'07 ? 9':'071 ?',['临时装卸','门牌号　？','待　复　核'],'#4d4339');
+    const note=card(parent,'口述记录',i?'待 核':'昨 夜',['学校派工','随车那一班','需问值班员'],'#4d4339');
     note.visible=id==='witness'&&i<count;
     return note;
   });
   const tin=group(parent);
   tin.visible=id==='dark';
   cyl(tin,0x224844,.086,.112,0,.057,0);cyl(tin,brass,.087,.005,0,.109,0);
-  cyl(tin,ink,.079,.005,0,.111,0);box(tin,0xecd19a,.109,.001,.035,.008,.115,0,0,.34);
+  cyl(tin,ink,.079,.005,0,.111,0);
+  const list=card(parent,'寻人名单','周 日',['林秋、玛拉','陈守时、伊莱亚斯','站里等回话'],'#4d4339');
+  list.visible=id==='dark';
+  list.position.set(.08,.005,.1);
+  tin.position.set(-.14,0,-.05);
   const lid=group(tin);cyl(lid,brass,.091,.014,0,0,0);cyl(lid,0x224844,.084,.008,0,.01,0);
   cyl(lid,brass,.029,.006,0,.015,0);
-  const pencil=group(parent);pencil.visible=notes[0].visible||id==='echo';
+  const pencil=group(parent);pencil.visible=notes[0].visible||id==='echo'||id==='dark';
   cyl(pencil,0xcc642b,.006,.18,0,.09,0);cyl(pencil,ink,.005,.018,0,0,0,.0004);
   cyl(pencil,brass,.0064,.012,0,.167,0);
   return (t:number)=>{
@@ -239,7 +242,7 @@ function morning(parent:T.Group,dawn:Dawn){
     pencil.position.set(x*(1-copied)-.083*copied,.011+.069*Math.sin(copied*Math.PI)-.004*copied,
       (.034+.007*Math.cos(t*17))*(1-copied)-.143*copied);
     pencil.rotation.set(0,-.07*copied,-.95-(Math.PI/2-.95)*copied);
-    pencil.visible=notes[0].visible&&t>1.35||id==='echo'&&t>3.2;
+    pencil.visible=notes[0].visible&&t>1.35||id==='echo'&&t>3.2||id==='dark';
     lid.position.set(.27*(1-press),.012+.113*press+.124*Math.sin(press*Math.PI),0);
   };
 }
