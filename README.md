@@ -132,3 +132,9 @@ python3 tools/chapter-check.py http://127.0.0.1:8080/ .sim/check
 ## 已知限制
 
 仅含第七示范村转运站一张正式地图。尚未接入联网、手柄或商店服务。职业能力仅在夜班车启用。2.8.0 版 60 局经典对抗 AI 模拟为监管者胜 34、平民胜 18、平局 8，尚需真人对局检验平衡。测试使用 Google Chrome 软件渲染，竖屏图为 390×844 浏览器视口。中端手机持续帧率、耗电、触控手感、Safari 与实机听感待测。软件渲染较慢，精细档反射载入时可能短暂停顿。屏幕边缘和被遮挡处的倒影会淡出。弱设备可选「流畅」。
+
+## 许可证与适用范围
+
+根目录 [LICENSE](LICENSE) 采用 MIT + NO CLAUDE License（MITNC-1.0，SPDX 标识 `LicenseRef-MITNC-1.0`）。该协议仅适用于 Xinheng Huang（`hxh2002`）本人原创的代码、文档与材料。
+
+仓库内随游戏分发的第三方代码、框架与素材（如 Three.js、React、SMAA、Noto Serif SC 字体、Poly Haven HDRI 等，见 [CREDITS.md](CREDITS.md) 与 [`public/licenses/`](public/licenses/)），以及其他合作者的贡献，仍各自适用其原有协议与版权归属，不因根目录 LICENSE 而改变。原有的第三方许可文本与来源说明均予保留。
