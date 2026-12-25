@@ -1,6 +1,6 @@
 import { review } from '../core/Playtest';
 import { useState } from 'react';
-import { friends, outcomeNote } from '../core/CaseNotes';
+import { friends, nightClock, outcomeNote } from '../core/CaseNotes';
 import { ending, finales, finds } from '../core/NightShift';
 
 import { crew, type Investigator, paperLabel } from '../core/Inquiry';
@@ -68,6 +68,12 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
           <div key={u.id}><Portrait index={u.charIndex}/><b>{u.name}</b><br/><span style={{color:u.state==='escaped'?C.cyan:'#f4a881'}}>{u.state==='escaped'?'已撤离':'未归队'}</span></div>)}</div>
         <div>{paperLabel(c,s.units)}　{c.sent?'副本已送达':'未发报'}　交接 {c.handoffs} 次</div>
         <div>撤离 {s.stats.escaped} 人　救援 {s.stats.rescues} 次　拾记 {notes.length} / {finds.length}</div>
+        {c.log.length>0&&<details className="nc-recap">
+          <summary>回看这一夜　·　{nightClock(s.time)}</summary>
+          <ol>{c.log.map((item,i)=><li key={i}>
+            <time>{nightClock(item.at)}</time><div><b>{item.title}</b><br/>{item.detail}</div>
+          </li>)}</ol>
+        </details>}
         <small>{saved?'已归档，可在主菜单的证据册回看。':'无法写入浏览器，记录仅保留到本次会话结束。'}</small>
         {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
         <footer>

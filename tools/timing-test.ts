@@ -1,3 +1,4 @@
+import './handling-test';
 import './story-test';
 import './cutaway-test';
 import './station-test';

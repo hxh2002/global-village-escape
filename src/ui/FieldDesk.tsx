@@ -22,7 +22,7 @@ function Slip({children,onClose,title}:{children:ReactNode;onClose:()=>void;titl
 
 export function FieldDesk({onStart,onClose}:Actions) {
   return <Slip title="站区实习" onClose={onClose}>
-    <p style={{fontSize:14,lineHeight:1.8}}>一个人跑完夜班路线，无人追赶。跟随路标，停下按 E 或点「交互」接通设施。指针进入黄区时再按一次。集齐三枚印章，到出口拉闸。</p>
+    <p style={{fontSize:14,lineHeight:1.8}}>一个人跑完夜班路线，无人追赶。按 C 或点罗盘沿路线走，随时可以自己改向。靠近设施按 E 或点亮起的操作键。指针进入黄区时再按一次。集齐三枚印章，到出口拉闸。</p>
     <div style={{display:'grid',gap:12}}>
       {routes.map((route,i)=><button key={route.name} className="eev-btn" onClick={()=>onStart(i===0?0:1)}
         style={enamelPlaque({textAlign:'left',padding:'13px 16px',borderColor:i?C.warn:C.cyan})}>

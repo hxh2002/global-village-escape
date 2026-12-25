@@ -5,24 +5,24 @@ import { currentTask, jobs, paperLabel, progressTitle, relays } from './Inquiry'
 import { documents, evidence, telegram } from './NightShift';
 
 export const friends = [
-  '建平每周五来还书。那张注销单还压在我的印章底下。',
-  '昨晚收报的是我。站长叫我把那封电报划掉。我留了底。',
-  '车站的钟一直是我在修。侧门断了电，我知道上哪儿接。',
-  '建平的药是我开的。只要能查到地方，我就能联系那里的医务室。'
+  '我记得那本书。第三十七页上有水印，他怕我罚钱，还特意翻给我看。',
+  '上回抄错一个字，我挨了处分。这回我听了两遍，没抄错。他们还是让我划掉。',
+  '那道闸的继电器是我换的。下班一断电，从里头也推不开。我把备用线路画在图上了。',
+  '建平上周来换过药。要是办了转诊，我这儿该有存根。可我翻了一下午，没找着。'
 ];
-export const watch = '“校长”是学校的监护机器。夜里它在车站巡逻，会把没证的人押去登记，等车来接。';
+export const watch = '村里都叫它“校长”。白天，它在学校礼堂帮孩子找丢的东西。今晚它在车站查出入证。我们四个，谁也没有。';
 export const starts = [
-  {id:'task_4', place:'东楼二层', name:'查客车名单'},
-  {id:'task_1', place:'乙仓', name:'找货车交接单'},
-  {id:'task_3', place:'地下泵房', name:'给出口接电'}
+  {id:'task_4', place:'东楼二层', name:'查客车名单',why:'村委说他周三去了东镇。先看验票簿上有没有他的签名。'},
+  {id:'task_1', place:'乙仓', name:'找货车交接单',why:'周五加开的货车不卖客票。跟车的人得在交接单上签字。'},
+  {id:'task_3', place:'地下泵房', name:'给出口接电',why:'侧门只能进。先把备用电接上，等同伴在电报所放行，就能开闸。'}
 ] as const;
 export type FirstJob=typeof starts[number]['id'];
 
 export const reasons:Record<string,string>={
-  task_4:'村委说他周三坐客车走了。名单上有他吗？',
-  task_1:'玛拉在乙仓听到有人喊他。随车人员都得签字。',
+  task_4:'周三那班车上，有他的名字吗？',
+  task_1:'玛拉在乙仓听见有人喊他。看看随车栏里有没有他的名字。',
   task_0:'用交接单上的车号找回电，看哪一站接了人。查完把出口拨到放行。',
-  task_3:'楼梯通往地下室。接上闸门电源，还能让校长停用点名 45 秒。',
+  task_3:'楼梯通往地下室。在总闸接上备用电，校长就有 45 秒没法点名。',
   task_2:'接上闸门电源，两道闸都能提前拉开四成。',
   task_5:'接上闸门电源，广播塔会响铃 20 秒，把校长引过去。'
 };
@@ -35,43 +35,45 @@ export function investigation(s:MatchState){
   const c=s.inquiry!,known=evidence(s);
   if(c.sent||c.paper==='safe')return '让大家平安回去';
   if(c.paper==='lost')return '把同伴带回去';
-  if(known&4)return '把消息送回学校';
+  if(known&4)return '把凭据送回学校';
   if(known===3)return '谁接走了他？';
-  if(known===2)return '他坐过周三的客车吗？';
+  if(known===2)return '周三的名单上有他吗？';
   if(known===1)return '他跟货车走了吗？';
   return '刘师傅上了哪班车？';
 }
 
 export function tonight(s:MatchState){
-  const c=s.inquiry!, known=evidence(s), open=s.exits.some(e=>e.open);
+  const c=s.inquiry!, known=evidence(s), open=s.exits.find(e=>e.id===c.destination)?.open??s.exits.some(e=>e.open);
   const me=s.units.find(u=>u.isLocal)!;
   const carrier=s.units.find(u=>u.id===c.holder);
   const entries=[
-    {source:'周三　10 月 17 日　·　村委的说法',title:'“坐客车去东镇培训”',body:'周六送到图书室的申请写着刘建平这天离村，要注销他的借书证。'},
+    {source:'周三　10 月 17 日　·　村委的说法',title:'“坐客车去东镇培训”',body:'村委送来的注销申请写着，刘建平周三已经离村。按规定，林秋得注销他的借书证。'},
     {source:'周五　10 月 19 日　·　林秋亲眼所见',title:'他还在村里',body:'建平亲手还了《铁路沿线植物图册》，说要去车站修电机，托林秋给他留一本书，周一再来拿。'},
-    {source:'周六　10 月 20 日　·　刘老师来找林秋',title:'弟弟没回家，常用药还在',body:'车站要求家属填车次才肯查。林秋没盖注销章，叫上读书会的朋友来查昨晚的车。十点封站，旧单据会被夜班车带走。'}
+    {source:'周六　10 月 20 日　·　刘老师来找林秋',title:'弟弟没回家，常用药还在',body:'问讯处要家属先报车次。夜班值班员只肯透露，周五加开过一班货车。到十点，夜班车就要把单据运走。林秋找来读书会的三个朋友，赶在封站前从侧门进了货场。'}
   ];
   for(let i=0;i<3;i++)if(known&(1<<i))entries.push(documents[i+1]);
   if(known&4)entries.push({...documents[4],source:'回电上的寄件地址'});
   const stage=investigation(s);
   const t=currentTask(s.tasks,c);
   const rescue=s.order?.helper===me.id?s.units.find(u=>u.id===s.order?.target):null;
-  const job=rescue?'救援'+rescue.name:open&&!c.dispatch?'穿过闸门离站':progressTitle(s.tasks,c);
-  let next=t?reasons[t.id]:open?'沿箭头走出开着的闸门。':'到出口停下拉闸，闸开后走出去。';
-  if(t?.id==='task_4'&&known&2)next='交接单上有他的签名。再核对周三的客车名单，查清村委说的是不是实情。';
+  const job=me.action==='send'?'向学校发报':rescue?'救援'+rescue.name:open&&(!c.dispatch||carrier!==me)?'穿过闸门离站':progressTitle(s.tasks,c);
+  let next=t?reasons[t.id]:open?'沿箭头走出开着的闸门。':'到出口拉闸，闸开后走出去。';
+  if(t?.id==='task_4'&&known&2)next='交接单上有他的签名。还得核对客车名单，否则村委可以说他先去培训，又回村修电机。';
   if(t?.id==='task_1'&&known&1)next='客车上没他。周五加开的货车呢？随车人员要在乙仓签字。';
-  if(c.dispatch&&carrier===me)next='带交接单到电报机旁，停下按发报。发完再走。';
+  if(me.action==='send')next='正在发往学校值班室，等对方确认再走。';
+  else if(c.dispatch&&carrier===me)next='带交接单到电报机旁，按发报。发完再走。';
   else if(c.dispatch&&carrier)next=carrier.name+'去发报。'+next;
   else if(!t&&!c.sent&&carrier)next+=(carrier===me?'你带着交接单。':'护送'+carrier.name+'带出交接单。');
-  if(rescue)next='你接下了救援。赶到同伴身边，停下按交互。';
-  const delivery=c.sent?'学校已收到电报。':c.paper==='lost'?'交接单被扣，没法照原件发报。尽量把人带出去。':
-    c.paper==='safe'?'交接单已经带出站。':carrier?'交接单在'+carrier.name+'手里。'+(known&4?'持单人可以发报或直接带出车站。':''):'找一份有他签名的乘车记录。';
+  if(c.call)next=s.units.find(u=>u.id===c.call)?.name+'正在赶来。靠近后再按交接，途中可以取消召集。';
+  if(rescue)next='你接下了救援。赶到同伴身边，按交互救人。';
+  const delivery=c.sent?'学校已收到电报。':c.paper==='lost'?'交接单被扣了，没法核验发报。尽量把同伴带回去。':
+    c.paper==='safe'?'交接单已经带出站。':carrier?'交接单在'+carrier.name+'手里。'+(known&4?'发报要核对原件上的签名和印章，也可以直接带单离站。':''):'找一份有他签名的乘车记录。';
   return {stage,entries,job,next,delivery};
 }
 
 export function stationHint(s:MatchState,id:string){
   const c=s.inquiry!, task=s.tasks.find(t=>t.id===id);
-  if(!task)return s.exits.some(e=>e.powered)?'停下拉闸，开门后向外走。':
+  if(!task)return s.exits.find(e=>e.id===id)?.open?'闸门开了。走到门口就会离站，离站后无法回来救人。':s.exits.some(e=>e.powered)?'拉闸开门，走到门口即可离开。':
     '开闸还需要'+[!c.relay&&'接通一处电源',!s.tasks[0].done&&'在电报所查回电并放行'].filter(Boolean).join('、')+'。';
   if(task.done){
     if(id==='task_1')return paperLabel(c,s.units)+'。随车人签的是刘建平。';
@@ -86,9 +88,9 @@ export function stationHint(s:MatchState,id:string){
 
 export function outcomeNote(s:MatchState){
   const c=s.inquiry!;
-  if(c.sent&&c.paper==='safe')return '车号和地址先到了学校，交接单也带回来了。能证实建平到了南岸，还不知道他现在在哪儿。';
+  if(c.sent&&c.paper==='safe')return '车号和地址先到了学校，交接单也带回来了。南岸接收了一个跟车的电工。接他的人是谁，他现在在哪儿，得去当面问。';
   if(c.sent)return '交接单被扣了。你们及时发出了电报，学校还留着车次和南岸的地址。';
-  if(c.paper==='safe')return '没发电报，幸好有人把签过名的交接单带出了车站。';
+  if(c.paper==='safe')return '电报没发出去。凭交接单上的签名和车号，刘老师这回能填完整张查询单了。';
   if(c.paper==='lost'&&!s.tasks[0].done)return '没来得及查到回电，交接单也被扣了。下次让同伴帮忙查车次，尽早把单子交给安全的人。';
   if(c.paper==='lost')return '带交接单的人没能出站，学校也没收到电报。下次可以先发报，或在被抓前把单子交给同伴。';
   return '没找到交接单。乙仓里有跟车人的签字，找到它才能查车次。';

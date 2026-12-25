@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { createSkillCheck } from '../core/SkillCheck';
+import { createSkillCheck, inBand } from '../core/SkillCheck';
 import { Overlay } from './Overlay';
 import { SkillDial, needleRotation } from './SkillDial';
 import { C, FONT, alpha, enamelPlaque, paperCard, smallLabel } from './theme';
@@ -75,9 +75,8 @@ export function Telegraph({ onClose }: { onClose: () => void }) {
     }
     const now = performance.now();
     const { z0, z1, dur } = s.check;
-    const t = (now - s.since) / (1000 * dur);
-    s.t = Math.min(1, t);
-    const ok = t >= z0 && t <= z1;
+    const t = s.t;
+    const ok = inBand({...s.check,t});
     const ms = Math.round((t - (z0 + z1) / 2) * dur * 1000);
     s.tape.push(ok);
     if (ok) {

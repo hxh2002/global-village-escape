@@ -1,6 +1,6 @@
 /**
  * GameHUD.tsx — 对局内 HUD（DOM 覆盖层）
- * 父组件约每秒重渲染 ~15 次：所有子块都只接收原始值并用 memo 隔离；
+ * 父组件每秒刷新约 20 次，校验和输入即时刷新：所有子块都只接收原始值并用 memo 隔离；
  * 摇杆直接操作 DOM 与 input，不经过 React state。
  *
  * 根节点 pointer-events: none，只有按钮 / 摇杆区 / 校验仪表可点。
@@ -9,7 +9,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEven
 import type { MatchState, Unit, Role, CivState } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
 import { Mark, Portrait, type MarkName } from './Marks';
-import { FieldGuide } from './FieldGuide';
+import { FieldGuide, contextKey } from './FieldGuide';
 import { needsHelp, mobile, departed } from '../core/Pursuit';
 import { crew, sendPossible, exchangePartner, withinReach } from '../core/Inquiry';
 import { input } from '../core/InputState';
@@ -27,7 +27,7 @@ const STATE_COLOR: Record<CivState, string> = {
   restrained: C.cyan, removed: '#8C8A84', escaped: '#AFC08F',
 };
 const clamp01 = (v: number) => Math.min(1,Math.max(0,v));
-const DEADZONE = 0.12;
+const DEADZONE = 0.09;
 const JOY_R = 56;
 
 const q = (v: number, step: number) => Math.round(v / step) * step;
@@ -76,7 +76,7 @@ function Crew({state:s,me}:{state:MatchState;me:Unit}) {
       const [kind,id]=u.assignment?.split(':')??[];
       const task=kind==='task'?s.tasks.find(t=>t.id===id):undefined;
       const intent=task?assignments[id]+(u.action==='work'?' '+Math.floor(100*task.progress)+'%':''):assignments[kind];
-      const label=state==='unknown'?'未知':state==='restrained'?'拘束 '+Math.ceil(u.restraintLeft)+'s':
+      const label=!guard&&u.action==='send'?'发报 '+Math.floor(100*u.actionProgress)+'%':!guard&&u.action==='lever'?'拉闸 '+Math.floor(100*u.actionProgress)+'%':state==='unknown'?'未知':state==='restrained'?'拘束 '+Math.ceil(u.restraintLeft)+'s':
         guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':!guard&&state==='healthy'&&intent?intent:STATE_LABEL[state];
       return <div key={u.id} className={u.isLocal?'fg-you':''} data-state={state} style={{color}}>
         <Portrait index={u.charIndex}/>
@@ -127,7 +127,7 @@ const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean;
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const active = useRef<{ id: number; ox: number; oy: number } | null>(null);
-  const homeLeft = safe.left + (window.innerWidth < 360 ? 12 : 28), homeBottom = safe.bottom + (portrait ? 40 : 28);
+  const homeLeft = safe.left + (window.innerWidth < 360 ? 12 : 28), homeBottom = safe.bottom + (portrait ? 40 : window.innerHeight<390?12:28);
 
   const placeBase = (x: number | null, y: number | null) => {
     const b = baseRef.current; if (!b) return;
@@ -142,7 +142,11 @@ const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean;
     active.current = null; input.mx = 0; input.mz = 0; setKnob(0, 0); placeBase(null, null);
   };
 
-  useEffect(() => () => { input.mx = 0; input.mz = 0; }, []);
+  useEffect(()=>{
+    window.addEventListener('blur',release);
+    window.addEventListener('resize',release);
+    return ()=>{window.removeEventListener('blur',release);window.removeEventListener('resize',release);input.mx=input.mz=0};
+  },[homeLeft,homeBottom]);
 
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (active.current) return;
@@ -156,11 +160,16 @@ const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean;
     const a = active.current; if (!a || a.id !== e.pointerId) return;
     let dx = e.clientX - a.ox, dy = e.clientY - a.oy;
     const len = Math.hypot(dx, dy);
-    if (len > JOY_R) { dx = dx / len * JOY_R; dy = dy / len * JOY_R; }
+    if (len > JOY_R) {
+      dx=dx/len*JOY_R;dy=dy/len*JOY_R;
+      // Follow long thumb drags so that reversing never has to retrace them.
+      a.ox=e.clientX-dx; a.oy=e.clientY-dy;
+      placeBase(a.ox,a.oy);
+    }
     setKnob(dx, dy);
     const mag = Math.min(1, len / JOY_R);
     if (mag < DEADZONE || len === 0) { input.mx = 0; input.mz = 0; return; }
-    const m = (mag - DEADZONE) / (1 - DEADZONE);
+    const m = .1+.9*(mag-DEADZONE)/(1-DEADZONE);
     // dx/dy 已截断到半径内，方向单位化后乘以去死区幅度 m（≤ 1）
     const dl = Math.hypot(dx, dy);
     input.mx = (dx / dl) * m;
@@ -228,23 +237,34 @@ const SkillButton = memo(function SkillButton({ label, keyHint, cd, max, size, w
 });
 
 function SprintButton({ size, stamina }: { size: number; stamina: number }) {
+  const pointer=useRef<number>();
   const set = (v: boolean) => { input.sprint = v; };
+  const release=(e:RPointerEvent<HTMLButtonElement>)=>{
+    if(pointer.current!==e.pointerId)return;
+    pointer.current=undefined;set(false);
+  };
   useEffect(() => () => { input.sprint = false; }, []);
   const pct = Math.round(stamina * 100);
   return (
     <CircleButton size={size} label="奔跑" sub="按住" aria-label="奔跑（按住）"
       face={`linear-gradient(to top, #135c66ea 0 ${pct}%, #071727e0 ${pct}% 100%)`}
       ink={C.cream} border="#70dfde"
-      onPointerDown={e => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ } set(true); }}
-      onPointerUp={() => set(false)} onPointerCancel={() => set(false)} onLostPointerCapture={() => set(false)}
+      onPointerDown={e=>{
+        if(pointer.current!==undefined||e.button!==0)return;
+        e.preventDefault();pointer.current=e.pointerId;
+        try{e.currentTarget.setPointerCapture(e.pointerId)}catch{ /* synthetic event */ }
+        set(true);
+      }}
+      onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
       onKeyDown={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(true); } }}
       onKeyUp={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') set(false); }}
-      onBlur={() => set(false)}
+      onBlur={()=>{pointer.current=undefined;set(false)}}
       onContextMenu={e => e.preventDefault()} />
   );
 }
 
-function TouchControls({ role, portrait, safe, stamina, cd }: {
+function TouchControls({ role, portrait, safe, stamina, cd, keyFace, busy }: {
+  keyFace:string; busy:boolean;
   role: Role; portrait: boolean; safe: SafeInsets; stamina: number;
   cd: MatchState['cd'];
 }) {
@@ -258,7 +278,8 @@ function TouchControls({ role, portrait, safe, stamina, cd }: {
       <Joystick portrait={portrait} safe={safe} />
       <div style={abs(R, B)}>
         {role === 'civilian'
-          ? <CircleButton size={big} label="交互" aria-label="交互（E）"
+          ? <CircleButton size={big} label={keyFace} aria-label={'交互（E） · '+keyFace}
+            data-ready={keyFace!=='交互'&&!busy} disabled={busy}
             face={"radial-gradient(circle at 40% 30%, #ffecc2 0%, #ffc67a 55%, #d37e38 100%)"} ink={C.ink} border="#ffc474"
             {...tapHandlers(fireInteract)} />
           : <CircleButton size={big} label="出手" aria-label="出手（E）"
@@ -291,7 +312,7 @@ function PauseButton({ onPause }: { onPause: () => void }) {
 function Command({hotkey,label,fire,disabled=false}:{
   hotkey:MarkName;label:string;fire:()=>void;disabled?:boolean;
 }){
-  return <button className="eev-btn fg-cmd" {...tapHandlers(fire)} disabled={disabled}>
+  return <button className="eev-btn fg-cmd" data-code={hotkey} {...tapHandlers(fire)} disabled={disabled}>
     <Mark name={hotkey} size={19}/><span>{label}</span><kbd>{hotkey}</kbd>
   </button>;
 }
@@ -308,7 +329,7 @@ function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
     {(available||helping||c&&mobile(me))&&<div className="fg-commands">
       {c&&available&&s.tasks[0].done&&!c.sent&&holder&&(c.dispatch||mobile(holder))&&<Command hotkey="T"
         label={sendPossible(c,me,s.tasks[0])?'发报':c.dispatch?'取消发报':c.holder===me.id?'去发报':'请队友发报'} fire={()=>input.send=true}/>}
-      {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):'召集'} fire={()=>input.exchange=true}/>}
+      {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):c.call?'取消召集':'召集'+partner.name} fire={()=>input.exchange=true}/>}
       {c&&mobile(me)&&<Command hotkey="X" label={crew[c.actor].skill+(c.effect>0?' '+Math.ceil(c.effect)+'s':c.checks?' ×'+c.checks:c.skillCd>0?' '+Math.ceil(c.skillCd)+'s':'')} fire={()=>input.ability=true} disabled={c.skillCd>0}/>}
       {available&&<Command hotkey="Q" label={s.lureCd>0?'响片 '+Math.ceil(s.lureCd)+'s':'投响片'} disabled={s.lureCd>0} fire={()=>input.skill1Queued=true}/>}
       {s.canVault&&<Command hotkey="V" label="翻越" fire={()=>input.vault=true}/>}
@@ -318,7 +339,7 @@ function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPause: () => void; onPlan?:()=>void; onNotes?:()=>void; forceTouch?: boolean }): JSX.Element {
+export function GameHUD(props: { onRead?:()=>void; run?: FieldRun | null; state: MatchState; onPause: () => void; onPlan?:()=>void; onNotes?:()=>void; forceTouch?: boolean }): JSX.Element {
   injectGlobalUIStyles();
   const { state, onPause, run } = props;
   const o = useOrientation();
@@ -337,7 +358,9 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
   const R = safe.right + 10, B = safe.bottom + 12;
   const sc = state.skillCheck;
   const centerBottom = touch ? (portrait ? B + (sc ? 130 : 136) : B + 6) : B + 8;
-  const gaugeSize = touch ? (portrait ? 160 : 140) : 150;
+  const gaugeSize = Math.min(Math.max(104,o.h*.31),touch?(portrait?160:140):150);
+  const busy=['send','work','heal','rescue','lever'].includes(me.action);
+  const keyFace=contextKey(state,me);
   const clock = run ? fmtClock(Math.floor(state.time)) : fmtClock(state.timeLeft);
   const strength = Math.ceil(threat*5);
 
@@ -346,7 +369,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
       {isCiv&&<ThreatVignette t={threat} flashes={settings.flashes}/>}
       {isCiv&&<LocalOverlay me={me}/>}
       <div className="fg-people">
-        <div className="fg-time">
+        <div className="fg-time" data-urgent={!run&&state.timeLeft<60}>
           <PauseButton onPause={onPause}/>
           <div>
             {state.inquiry&&<div className="fg-until">距封站</div>}
@@ -362,8 +385,11 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
           <button type="button" aria-label="寻人手记" onClick={props.onNotes} className="fg-map"><Mark name="ledger" size={17}/>手记{!touch&&<kbd>J</kbd>}</button>
         </div>}
       </div>
-      <FieldGuide run={run} state={state} me={me} touch={touch} hints={settings.showHints}/>
+      <FieldGuide onRead={props.onRead} run={run} state={state} me={me} touch={touch} hints={settings.showHints}/>
       <div className={touch&&!sc?'fg-tools fg-hand':'fg-tools'} style={{bottom:centerBottom}}>
+        {sc&&state.inquiry?.actor===0&&!state.inquiry.skillCd&&<div className="fg-proof">
+          <Command hotkey="X" label="校订" fire={()=>input.ability=true}/>
+        </div>}
         {sc&&isCiv&&<SkillGauge t={sc.t} z0={sc.z0} z1={sc.z1} size={gaugeSize}/>}
         {isCiv&&!run&&!sc&&<TeamControls me={me} state={state}/>}
       </div>
@@ -376,8 +402,11 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
         </div>
       )}
 
+      {!touch&&isCiv&&active&&!sc&&keyFace!=='交互'&&!busy&&me.state!=='down'&&(me.hidden||state.prompt)&&
+        <button className="eev-btn fg-press" {...tapHandlers(()=>input.interactQueued=true)}>
+          <kbd>E</kbd>{me.hidden?'离开储物柜':state.prompt}</button>}
       {touch && active && me.state !== 'restrained' && me.state !== 'carried' && (
-        <TouchControls role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} />
+        <TouchControls keyFace={keyFace} busy={isCiv&&!sc&&(busy||me.state==='down'||me.action==='vault')} role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} />
       )}
     </div>
   );

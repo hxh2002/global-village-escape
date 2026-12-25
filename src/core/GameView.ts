@@ -20,6 +20,7 @@ import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
 import { PostFX } from '../art/PostFX';
 import { Steam } from '../art/Steam';
+import { Waymarks } from '../art/Waymarks';
 import { Receipt } from '../art/Receipt';
 import { Afterglow } from '../art/Afterglow';
 import { WindowLight, blobTexture } from '../art/FX';
@@ -99,6 +100,7 @@ export class GameView {
   private resetCut=true;
   private readonly vision = new Vision();   // 有限视野遮罩
   private readonly plume = new Steam(true);
+  private readonly marks:Waymarks;
   private readonly receipt = new Receipt();
   private afterglow: Afterglow;
   private winLight: WindowLight;           // 窗光地面光斑
@@ -158,6 +160,7 @@ export class GameView {
     this.scene.add(this.world.root);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);
+    this.marks=new Waymarks(floor);this.scene.add(this.marks);
     this.clues=new Clues(floor);
     this.scene.add(this.clues);
     this.rain = new Rain(floor, this.post.lamps, this.world.covers, this.post.cones);
@@ -297,6 +300,7 @@ export class GameView {
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
     this.receipt.update(dt,st,this.units);
+    this.marks.sync(st,this.settings?.flashes&&!this.reduced.matches?this.time:0);
     this.plume.visible=!!this.settings?.particles && this.focus.z < -4;
     if(this.plume.visible)this.plume.update(this.settings?.flashes?this.time:0,!st.inquiry?.outage);
     this.syncProps(dt, st);
@@ -543,7 +547,7 @@ export class GameView {
       const steady=this.reduced.matches||!this.settings?.shake;
       const pursuing=me&&!steady?visibleThreat(me,cust):null;
       const look=me&&!steady&&me.state!=='escaped'&&me.state!=='removed'?
-        Math.min(1,me.speedNow/4)*(pursuing?.93:1.72):0;
+        Math.min(1,me.speedNow/4)*(pursuing?.74:1.2):0;
       target.set(fx+Math.sin(me?.rot??0)*look,elevation(fx,fz),fz+Math.cos(me?.rot??0)*look);
       if(pursuing){
         const pull=Math.min(.26,1.09/Math.max(1,Math.hypot(pursuing.x-fx,pursuing.z-fz)));
@@ -552,10 +556,12 @@ export class GameView {
       }
     }
     // 临界阻尼跟随
-    const k = this.mode === 'attract' ? 1.5 : 6;
-    const acc = target.sub(this.focus).multiplyScalar(k * k).addScaledVector(this.focusVel, -2 * k);
-    this.focusVel.addScaledVector(acc, dt);
-    this.focus.addScaledVector(this.focusVel, dt);
+    const k = this.mode === 'attract' ? 1.5 : 9;
+    // Exact critically damped step. Deceleration is consistent at 20–120 Hz.
+    const decay=Math.exp(-k*dt);
+    const delta=target.sub(this.focus);
+    this.focus.addScaledVector(delta,1-(1+k*dt)*decay).addScaledVector(this.focusVel,dt*decay);
+    this.focusVel.multiplyScalar((1-k*dt)*decay).addScaledVector(delta,k*k*dt*decay);
 
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const sh = !this.reduced.matches && (this.settings?.shake ?? true) ? this.shake * this.shake * 0.35 : 0;
@@ -796,6 +802,7 @@ export class GameView {
       if (cust && (cust.visible || !play)) this.units.get(cust.id)?.rig.signal(e.type);
     }
     switch (e.type) {
+      case 'actionStart': if(play)A?.uiClick();break;
       case 'chime': if(play)A?.chapter(e.cue);break;
       case 'passPaper': {
         const a=st.units.find(u=>u.id===e.from)!,b=st.units.find(u=>u.id===e.to)!;

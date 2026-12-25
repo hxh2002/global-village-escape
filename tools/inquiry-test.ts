@@ -44,6 +44,11 @@ for(const actor of [0,1,2,3] as const){
   assert.equal(c.holder,u.id);
   const mate=units[1];mate.x=u.x;mate.z=u.z+.6;
   tick({exchange:true});assert.equal(c.holder,mate.id);
+  mate.x=u.x+8;
+  tick({exchange:true});assert.equal(c.call,mate.id);
+  tick({exchange:true});assert.equal(c.call,null);
+  assert.equal(c.holder,mate.id);assert.equal(c.handoffs,1);
+  mate.x=u.x;mate.z=u.z+.6;
   tick({exchange:true});assert.equal(c.holder,u.id);assert.equal(c.handoffs,2);
   assert.deepEqual(g.drainEvents().filter(e=>e.type==='passPaper'),[
     {type:'passPaper',from:u.id,to:mate.id},{type:'passPaper',from:mate.id,to:u.id}
@@ -69,6 +74,12 @@ for(const relay of [2,3,5]){
   if(relay===2)assert.equal(s.exits[1].progress,.4);
   if(relay===3)assert.equal(c.relayTime,45);
   if(relay===5)assert.ok(g.drainEvents().some(e=>e.type==='clank'&&e.source==='decoy'));
+  const far=s.exits.find(e=>guideTarget(u,s)?.site!==e)!;
+  const chosen=tick({point:far.id});
+  assert.equal(guideTarget(u,chosen)?.label,far.label);
+  assert.equal(guideTarget(u,chosen)?.verb,'拉闸');
+  chosen.exits.find(e=>e.id===far.id)!.open=true;
+  assert.equal(guideTarget(u,chosen)?.verb,'撤离');
   u.state='escaped';tick();assert.equal(c.paper,'safe');
 }
 console.log('v2.4 · all roles, custody chain, interrupted telegram, blackout, relays OK');

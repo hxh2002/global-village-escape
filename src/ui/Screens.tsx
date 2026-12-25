@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { MatchState, Role } from '../core/GameLogic';
 import { updateSettings, type Quality } from '../core/Settings';
 import { Overlay } from './Overlay';
+import { ControlsTable } from './MainMenu';
 import { Casebook } from './Chapter';
 import { progressTitle, crew } from '../core/Inquiry';
 import { InquiryReport } from './InquiryDesk';
@@ -92,7 +93,7 @@ export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void;
           </div>
           <div style={{ padding: wide ? '6px 12px' : '8px 20px 14px' }}>
             {civ ? <>
-              <Field k="接近" v={`${move}移动。沿右上角罗盘寻找设施，停下后${interact}，移动会中断操作。`} />
+              <Field k="接近" v={`${move}移动。按 C 或点罗盘带路，靠近后${interact}，移动会中断操作。`} />
               <Field k="校验" v={`指针进入黄区时再${interact}。失误会发出声响。静电增强时，留意周围的监护者。`} />
               <Field k="脱身" v={touch?'面向空地投响片，靠矮墙翻越。有人倒地或被拘束时可派人救援。':'Q 向前投响片，V 越矮墙。R 派人救援，再按亲自去救。离场后 F 快进。'} />
               <Field k="离站" v="六处设施中完成四处，再到出口拉闸 12 秒。解救受困的队友，至少三人撤离才能取胜。" />
@@ -116,7 +117,24 @@ export function Briefing({ role, onGo, onBack }: { role: Role; onGo: () => void;
 export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { state:MatchState|null; saved:boolean; onResume: () => void; onSettings: () => void; onQuit: () => void }) {
   injectGlobalUIStyles();
   const [open,show]=useState(false);
+  const [help,setHelp]=useState(false);
+  const [quit,confirm]=useState(false);
   const chapter=state?.inquiry;
+  if(help)return <Overlay title="操作说明" close={()=>setHelp(false)} pause>
+    <Sheet width={620} style={{padding:18}}>
+      <Btn label="返回暂停菜单" onClick={()=>setHelp(false)}/>
+      <p>按一下开始操作，松手后会继续。移动会中断。点名倒计时结束前停步，就能避开扫描。</p>
+      <ControlsTable compact/>
+    </Sheet>
+  </Overlay>;
+  if(quit)return <Overlay title="退出本次行动" close={()=>confirm(false)}>
+    <Sheet width={410} style={{padding:22}}>
+      <b>要离开车站吗？</b>
+      <p>已归档的线索会保留。本次行动无法续玩。</p>
+      <Btn label="继续行动" primary onClick={onResume}/>
+      <Btn label="确认退出" onClick={onQuit}/>
+    </Sheet>
+  </Overlay>;
   if(open)return <Overlay title="证据册" close={()=>show(false)} pause>
     <Sheet width={490} style={{padding:18}}>
       <Btn label="返回暂停菜单" onClick={()=>show(false)}/>
@@ -138,10 +156,11 @@ export function PauseMenu({ state, saved, onResume, onSettings, onQuit }: { stat
         </section>
         <section className="ns-pause-options">
           <button className="eev-btn" data-initial-focus onClick={onResume}><Mark name="play"/>继续</button>
+          {chapter&&<button className="eev-btn" onClick={()=>setHelp(true)}><Mark name="compass"/>操作说明</button>}
           {chapter&&<button className="eev-btn" onClick={()=>show(true)}><Mark name="ledger"/>证据册</button>}
           <button className="eev-btn" onClick={onSettings}><Mark name="settings"/>设置</button>
           {review&&chapter&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
-          <button className="eev-btn" onClick={onQuit}><Mark name="close"/>退出行动</button>
+          <button className="eev-btn" onClick={()=>chapter?confirm(true):onQuit()}><Mark name="close"/>退出行动</button>
           {chapter&&<p>离开会保留已归档的证据。当前行动无法续玩。</p>}
         </section>
       </article>
@@ -200,7 +219,7 @@ export function SettingsPanel({ audio,onClose }: { audio:AudioEngine|null;onClos
           <h3>辅助功能</h3>
           <Toggle label="闪烁与闪光" note="关闭后保留静电表、边框预警与状态图标" value={s.flashes} onChange={v=>updateSettings({flashes:v})}/>
           <Toggle label="镜头震动" value={s.shake} onChange={v=>updateSettings({shake:v})}/>
-          <Toggle label="新手引导与交互提示" note="在右上角显示目标方向和操作提示" value={s.showHints} onChange={v=>updateSettings({showHints:v})}/>
+          <Toggle label="新手引导与交互提示" note="显示路线、罗盘带路和操作提示" value={s.showHints} onChange={v=>updateSettings({showHints:v})}/>
         </>}
         {tab==='声音'&&<>
           <h3>总音量　{Math.round(s.volume*100)}%</h3>

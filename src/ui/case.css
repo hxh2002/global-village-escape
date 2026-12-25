@@ -192,3 +192,46 @@ dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111
 .nc-consequence{color:#ffe0ab;border-left:2px solid #dfab69;background:#f6c98010;line-height:1.7;padding:10px 14px;margin-bottom:12px}
 
 @media(max-width:360px),(max-height:710px) and (max-width:620px){.nc-tickets button>svg{display:none!important}}
+
+/* The route choice and the evidence it can recover stay together. */
+.nc-start .nc-depart {gap:9px;padding:23px 28px}
+.nc-start .nc-why {font-size:14px;line-height:1.65;min-height:3.3em;color:#bee3e3;padding-left:11px;border-left:2px solid #84c2c4}
+.nc-start .nc-warning {font-size:12px;padding-top:6px;border-top:var(--hair)}
+.nc-choices button.eev-btn {transition:background-color .16s,padding-left .2s}
+.nc-choices button[aria-pressed=true] {padding-left:19px}
+.nc-choices button[aria-pressed=true] span {color:#ffdfa6}
+.nc-tickets [data-rejected=true] {box-shadow:none;background:#eedab7}
+.nc-tickets [data-rejected=true] svg {filter:grayscale(.9)}
+.nc-tickets button.eev-btn:active{transform:translateY(2px)}
+.nc-recap {margin:12px 0;border-block:var(--hair);font-size:13px}
+.nc-recap summary {cursor:pointer;line-height:44px;color:var(--brass)}
+.nc-recap ol {margin:0 0 12px;padding:0 4px;list-style:none}
+.nc-recap li {display:flex;gap:12px;padding:6px 0;color:#c1d8db}
+.nc-recap li b {color:var(--ivory)}
+.nc-recap time {font:12px/1.8 Menlo,monospace;color:var(--brass)}
+.ns-next button {position:relative}
+.ns-next .nc-meter {position:absolute;inset:auto 0 0;height:3px;background:#ffcf78;transform-origin:left;transform:scaleX(0)}
+.ns-next .ns-action .nc-meter {background:#894323;height:4px}
+@media(max-width:700px),(max-height:515px){
+  .nc-start .nc-depart {padding:12px 16px;gap:5px}
+  .nc-start .nc-why {font-size:13px;min-height:0}
+  .nc-start .nc-warning {font-size:12px}
+}
+@media(max-height:640px) and (orientation:landscape){
+  .nc-start .nc-depart {font-size:13px}
+  .nc-start .ns-face {width:50px}
+  .nc-start .nc-letter {padding:16px}
+}
+@media(max-width:700px) and (orientation:portrait) {
+  .nc-start .nc-letter {padding:12px 17px}
+  .nc-start .nc-depart {padding:10px 16px}
+  .nc-start .nc-roll .ns-face {width:min(100%,6.2vh,60px)}
+  .nc-start .nc-choices {margin-top:0}
+  .nc-start .nc-why {line-height:1.48}
+  .nc-start .nc-warning {padding-top:4px}
+}
+@media(prefers-reduced-motion:reduce){.nc-choices button.eev-btn{transition:none}}
+.nc-plan button.nc-site:focus-visible {outline:2px solid #613c24;outline-offset:-2px}
+.nc-plan button.nc-site:hover:not([aria-pressed=true]) {background-color:#d8b37d66!important}
+.nc-plan button.nc-site[aria-pressed=true] {box-shadow:inset 4px 0 #edb165}
+.nc-plan svg[role=img] {box-shadow:0 3px 5px #49321826}

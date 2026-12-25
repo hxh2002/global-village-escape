@@ -18,8 +18,8 @@ export function guideTarget(me:Unit,s:MatchState){
     return {site:s.tasks[0],label:'电报所',verb:'发报'};
   if(s.exits.some(e=>e.powered)){
     const open=civilian&&s.exits.some(e=>e.open);
-    const e=nearest(s.exits.filter(e=>!open||e.open));
-    return {site:e,label:e.label,verb:civilian?(open?'撤离':'拉闸'):'巡查'};
+    const e=s.exits.find(e=>e.id===s.inquiry?.destination)??nearest(s.exits.filter(e=>!open||e.open));
+    return {site:e,label:e.label,verb:civilian?(e.open?'撤离':'拉闸'):'巡查'};
   }
   if(s.inquiry){
     const site=currentTask(s.tasks,s.inquiry);

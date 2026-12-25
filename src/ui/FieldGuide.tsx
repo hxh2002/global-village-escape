@@ -8,6 +8,7 @@ import { objectives, bypass, crew, currentTask, jobs, paperLabel, progressTitle,
 import { investigation, reasons } from '../core/CaseNotes';
 import { fieldLine } from '../core/NightShift';
 import { input } from '../core/InputState';
+import { Mark } from './Marks';
 import { CAM_YAW } from '../core/GameView';
 import './field-guide.css';
 
@@ -51,46 +52,76 @@ function personalStatus(u:Unit){
   }
 }
 
+const unavailable=(prompt:string)=>/已被封锁|等待复电/.test(prompt);
+export function contextKey(s:MatchState,me:Unit){
+  if(s.skillCheck)return '校验';
+  if(me.hidden)return '离开';
+  if(me.state==='down')return '倒地';
+  if(me.action==='vault')return '翻越';
+  if(actions[me.action])return '进行中';
+  const p=s.prompt;
+  if(!p||unavailable(p))return '交互';
+  for(const word of ['解救','扶起','包扎','拉闸','校验'])if(p.includes(word))return word;
+  if(p.includes('储物柜'))return '躲藏';
+  if(p.includes('接电'))return '接电';
+  return p.includes('操作')?'操作':'查阅';
+}
+
+const workSteps:Record<string,string[]>={
+  task_4:['翻到周三那页','核对二十八个签名','再数一遍人数'],
+  task_1:['翻找周五的货单','查看随车人员栏','核对签名'],
+  task_0:['按车次找纸带','核对收报时间','拨动放行开关']
+};
 type Props = {
+  onRead?:()=>void;
   state: MatchState; me: Unit; touch: boolean; hints: boolean; run?: FieldRun|null;
 };
-export function FieldGuide({state:s,me,touch,hints,run}:Props){
+export function FieldGuide({state:s,me,touch,hints,run,onRead}:Props){
   const c=s.inquiry, civ=me.role==='civilian';
   const powered=s.exits.some(e=>e.powered);
   const rescue=c&&s.order?.helper===me.id?s.units.find(u=>u.id===s.order?.target):undefined;
   const pick=c&&!rescue&&objectives(s.tasks).length>1&&mobile(me)&&!c.dispatch&&!actions[me.action];
   const task=c&&currentTask(s.tasks,c);
-  const focus=task?jobIndex[task.id]??3:-1;
+  const working=me.action==='work'?me.assignment?.slice(5):undefined;
+  const focus=working||task?jobIndex[working??task!.id]??3:-1;
   const completed=[s.tasks[4].done,s.tasks[1].done,s.tasks[0].done,!!c?.relay];
   const carrier=c&&s.units.find(u=>u.id===c.holder);
   const canSend=c&&mobile(me)&&sendPossible(c,me,s.tasks[0]);
   const status=personalStatus(me);
   const action=run&&me.action==='work'?undefined:actions[me.action];
-  const guide=!status&&!action&&!s.skillCheck&&(!!run||hints);
+  const guide=!status&&!action&&me.action!=='vault'&&!s.skillCheck&&(!!run||hints);
   const target=guide&&!run?guideTarget(me,s):null;
-  const aim=guide&&run?{bearing:run.bearing,metres:run.distance}:target?waypoint(me,target.site):null;
+  const trail=s.trail;
+  const aim=guide&&trail?trail:guide&&run?{bearing:run.bearing,metres:run.distance}:target?waypoint(me,target.site):null;
   const prompt=guide?s.prompt:null;
-  const guard=guide&&civ?visibleThreat(me,s.units.find(u=>u.role==='custodian')):null;
+  const guard=civ?visibleThreat(me,s.units.find(u=>u.role==='custodian')):null;
   const danger=guard?Math.atan2(guard.x-me.x,me.z-guard.z)+CAM_YAW:null;
-  const press=touch?(civ?'交互':'出手'):'E';
-  const locked=prompt&&/已被封锁|等待复电/.test(prompt);
-  const title=run?run.route.name:c?
+  const press=touch?(civ?contextKey(s,me):'出手'):'E';
+  const locked=prompt&&unavailable(prompt);
+  const title=run?run.route.name:departed(me)?'等待同行者离站':c?
     rescue?'救援'+rescue.name:
     me.action==='work'&&me.assignment?jobs[me.assignment.slice(5)]:
-    me.action==='send'?'向学校发报':
+    me.action==='send'?'向学校发报':me.action==='heal'?'照顾同伴':me.action==='rescue'?'解开拘束带':
     target?.verb==='撤离'?'穿过闸门离站':progressTitle(s.tasks,c):
     powered?(civ?'离开站区':'守住出口'):(civ?'恢复供电':'巡查设施');
   const grid=c&&(c.outage>0?(bypass(c)?'备用供电':'停电 '+Math.ceil(c.outage)+'s'):
     c.nextOutage<7?'即将停电 '+Math.ceil(c.nextOutage)+'s':'');
   const line=c&&!departed(me)?fieldLine(s):'';
   const order=s.order&&s.units.find(u=>u.id===s.order?.helper)?.name+' → 救援 '+s.units.find(u=>u.id===s.order?.target)?.name;
-  const alert=run?.note||(s.message!=='路线 · '+title&&s.message)||order;
+  const call=c?.call&&s.units.find(u=>u.id===c.call);
+  const alert=run?.note||s.message||order||(call&&call.name+'赶来交接 · '+Math.ceil(c!.callLeft)+' 秒');
   const intro=c&&s.time===0&&hints;
   // Reserve a single feedback slot during pursuit. A command failure or
   // exposure takes precedence over chatter; discoveries remain in the book.
   const exposed=civ&&me.revealed>0&&!departed(me);
-  const feedback=exposed?'已被点名 · '+Math.ceil(me.revealed)+' 秒':danger!==null?'校长在'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方 · '+(s.canVault?'贴墙翻越':s.lureCd<=0?'可投响片':'绕过街角'):alert;
-  const check=s.skillCheck||(c&&!s.tasksDone&&me.action==='work');
+  const feedback=s.scanWarning?'校长点名 · 停步避开　'+s.scanWarning.toFixed(1)+' 秒':exposed?'已被点名 · '+Math.ceil(me.revealed)+' 秒':danger!==null?'校长在'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方 · '+(s.canVault?'贴墙翻越':s.lureCd<=0?'可投响片':'绕过街角'):alert;
+  const check=s.skillCheck;
+  const work=working&&workSteps[working];
+  const step=work?work[Math.min(2,Math.floor(me.actionProgress*3))]:
+    me.action==='send'?(me.actionProgress<.5?'拍发车号与签名':'拍发地址，等待收报'):action||'挣脱';
+  const follow=!!trail?.following;
+  const canWalk=trail&&!trail.unsafe&&!trail.arrived&&trail.path.length>0;
+  const walkLabel=follow?'停步':'带路';
   const pct=Math.round(Math.min(1,me.actionProgress)*100);
   const Goal=pick?'button':'div';
   return <aside className="fg-mission" aria-label="任务与方向">
@@ -115,19 +146,25 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
       <div className="fg-content">
         <div className="fg-route">
           <Goal className="fg-goal" onClick={pick?()=>input.route=true:undefined}>
-            {pick&&<small>{touch?'切换':'B'} ↻ </small>}<b>{title}</b>
+            <b>{title}</b>{pick&&<small>{touch?'换路':'B'} ↻</small>}
           </Goal>
           {aim&&<div className="fg-destination">
             <span>{target?.verb??(powered?'拉闸':'前往')} {run?.target.label??target?.label}</span>
-            <b>{Math.ceil(aim.metres)} m</b>
+            <b>{trail?.arrived?'已到达':Math.ceil(aim.metres)+' m'}</b>
           </div>}
           {status&&<strong>{status}</strong>}
         </div>
-        {aim&&<Compass angle={aim.bearing+CAM_YAW} danger={danger}/>}
+        {aim&&(canWalk?<button type="button" aria-label={follow?'停止带路':'沿路线行走'} aria-pressed={follow}
+          className="eev-btn fg-follow" title="沿路线行走（C），手动移动可中断"
+          onClick={()=>input.follow=true}>
+          <Compass angle={aim.bearing+CAM_YAW} danger={danger}/>
+          <small>{!touch&&'C · '}{walkLabel}</small>
+        </button>:trail?.arrived?<span className="fg-pin"><Mark name="compass" size={32}/></span>:
+          <Compass angle={aim.bearing+CAM_YAW} danger={danger}/>)}
       </div>
       {c&&(intro||c.paper!=='missing'||grid||c.relay)&&<div className="fg-paper">
-        {c.dispatch?<span>{carrier===me?'在电报机旁停下，按发报':carrier?.name+'负责发报'}</span>:c.paper==='missing'?
-          <span>{intro?crew[c.actor].job+' · '+me.name:c.relay?'闸已接电，等电报所放行':''}</span>:
+        {c.dispatch?<span>{carrier===me?'带原件到电报机旁，再按发报':carrier?.name+(carrier?.action==='send'?'正在发报':carrier&&mobile(carrier)?'正赶往电报所':'脱险后才能发报')}</span>:c.paper==='missing'?
+          <span>{intro?crew[c.actor].job+' · '+me.name:c.relay?'出口有电，等电报所放行':''}</span>:
           <span>{paperLabel(c,s.units)}{c.sent?' · 学校已收报':''}</span>}
         {grid?<strong>{grid}</strong>:carrier&&powered&&!c.sent&&!c.dispatch&&<strong>护送交接单离站</strong>}
       </div>}
@@ -139,17 +176,23 @@ export function FieldGuide({state:s,me,touch,hints,run}:Props){
           </span>)}
       </div>}
       {(action||me.state==='carried')&&<div className="fg-work" role="progressbar" aria-label={action||'挣脱'} aria-valuenow={pct}>
-        {action||'挣脱'}　{pct}%<i style={{width:pct+'%'}}/>
+        <b>{step}</b><span>{pct}%</span><i style={{width:pct+'%'}}/>
       </div>}
-      {canSend&&!status&&!action&&<div className="fg-prompt"><kbd>{touch?'发报':'T'}</kbd>停下发报，移动会中断</div>}
-      {prompt&&<div className="fg-prompt" role="status">{!locked&&<kbd>{press}</kbd>}{prompt}</div>}
+      {canSend&&!status&&!action&&<button className="eev-btn fg-prompt" onClick={()=>input.send=true}><kbd>{touch?'发报':'T'}</kbd>发往学校 · {me.charIndex===1?4:6} 秒</button>}
+      {prompt&&(touch||locked||!civ)&&<button className="eev-btn fg-prompt" disabled={!!locked} onClick={()=>input.interactQueued=true}>
+        {!locked&&<kbd>{press}</kbd>}{prompt}</button>}
     </div>
     {intro&&<div className="fg-help">
-      <b>{touch?'左摇杆移动，停下点「交互」':'WASD 移动 · Shift 奔跑 · 停下按 E'}</b>
+      <b>{touch?'轻推慢走 · 点罗盘带路':'WASD 移动　Shift 奔跑　E 交互'}</b>
       <div>{task&&reasons[task.id]}</div>
-      <div>{touch?'':'X · '}{crew[c.actor].skill}　{c.actor===0?'自动通过两次校验':crew[c.actor].detail}</div>
+      <div>{touch?'靠近后点亮起的操作键。':'按 C 带路，手动移动可随时接管。'}</div>
     </div>}
-    {check&&hints&&<div className="fg-help"><b>{touch?'指针进入黄区时点仪表':'指针进入黄区时按 E'}</b></div>}
+    {!!s.pendingPage&&<button className="eev-btn fg-pending" onClick={onRead}><Mark name="ledger" size={18}/>
+      {s.pendingPage===2?'单据到齐 · 核对车次':'收到回电 · 查看去向'}{!touch&&<kbd>N</kbd>}</button>}
+    {s.checkSoon&&hints&&<div className="fg-help"><b>准备校验　·　等指针进入黄区</b></div>}
+    {working&&hints&&c&&!s.checkSoon&&!check&&!c.skillCd&&!c.checks&&!grid&&
+      <div className="fg-help"><b>{!touch&&'X · '}{crew[c.actor].skill}</b>　{crew[c.actor].detail}</div>}
+    {check&&(hints||run)&&<div className="fg-help"><b>{touch?'指针进入黄区时点仪表':'指针进入黄区时按 E'}</b></div>}
     {feedback?<div className="fg-alert" role="status">{feedback}</div>:
       line&&!s.skillCheck&&<div className="fg-line" role="status">{line}</div>}
   </aside>;

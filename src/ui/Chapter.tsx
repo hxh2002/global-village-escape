@@ -3,7 +3,7 @@ import { type MatchState } from '../core/GameLogic';
 import { mobile } from '../core/Pursuit';
 import { sendPossible, paperLabel } from '../core/Inquiry';
 import { borrowing, documents, finales, finds, readJournal, telegram } from '../core/NightShift';
-import { replyAddress } from '../core/CaseNotes';
+import { nightClock, replyAddress } from '../core/CaseNotes';
 import { Mark } from './Marks';
 import { Overlay } from './Overlay';
 import { C, FONT, smallLabel, stamp } from './theme';
@@ -38,35 +38,44 @@ export function ChapterPage({state:s,page,resume}:{state:MatchState;page:number;
   const carrier=s.units.find(u=>u.id===c.holder);
   const ready=mobile(me)&&!['work','heal','rescue','send','lever','vault'].includes(me.action);
   const send=sendPossible(c,me,s.tasks[0]);
-  const canOrder=ready&&carrier&&mobile(carrier);
+  const canOrder=ready&&carrier&&mobile(carrier)&&!c.sent;
   const close=()=>resume();
   const compare=page===2;
-  const risk=!carrier?'交接单被扣了，没法照着原件发报。先带同伴出去，把记得的事写下来。':
+  const risk=c.sent?'学校已经收到电报。带回原件，就能让家属当面核对签名。':
+    c.paper==='safe'?'原件已经带出站。先带其他人回去。':!carrier?'交接单被扣了，发报时没法核对印章。把车号记牢，回去给刘老师写下来。':
     !ready?'你暂时腾不出手。恢复行动后，可在下方选择发报，或护送交接单离站。':
     carrier.hidden?carrier.name+'带着交接单躲在柜子里。等同伴出来，就能请对方发报。':
     !mobile(carrier)?carrier.name+'带着交接单，正处在危险中。先去救人，脱险后再发报。':
-    '照交接单发报，学校就能留底，但电键声会引来巡查。也可以直接带单离站，途中被抓走，单子就保不住了。';
+    '电报所只凭盖章原件转发。发一份到学校，哪怕单子被扣，刘老师也能拿电报去查。电键声会引来校长，直接带单走更安静。';
   return <Overlay title="夜班车 · 现场记录" close={compare?undefined:close}>
-    <article className="nc-case nc-decision eev-anim-slide eev-scroll">
-      <header className="nc-caption"><Mark name={compare?'ledger':'T'}/>现场记录　/　{compare?'核对车次':'查明去向'}<i/>行动暂停</header>
+    <article className="nc-case nc-decision eev-anim-slide eev-scroll" onKeyDown={e=>{
+      if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+      if(e.code==='ArrowLeft'||e.code==='ArrowRight'){
+        const options=e.currentTarget.querySelectorAll<HTMLButtonElement>('button');
+        options[e.code==='ArrowLeft'?0:options.length-1]?.focus();e.preventDefault();
+      }
+      if(e.code==='KeyE'&&e.target instanceof HTMLButtonElement){e.preventDefault();e.target.click()}
+    }}>
+      <header className="nc-caption"><Mark name={compare?'ledger':'T'}/>现场记录　/　{compare?'核对车次':'查明去向'}<i/><time>{nightClock(s.time)}</time>行动暂停</header>
       <div className="nc-letter">
-        {compare?<><h2>他签的是哪一张单？</h2>
-          <p>玛拉把昨晚的纸带藏在电报所。回电按车次存放，选一班去查。</p>
+        {compare?<><h2>刘建平跟哪班车走了？</h2>
+          <p>玛拉留下的回电只写了车号，没写人名。哪张单子能把刘建平和车号对上？</p>
           <div className="nc-tickets">
-            {[1,2].map(i=><button key={i} className="eev-btn" onClick={i===1?()=>hint(true):close}>
+            {[1,2].map(i=><button key={i} className="eev-btn" data-rejected={retry&&i===1}
+                onClick={i===1?e=>{hint(true);(e.currentTarget.nextElementSibling as HTMLButtonElement)?.focus()}:close}>
               <small>{documents[i].source}</small>
               <Slip page={i}/>
               <h3>{documents[i].title}</h3>
               <p>{documents[i].body}</p>
-              <b>查这班{ i===1?'客车':'货车' }<Mark name="arrow" size={18}/></b>
+              <b>{retry&&i===1?'名单上没有他':i===1?'查这班客车':'查这班货车'}<Mark name="arrow" size={18}/></b>
             </button>)}
           </div>
           <div role="status" className="nc-retry">{retry?'这班车上的二十八个人都签了名。再看看，哪张单子上有“刘建平”？':paperLabel(c,s.units)}</div>
         </>:<>
           <h2>{replyAddress}</h2>
-          <p>周五，刘建平搭上了 {telegram.number} 次货车。按南岸的回电，他当晚就到了。</p>
+          <p>周五晚，刘建平在 {telegram.number} 次货车的交接单上签了字。南岸的回电写的是同一趟车。</p>
           <div className="nc-tape">{documents[3].body}</div>
-          <p><strong>难怪窗口查不到这趟车。</strong> 站长让玛拉划掉这封电报。可他为什么要这么做？</p>
+          <p><strong>南岸签收了一个人。六分钟后，本站叫玛拉把这条记录划掉。</strong> 没人说他后来去了哪儿。</p>
         </>}
       </div>
       {!compare&&<section>
@@ -76,7 +85,7 @@ export function ChapterPage({state:s,page,resume}:{state:MatchState;page:number;
           {canOrder&&<button className="eev-btn nc-gold" onClick={()=>resume('send')}>
             {send?'立即发报':carrier===me?'带交接单去发报':'请'+carrier.name+'发报'}<Mark name="T"/>
           </button>}
-          <button className="eev-btn" onClick={close}>{!carrier?'带同伴离开':!canOrder?'继续行动':'先不发报'}</button>
+          <button className="eev-btn" onClick={close}>{c.sent?'继续行动':!carrier?'带同伴离开':!canOrder?'继续行动':'先不发报'}</button>
         </div>
         <small>电报所已放行。{c.relay?'出口有电，拉闸就能走。':'信号箱、泵房、广播塔，接通一处电源就能拉闸。'}</small>
       </section>}

@@ -70,6 +70,8 @@ export function paperLabel(c:Inquiry,units:Unit[]){
     c.paper==='lost'?'交接单被扣':c.paper==='safe'?'交接单已带出':'未找到交接单';
 }
 export function exchangePartner(c:Inquiry,me:Unit,units:Unit[]){
+  const called=units.find(u=>u.id===c.call);
+  if(called&&mobile(called)&&called.action!=='vault')return called;
   return units.filter(u=>u.id!==me.id&&u.role==='civilian'&&mobile(u)&&u.action!=='vault'&&
     (c.holder===me.id||c.holder===u.id)).sort((a,b)=>range(a,me)-range(b,me))[0];
 }

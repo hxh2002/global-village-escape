@@ -4,7 +4,8 @@ import { elevation } from '../world/Levels';
 import { finds, telegram } from './NightShift';
 import { type Inquiry, type Investigator, type Relay, newInquiry, crew, jobs, currentTask, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
 import { departed, mobile, needsHelp, range, landing, approachingWall, soundTarget, type Order, type Jump, type Point } from './Pursuit';
-import { createSkillCheck } from './SkillCheck';
+import { Approach, stride } from './Handling';
+import { createSkillCheck, inBand } from './SkillCheck';
 /**
  * GameLogic.ts v2 — 4v1 对局模拟（与渲染完全解耦）
  *
@@ -71,6 +72,7 @@ export type Outcome = 'civilian_win' | 'draw' | 'custodian_win';
 export interface SkillCheck { t: number; dur: number; z0: number; z1: number }
 
 export type GameEvent =
+  | { type:'actionStart' }
   | { type:'passPaper'; from:string; to:string }
   | { type:'chime'; cue:'note'|'school'|'power'|'radio' }
   | { type: 'clank'; x:number; z:number; source:'wall'|'decoy'|'locker' }
@@ -98,7 +100,7 @@ export type GameEvent =
   | { type: 'lockerOpen'; lockerId: string };
 
 export interface Input {
-  point?:string; route?:boolean; ability?:boolean; exchange?:boolean; send?:boolean;
+  follow?:boolean; point?:string; route?:boolean; ability?:boolean; exchange?:boolean; send?:boolean;
   vault?:boolean; skip?:boolean;
   mx: number; mz: number;      // 归一化移动向量（屏幕上方 = -z）
   sprint: boolean;
@@ -108,6 +110,10 @@ export interface Input {
 }
 
 export interface MatchState {
+  pendingPage?:number;
+  scanWarning?:number;
+  checkSoon?:boolean;
+  trail?: import('./Navigation').Trail;
   inquiry:Inquiry|null;
   order: Order|null;
   heard: Point|null;
@@ -194,6 +200,7 @@ export class GameLogic {
   private inquiry:Inquiry|null;
   private order: Order|null=null;
   private lureCd=0;
+  private approach = new Approach();
   private vaultUntil=0;
   private winded=false;
   private lure: (Point & {delay:number})|null=null;
@@ -211,6 +218,7 @@ export class GameLogic {
   private skillCheck: SkillCheck | null = null;
   private nextCheck = 5;
   private scanCd = 6;
+  private scanPulse:(Point & {at:number})|null=null;
   private lockCd = 10;
   private prompt: string | null = null;
   private stats = { escaped: 0, removed: 0, hits: 0, rescues: 0 };
@@ -252,6 +260,8 @@ export class GameLogic {
   private rngSafe() { return this.rng ? this.rng() : Math.random(); }
 
   // ── 公共接口 ──────────────────────────────────────────────────────
+  releaseControls(){this.approach.clear();this.vaultUntil=0}
+
   chooseFirstJob(job:FirstJob){
     if(!this.inquiry||this.time>0)return;
     this.reservedId=job;
@@ -308,6 +318,10 @@ export class GameLogic {
       else this.aiCustodian(u, dt);
     }
 
+    if(this.scanPulse&&this.time>=this.scanPulse.at){
+      if(this.inquiry?.relay!=='task_3'||!this.inquiry.relayTime)this.detectMotion(this.scanPulse);
+      this.scanPulse=null;
+    }
     this.updateCustodianSwing(cust, dt);
     this.updateCarry(cust, dt);
     this.updateTasks(dt);
@@ -351,6 +365,7 @@ export class GameLogic {
     c.captionLeft=Math.max(0,c.captionLeft-dt);
     if(!c.captionLeft)c.caption='';
     const me=this.unit(this.localId)!;
+    if(c.call&&!mobile(this.unit(c.call)!)){c.call=null;c.callLeft=0}
     if(!departed(me)){
       const say=(text:string,cue:'note'|'school'|'power'|'radio')=>{
         c.caption=text;c.captionLeft=3.8;this.emit({type:'chime',cue});
@@ -377,8 +392,13 @@ export class GameLogic {
   }
 
   private ability(u:Internal,c:Inquiry){
-    if(c.skillCd>0)return;
-    if(c.actor===0)c.checks=2;
+    if(c.skillCd>0){this.tell(crew[c.actor].skill+'还要等 '+Math.ceil(c.skillCd)+' 秒',1.3);return}
+    if(c.actor===0){
+      c.checks=2;
+      if(this.skillCheck&&u.action==='work'){
+        this.skillCheck=null;this.nextCheck=0;
+      }
+    }
     if(c.actor===1||c.actor===2)c.effect=18;
     if(c.actor===2)for(const t of this.tasks)t.lockedFor=0;
     if(c.actor===3){
@@ -399,6 +419,7 @@ export class GameLogic {
     if(!friend){this.tell('暂时没有可交接的同伴');return}
     c.dispatch=false;
     if(!withinReach(friend,u)){
+      if(c.call===friend.id){c.call=null;c.callLeft=0;this.tell('取消召集');return}
       c.call=friend.id;c.callLeft=16;
       this.unit(friend.id)!.think=0;
       this.tell(friend.name+' · 正在赶来，靠近后再交接');return;
@@ -455,6 +476,7 @@ export class GameLogic {
     if(!helper){this.tell('没有可行动的同伴');return}
     this.order={target:target.id,helper:helper.id};
     helper.think=0;
+    this.note('救援分工',helper.name+'去接'+target.name+'。');
     this.tell(helper===me?'我去救'+target.name:helper.name+' · 我去接'+(me===target?'你':target.name));
   }
 
@@ -482,8 +504,12 @@ export class GameLogic {
 
   // ── 本地玩家 ──────────────────────────────────────────────────────
   private controlLocal(u: Internal, inp: Input, dt: number) {
-    const moving = Math.hypot(inp.mx, inp.mz) > 0.1;
+    const amount=stride(inp);
+    let moving=amount>0;
     if (u.role === 'civilian') {
+      if(mobile(u))moving=this.approach.step(inp,dt,this.isBusy(u));
+      else if(u.hidden)moving=this.approach.step(inp,dt,true);
+      else this.approach.clear();
       if(!moving||!mobile(u)||this.isBusy(u)||inp.interact||inp.skill1)this.vaultUntil=0;
       if(!inp.sprint||u.stamina>=.23)this.winded=false;
       if(inp.skill2)this.giveOrder(u);
@@ -494,6 +520,10 @@ export class GameLogic {
         return;
       }
       if(this.inquiry && mobile(u)){
+        if(this.powered&&inp.point){
+          const gate=this.exits.find(e=>e.id===inp.point);
+          if(gate){this.inquiry.destination=gate.id;this.tell('我走'+gate.label)}
+        }
         if((inp.route||inp.point)&&!this.powered){
           const c=this.inquiry,options=objectives(this.tasks);
           const next=inp.point?options.find(t=>t.id===inp.point):
@@ -508,8 +538,7 @@ export class GameLogic {
         if(inp.ability)this.ability(u,this.inquiry);
         if(inp.exchange&&!this.isBusy(u))this.exchange(u,this.inquiry);
         const c=this.inquiry;
-        if(inp.send&&moving&&c.holder&&!c.sent)this.tell('先停下，再按发报键');
-        if(inp.send&&!moving&&!this.isBusy(u)&&c.holder&&this.tasks[0].done&&!c.sent){
+        if(inp.send&&!this.isBusy(u)&&c.holder&&this.tasks[0].done&&!c.sent){
           if(!c.dispatch&&!mobile(this.unit(c.holder)!)){
             this.tell('先等拿着交接单的同伴脱险');
           }else if(!sendPossible(c,u,this.tasks[0])){
@@ -518,10 +547,10 @@ export class GameLogic {
             courier.think=0;
             this.tell(!c.dispatch?'取消发报，带原件离开':courier===u?'到电报机旁停下，按发报键':courier.name+'去电报所发副本');
           }else{
-          c.dispatch=false;
-          this.beginAction(u,'send','task_0');
-          u.rot=angTo(u.x,u.z,this.tasks[0].x,this.tasks[0].z);
-          this.tell('发送副本 · 移动将中断');
+            c.dispatch=false;
+            this.approach.accept(inp,true);moving=false;
+            this.beginAction(u,'send','task_0');
+            this.tell('发送副本 · 移动将中断');
           }
         }
       }
@@ -540,8 +569,9 @@ export class GameLogic {
             if(inp.vault)this.tell(!to?'贴近矮墙中段再翻越':u.vaultCd>0?'翻越冷却 · '+Math.ceil(u.vaultCd)+' 秒':'翻越需要四分之一体力');
           }
         }
+        if(inp.skill1&&this.lureCd>0)this.tell('响片还需 '+Math.ceil(this.lureCd)+' 秒',1.3);
         if(inp.skill1 && this.lureCd<=0){
-          const to=soundTarget(u);
+          const to=soundTarget(moving?{...u,rot:Math.atan2(inp.mx,inp.mz)}:u);
           if(range(u,to)<2)this.tell('前方受阻 · 转向空地');
           else {this.lure={...to,delay:.65};this.lureCd=18;this.tell('响片已投出 · 离开声源')}
         }
@@ -549,28 +579,44 @@ export class GameLogic {
       // 技能校验
       if(this.inquiry?.outage && !bypass(this.inquiry))this.skillCheck=null;
       if (this.skillCheck) {
+        if (inp.interact) { this.resolveCheck(u, inBand(this.skillCheck)); return; }
         this.skillCheck.t += dt / this.skillCheck.dur;
-        if (inp.interact) { this.resolveCheck(u, this.skillCheck.t >= this.skillCheck.z0 && this.skillCheck.t <= this.skillCheck.z1); return; }
         if (this.skillCheck.t > 1) { this.resolveCheck(u, false); }
+      }
+      if(mobile(u)&&!this.isBusy(u)&&!inp.vault){
+        const ctx=this.civContext(u);
+        if(ctx&&this.approach.accept(inp)){
+          ctx.start();
+          if(u.hidden||this.isBusy(u)){
+            u.speedNow=0;
+            if(!u.hidden)this.continueCivAction(u,dt);
+            return;
+          }
+          this.approach.clear();
+        }else if(!ctx&&inp.interact&&!moving){
+          this.tell('再靠近一点，出现操作提示时按下',1.25);
+        }
       }
       if (moving) {
         if (this.isBusy(u)) {
-          if(u.action==='send')this.tell('已中断 · 副本未送达'); u.action = 'idle'; u.actionProgress = 0; this.skillCheck = null; }
+          if(u.action==='send')this.tell('发报中断 · 副本未送达');
+          else if(u.action==='work'||u.action==='lever')this.tell('已停手 · 进度保留 '+Math.floor(100*u.actionProgress)+'%',1.6);
+          else this.tell(u.action==='heal'?'包扎中断':'救援中断',1.6);
+          u.action='idle';u.actionProgress=0;this.skillCheck=null;
+        }
         if(inp.sprint&&u.stamina<=.02)this.winded=true;
-        const sprint = inp.sprint && !this.winded && u.state !== 'down';
-        this.moveDir(u, inp.mx, inp.mz, this.civSpeed(u, sprint), dt);
-        if (sprint) u.stamina = Math.max(0, u.stamina - dt * 0.22);
-        else u.stamina = Math.min(1, u.stamina + dt * 0.12);
-        return;
+        const sprint=inp.sprint&&!this.winded&&u.state!=='down'&&amount>.64;
+        this.moveDir(u,inp.mx,inp.mz,this.civSpeed(u,sprint)*amount,dt);
+        if (sprint && u.speedNow>0.2) u.stamina=Math.max(0,u.stamina-dt*.22);
+        else u.stamina=Math.min(1,u.stamina+dt*.12);
+      } else {
+        u.stamina = Math.min(1,u.stamina+dt*.15);
+        u.speedNow = 0;
+        if (u.state === 'down') { u.action='crawl';return; }
+        this.continueCivAction(u,dt);
+        if (!this.isBusy(u)) u.action = 'idle';
       }
-      u.stamina = Math.min(1, u.stamina + dt * 0.15);
-      u.speedNow = 0;
-      if (u.state === 'down') { u.action = 'crawl'; this.prompt = '等待队友扶起（可缓慢爬行）'; return; }
-      const ctx = this.civContext(u);
-      if (ctx) this.prompt = ctx.label;
-      if (inp.interact && ctx && !this.isBusy(u)) ctx.start();
-      this.continueCivAction(u, dt);
-      if (!this.isBusy(u)) u.action = 'idle';
+      if(mobile(u)&&!this.isBusy(u))this.prompt=this.civContext(u)?.label??null;
     } else {
       // 本地监护者
       if (inp.skill1) this.doScan(u);
@@ -586,7 +632,7 @@ export class GameLogic {
         if (ctx) ctx.start(); else this.startSwing(u);
         if ((u.action as Action) !== 'idle' && (u.action as Action) !== 'walk' && (u.action as Action) !== 'carry') { u.speedNow = 0; return; }
       }
-      if (moving) this.moveDir(u, inp.mx, inp.mz, u.carrying ? CUST_CARRY : CUST_SPEED, dt);
+      if (moving) this.moveDir(u, inp.mx, inp.mz, amount*(u.carrying ? CUST_CARRY : CUST_SPEED), dt);
       else u.speedNow = 0;
       u.action = u.carrying ? 'carry' : moving ? 'walk' : 'idle';
     }
@@ -608,8 +654,8 @@ export class GameLogic {
       if (clear(u,o) && dist(u.x, u.z, o.x, o.z) < INTERACT_R + 0.4) return { label: `解救 ${o.name}`, start: () => this.beginAction(u, 'rescue', o.id) };
     }
     for (const o of this.civs) {
-      if (o === u || (o.state !== 'down' && o.state !== 'injured')) continue;
-      if (clear(u,o) && dist(u.x, u.z, o.x, o.z) < INTERACT_R) return { label: o.state === 'down' ? `扶起 ${o.name}` : `包扎 ${o.name}`, start: () => this.beginAction(u, 'heal', o.id) };
+      if (o === u || o.state !== 'down') continue;
+      if (clear(u,o) && dist(u.x, u.z, o.x, o.z) < INTERACT_R) return { label: `扶起 ${o.name}`, start: () => this.beginAction(u, 'heal', o.id) };
     }
     if (this.powered) for (const e of this.exits) {
       if (!e.open && dist(u.x, u.z, e.x, e.z) < INTERACT_R + 0.5) return { label: `拉闸 · ${e.label}`, start: () => this.beginAction(u, 'lever', e.id) };
@@ -621,6 +667,10 @@ export class GameLogic {
       if (t.lockedFor > 0) return { label: `${t.label}（已被封锁）`, start: () => {} };
       return { label: this.inquiry?jobs[t.id]:`操作 · ${t.label}`, start: () => this.beginAction(u, 'work', t.id) };
     }
+    for (const o of this.civs) {
+      if(o!==u&&o.state==='injured'&&!o.hidden&&clear(u,o)&&range(u,o)<INTERACT_R)
+        return {label:'包扎 '+o.name,start:()=>this.beginAction(u,'heal',o.id)};
+    }
     for (const l of this.lockers) {
       if (!l.occupant && clear(u,l) && dist(u.x, u.z, l.x, l.z) < 1.2) return { label: '躲进储物柜', start: () => this.enterLocker(u, l.id) };
     }
@@ -630,7 +680,9 @@ export class GameLogic {
   private actionTarget = new Map<string, string>();
   private beginAction(u: Internal, a: Action, target: string) {
     u.action = a; u.actionProgress = 0; this.actionTarget.set(u.id, target);
-    if (a === 'work') { const t = this.tasks.find(t => t.id === target); if (t) u.rot = angTo(u.x, u.z, t.x, t.z); }
+    const site=this.unit(target)??this.tasks.find(t=>t.id===target)??this.exits.find(e=>e.id===target);
+    if(site)u.rot=angTo(u.x,u.z,site.x,site.z);
+    if(u.isLocal&&!this.autopilot)this.emit({type:'actionStart'});
   }
 
   private continueCivAction(u: Internal, dt: number) {
@@ -690,8 +742,10 @@ export class GameLogic {
       u.actionProgress += dt / (o.state === 'down' ? HEAL_TIME : HEAL_TIME * 1.4);
       if(o.state==='down')o.actionProgress = u.actionProgress;
       if (u.actionProgress >= 1) {
+        const down=o.state==='down';
         if(o.state==='down'){o.state='injured';o.action='idle';o.actionProgress=0}
         else o.state='healthy';
+        if(u.isLocal||o.isLocal)this.tell(down?u.name+'扶起了'+o.name:u.name+'给'+o.name+'包扎了伤口',1.8);
         this.emit({ type: 'healed', id: o.id }); u.action = 'idle';
       }
     } else if (u.action === 'lever') {
@@ -712,11 +766,15 @@ export class GameLogic {
     const target = this.actionTarget.get(u.id);
     const t = this.tasks.find(t => t.id === target);
     if (!t) return;
-    if (ok) t.progress = Math.min(0.999, t.progress + 0.03);
+    if (ok) {
+      t.progress=Math.min(.999,t.progress+.03);
+      this.tell('校验通过 · 进度 +3%',1.35);
+    }
     else {
       t.progress = Math.max(0, t.progress - 0.06); this.trace(t,24);
-      if(this.inquiry)this.tell(this.inquiry.actor===1&&this.inquiry.effect?'校验失误，响声已转到广播塔':'校验失误，响声可能引来校长');
+      this.tell((this.inquiry?.actor===1&&this.inquiry.effect?'失误 · 响声已转到广播塔':'失误 · 响声可能引来校长')+' · −6%');
     }
+    u.actionProgress=t.progress;
   }
 
   private noise(x: number, z: number, strength: number) {
@@ -786,9 +844,14 @@ export class GameLogic {
       }
       this.stats.hits++;
       this.emit({ type: 'hit', id: hit.id, x: hit.x, z: hit.z });
+      const interrupted=hit.action;
       if (hit.state === 'healthy') { hit.state = 'injured'; hit.burst = 1.8; }
       else { hit.state = 'down'; hit.action = 'crawl'; this.emit({ type: 'down', id: hit.id }); }
-      if (hit.isLocal) this.skillCheck = null;
+      if(hit.state==='down')this.note(hit.name+'倒地','校长追上了'+hit.name+'。');
+      if (hit.isLocal) {
+        this.skillCheck=null;this.approach.clear();this.prompt=null;
+        if(interrupted==='send')this.tell('挨了一击，电报未发出');
+      }
       hit.action = hit.state === 'down' ? 'crawl' : 'idle';
       u.action = 'wipe'; u.timer = 2.7; u.swingCd = 2.9;
     } else {
@@ -855,17 +918,20 @@ export class GameLogic {
 
   private doScan(u: Internal) {
     if (this.scanCd > 0 || (this.inquiry?.relay==='task_3'&&this.inquiry.relayTime>0)) return;
-    if(this.inquiry){
-      this.inquiry.caption='校长　“点名。请留在原地。”';
-      this.inquiry.captionLeft=2.6;
-      this.emit({type:'chime',cue:'school'});
-    }
-    this.scanCd = SCAN_CD;
-    this.emit({ type: 'scan', x: u.x, z: u.z, r: SCAN_R });
+    this.scanCd=SCAN_CD;
+    this.emit({type:'scan',x:u.x,z:u.z,r:SCAN_R});
+    if(!this.inquiry){this.detectMotion(u);return}
+    // Fix the area at transmission time. The observer can still stop, hide
+    // or leave the area before the sensor takes its reading.
+    this.scanPulse={x:u.x,z:u.z,at:this.time+1.25};
+    if(range(u,this.unit(this.localId)!)<=SCAN_R+3)this.emit({type:'chime',cue:'school'});
+  }
+
+  private detectMotion(origin:Point){
+    const u=this.custodian;
     for (const c of this.civs) {
       if (c.hidden || (c.state !== 'healthy' && c.state !== 'injured')) continue;
-      // 只标出奔跑或行走中的人（设定集：标出触发传感器的奔跑者）
-      if (dist(u.x, u.z, c.x, c.z) < SCAN_R && c.speedNow > 0.5) {
+      if(range(origin,c)<SCAN_R&&c.speedNow>.5){
         c.revealed = SCAN_REVEAL;
         if (!u.isLocal || this.autopilot) u.lastSeen = { id: c.id, x: c.x, z: c.z, t: this.time };
       }
@@ -946,6 +1012,11 @@ export class GameLogic {
       return;
     }
 
+    // The same warning reaches teammates. In cover they freeze for the
+    // reading; in a chase getting out of reach takes precedence.
+    if(this.scanPulse && range(u,this.scanPulse)<SCAN_R+.5&&(!sees||cd>9)&&!this.isBusy(u)){
+      u.speedNow=0;u.action='idle';return;
+    }
     u.think -= dt;
     const threatened = sees && (cd < 9 || (cd < 12 && (cust.action === 'walk' || cust.action === 'swing')));
     if (threatened && u.goal !== 'flee') { u.goal = 'flee'; u.think = 0; if (this.isBusy(u)) { u.action = 'idle'; } }
@@ -1269,6 +1340,7 @@ export class GameLogic {
       for (const e of this.exits) {
         if (e.open && dist(c.x, c.z, e.x, e.z) < 1.3) {
           c.state = 'escaped'; c.action = 'idle'; c.speedNow = 0; this.stats.escaped++;
+          this.note(c.name+'离站','通过'+e.label+'离开了货场。');
           this.emit({ type: 'escaped', id: c.id });
         }
       }
@@ -1355,6 +1427,8 @@ export class GameLogic {
     });
     return {
       inquiry:this.inquiry?{...this.inquiry}:null,
+      scanWarning:this.scanPulse&&mobile(me)&&range(this.scanPulse,me)<=SCAN_R+3?this.scanPulse.at-this.time:undefined,
+      checkSoon:me.action==='work'&&!this.skillCheck&&!this.inquiry?.checks&&this.nextCheck<1.4,
       message:this.noticeUntil>this.time?this.notice:'',
       canVault:mobile(me)&&me.vaultCd<=0&&me.stamina>=.25&&!me.jump&&!this.isBusy(me)&&
         (!!landing(me)||(me.speedNow>.25&&approachingWall(me,Math.sin(me.rot),Math.cos(me.rot)))),

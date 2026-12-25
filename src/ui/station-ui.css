@@ -165,6 +165,11 @@
 .ns-list span,.ns-report section small {font-size:12px;color:#bec8c4}
 .ns-report footer {margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ns-report button {font-size:15px;border:var(--hair);padding:8px}
+/* Keep the platform and ending title in frame when the shift log opens. */
+@media(min-width:676px),(max-height:450px) and (orientation:landscape){
+  .ns-report {grid-template-rows:minmax(0,1fr)}
+  .ns-report section {align-self:stretch;min-height:0;overflow-y:auto;touch-action:pan-y}
+}
 @media(max-width:675px){
   .ns-preferences {grid-template:60px 50px minmax(0,1fr)/minmax(0,1fr);height:min(606px,100%)}
   .ns-preferences header,.ns-sheet>header,.ns-party>header {padding:8px 16px;gap:8px}

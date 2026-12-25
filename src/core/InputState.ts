@@ -10,7 +10,7 @@ export const input = {
   interactQueued: false,     // 交互 / 攻击（按下一次即排队一次）
   skill1Queued: false,       // 监护者：点名
   skill2Queued: false,       // 监护者：封锁
-  route:false,ability:false, exchange:false, send:false,
+  follow:false,route:false,ability:false, exchange:false, send:false,
   vault:false, skip:false,
   pauseQueued: false,
 };
@@ -20,6 +20,7 @@ const out: Input = { mx:0, mz:0, sprint:false, interact:false, skill1:false, ski
 export function consumeInput(): Input {
   out.mx=input.mx; out.mz=input.mz; out.sprint=input.sprint;
   out.interact=input.interactQueued; out.skill1=input.skill1Queued; out.skill2=input.skill2Queued;
+  out.follow=input.follow;input.follow=false;
   out.route=input.route;input.route=false;
   out.ability=input.ability;out.exchange=input.exchange;out.send=input.send;
   input.ability=input.exchange=input.send=false;
@@ -29,9 +30,17 @@ export function consumeInput(): Input {
   return out;
 }
 
+const keys = new Set<string>();
+export function resetInput(){
+  keys.clear();
+  input.mx=input.mz=0;
+  input.sprint=input.pauseQueued=false;
+  consumeInput();
+}
+
 /** 桌面键鼠：WASD/方向键移动，Shift 奔跑，E/空格 交互，Q/1 点名，R/2 封锁，Esc 暂停 */
 export function attachKeyboard(): () => void {
-  const keys = new Set<string>();
+
   let joyActive = false;
   const sync = () => {
     let x = 0, z = 0;
@@ -42,11 +51,15 @@ export function attachKeyboard(): () => void {
     const l = Math.hypot(x, z);
     if (l > 0) { input.mx = x / l; input.mz = z / l; joyActive = true; }
     else if (joyActive) { input.mx = 0; input.mz = 0; joyActive = false; }
-    input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+
   };
   const down = (e: KeyboardEvent) => {
-    if (e.repeat||e.metaKey||e.altKey||e.ctrlKey||document.querySelector('dialog[open]')) return;
+    if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||document.querySelector('dialog[open]')) return;
+    if(e.code==='Space'&&e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible'))return;
+    if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
+    if(e.repeat)return;
     keys.add(e.code);
+    if(e.code==='KeyC')input.follow=true;
     if(e.code==='KeyB')input.route=true;
     if(e.code==='KeyX')input.ability=true;
     if(e.code==='KeyG')input.exchange=true;
@@ -57,10 +70,15 @@ export function attachKeyboard(): () => void {
     if (e.code === 'KeyQ' || e.code === 'Digit1') input.skill1Queued = true;
     if (e.code === 'KeyR' || e.code === 'Digit2') input.skill2Queued = true;
     if (e.code === 'Escape' || e.code === 'KeyP') input.pauseQueued = true;
+    if(e.key==='Shift')input.sprint=true;
     sync();
   };
-  const up = (e: KeyboardEvent) => { keys.delete(e.code); sync(); };
-  const blur = () => { keys.clear(); sync(); };
+  const up = (e: KeyboardEvent) => {
+    if(!keys.delete(e.code))return;
+    if(e.key==='Shift')input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
+    sync();
+  };
+  const blur = () => { joyActive=false;resetInput(); };
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
   window.addEventListener('blur', blur);

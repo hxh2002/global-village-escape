@@ -18,7 +18,9 @@ const GaugeFace = memo(function GaugeFace({ z0, z1 }: { z0: number; z1: number }
       <circle cx={G.cx} cy={G.cy} r={95} fill={C.coalDark} stroke={alpha(C.cream, 0.85)} strokeWidth={3} />
       <circle cx={G.cx} cy={G.cy} r={88} fill={C.paperLight} stroke={C.ink} strokeWidth={1} />
       <path d={gArc(G.r, 0, 1)} fill="none" stroke={alpha(C.ink, 0.25)} strokeWidth={10} />
-      <path d={gArc(G.r, z0, z1)} fill="none" stroke={C.warn} strokeWidth={16} />
+      <path d={gArc(G.r,z0,z1)} fill="none" stroke="#75442a" strokeWidth={22}/>
+      <path d={gArc(G.r,z0,z1)} fill="none" stroke="#ffbf37" strokeWidth={17}/>
+      <path d={gArc(G.r,(z0+z1)/2-.014,(z0+z1)/2+.014)} fill="none" stroke="#fff6d8" strokeWidth={17}/>
       {[z0, z1].map((z, i) => {
         const a = gAng(z); const [x0, y0] = gPt(G.r - 12, a); const [x1, y1] = gPt(G.r + 12, a);
         return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.ink} strokeWidth={2.5} />;
@@ -44,8 +46,9 @@ export function SkillDial({ t, z0, z1, size, needle }: {
     <svg width={size} height={size} viewBox="0 0 200 200"
       style={{ display: 'block', filter: 'drop-shadow(0 4px 7px rgba(0,0,0,0.45))' }} aria-hidden="true">
       <GaugeFace z0={z0} z1={z1} />
+      {!needle&&t>=z0&&t<=z1&&<circle cx="100" cy="100" r="96" fill="none" stroke="#ffdf7f" strokeWidth="7"/>}
       <g ref={needle} transform={needleRotation(t)}>
-        <path d="M100 21 103 100V114H97V100Z" fill={C.rustDark} />
+        <path d="M100 17 104 100V118H96V100Z" stroke="#fff3d6" strokeWidth="1.4" fill={C.rustDark} />
       </g>
       <circle cx="100" cy="100" r="8" fill={C.coal} stroke={C.cream} strokeWidth="1.5"/>
       <circle cx="100" cy="100" r="3" fill={C.paperDark}/>

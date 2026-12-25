@@ -36,6 +36,8 @@ const sectionTitle: CSSProperties = { margin: '14px 0 6px', fontSize: 13, fontWe
 
 const CONTROLS: [string, string, string][] = [
   ['移动', 'W A S D / 方向键', '拖动左下方摇杆'],
+  ['沿路线行走 / 停步', 'C', '点罗盘，手动移动可中断'],
+  ['查看新线索','N','点右上角的记录'],
   ['奔跑', '按住 Shift', '按住「奔跑」'],
   ['操作、救助、校验', 'E 或空格', '「交互」'],
   ['投出响片', 'Q', '「投响片」'],
@@ -82,14 +84,14 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
       </div>
       <h3 style={sectionTitle}>行动要点</h3>
       <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14, lineHeight: 1.8 }}>
-        <li>朝面向的空地投响片。校长若没有刚看到目标，会追查声音。靠近矮墙可消耗四分之一体力翻越，落地会发声。</li>
+        <li>移动时朝行进方向投响片，停下时朝面前投。校长若没有刚看到目标，会追查声音。靠近矮墙可消耗四分之一体力翻越，落地会发声。</li>
         <li>有人倒地或被拘束时可指派队友救援，再按一次改为自己前往。失去行动能力时可呼救。被目击入柜后立即离开可以骗校长搜空柜。</li>
         <li>三处电源任选一处，开局就能接。信号箱预开两闸，西泵房地下室暂时切断点名，广播塔会放铃。停电时可原地等候。</li>
         <li>操作设施时会出现节奏校验，指针进入黄区时再按交互。失误会发出声响。</li>
         <li>在通电的出口拉闸约12秒，闸门开启后即可撤离。</li>
-        <li>校长靠近时，静电增强，画面边缘出现预警。</li>
+        <li>校长靠近时静电增强。听到点名后，在倒计时结束前停步或躲进柜子，可以避开扫描。</li>
         <li>倒地的队友可以扶起。被拘束的队友须在倒计时结束前解救，否则将被转运。</li>
-        <li>把原件和副本都送到学校，刘老师才能让对方当面核对签名。谁能回来，也会改变清晨的对话。</li>
+        <li>把原件和副本都送到学校，刘老师既能提前打电话，也有盖章的凭据。谁能回来，也会改变清晨的对话。</li>
       </ol>
 
       <h3 style={sectionTitle}>操作</h3>
@@ -247,7 +249,7 @@ export function MainMenu(props:Props) {
       </section>
       <footer className="term-bottom">
         <span>村历 87 年　·　十月二十日</span>
-        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.2.0</span>
+        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.3.0</span>
       </footer>
     </nav>
     {tab==='wardrobe'&&<Wardrobe close={back}/>}

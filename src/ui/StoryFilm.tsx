@@ -31,6 +31,7 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
   const clock=useMemo(()=>new ShotClock(),[shot]);
   const view=useRef<ReturnType<typeof stage>>();
   const gesture=useRef<Gesture>();
+  const meter=useRef<HTMLSpanElement>(null);
   const drag=useRef(0),snap=useRef<number>();
   const voice=useRef<ReturnType<AudioEngine['speak']>>();
   const held=paused||history;
@@ -86,6 +87,10 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         const f=ease((t-snapAt)/.34);
         drag.current=released.current+(1-released.current)*f;
       }
+      if(meter.current){
+        const progress=shot.action?Math.min(1,drag.current/.61):Math.min(1,t/shot.seconds);
+        meter.current.style.transform='scaleX('+progress+')';
+      }
       view.current?.render(shot.cut,offset+t,drag.current,t-before);
       if((clock.advance(shot,last)&&!voice.current?.speaking)||(snapAt!==undefined&&drag.current>=1)){setIndex(index+1);return}
       frame=requestAnimationFrame(tick);
@@ -140,7 +145,7 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         if(e.pointerId!==gesture.current?.id)return;
         if(!paused&&drag.current>.61)go();else clear();
       }}
-      onPointerCancel={clear}/>}
+      onLostPointerCapture={clear} onPointerCancel={clear}/>}
     <header className="ns-row">
       <div className="ns-slate"><span>{shot.place}</span>
         <span className="ns-frames" aria-label={'第'+(index+1)+'幕，共'+reel.length+'幕'}>{reel.map((_,j)=><i key={j} className={j<=index?'lit':''}/>)}</span>
@@ -160,10 +165,11 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         <p>{shot.text}</p>
       </div>
       <div className="ns-next">
-        {helpText&&!paused&&<small>{help?'也可点击按钮':helpText}</small>}
+        {helpText&&!paused&&<small>{help?'也可按 E 或点按钮':helpText}</small>}
         <button className={shot.action?'ns-action':'ns-text'} disabled={!renderer}
           onClick={paused?()=>pause(false):go}>
           {paused?'继续':shot.action??(last?kind==='opening'?'商量分工':kind==='wire'?'核对回执':'查看结案':'下一幕')}
+          {!last&&<span key={index} className="nc-meter" aria-hidden ref={meter}/>}
           <Mark name="arrow" size={20}/>
         </button>
       </div>

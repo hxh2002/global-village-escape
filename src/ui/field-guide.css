@@ -146,8 +146,6 @@ button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;tex
   .fg-hand .fg-commands {gap:3px}
   .fg-hand .fg-cmd {padding:3px 7px;font-size:12px}
   .fg-hand .fg-cmd svg {display:none}
-  .fg-people {--roster:122px}
-  .fg-hud {--roster:122px}
   .fg-crew .fg-you i {height:1px}
   .fg-crew>div {padding:1px 4px}
   .fg-crew {padding-block:0}
@@ -156,7 +154,6 @@ button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;tex
 }
 @media(max-width:370px) {
   .fg-destination {font-size:10px}
-  .fg-crew>div {flex-wrap:wrap}
   .fg-board {padding-inline:6px}
   .fg-help {padding-inline:5px}
   .fg-hud .fg-hand .fg-cmd {min-width:52px;padding-inline:5px}
@@ -165,6 +162,7 @@ button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;tex
 
 .fg-crew .ns-face {width:32px;border-radius:50%;background-image:url('../art/plates/crew-small.webp')}
 .fg-crew>div {padding:3px 7px;gap:6px}
+.fg-crew>div>span {white-space:nowrap}
 .fg-crew>div:not([data-state=healthy]) .ns-face {filter:grayscale(.65)}
 .fg-crew>div[data-state=removed] .ns-face {opacity:.65}
 .fg-crew small {display:flex;align-items:center;gap:3px}
@@ -172,31 +170,23 @@ button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;tex
 @media(max-width:780px),(max-height:540px){
   .fg-crew .ns-face {width:24px}
   .fg-crew>div {padding:3px 4px;gap:4px}
-  .fg-crew small svg {display:none}
-  .fg-crew [data-state=healthy] small {font-size:0;gap:0}
-  .fg-crew .fg-you[data-state=healthy] small svg {display:block}
-  .fg-crew>div>span {min-width:0}
-  .fg-crew>div>span>svg {position:absolute;left:1px;top:0;filter:drop-shadow(0 0 2px #000)}
-  .fg-crew>div:not([data-state=healthy]) {align-items:center;flex-wrap:wrap}
   .fg-crew em {display:none}
+  .fg-crew>div>span>svg {position:absolute;left:1px;top:0;filter:drop-shadow(0 0 2px #000)}
+  .fg-crew small {font-size:11px;line-height:1.25;margin-left:0}
+  .fg-crew>div {display:grid;grid-template-columns:26px 1fr;gap:0 5px;font-size:12px;line-height:1.3}
+  .fg-crew>div .ns-face {grid-row:1/3}
 }
 @media(max-height:450px) and (orientation:landscape) {
-  .fg-crew .ns-face {width:17px}
-  .fg-crew>div {padding-block:2px}
-}
-@media(max-width:370px) {
-  .fg-crew .ns-face {width:21px}
-  .fg-crew>div {flex-wrap:nowrap}
-  .fg-crew>div>span {min-width:0;line-height:1.15}
+  .fg-crew>div {display:flex;min-height:23px;gap:3px;font-size:11px}
+  .fg-crew small {margin-left:auto;font-size:10px}
+  .fg-hud .fg-crew>div .ns-face {width:16px}
+  .fg-people,.fg-hud {--roster:144px}
 }
 .fg-map {pointer-events:auto;color:var(--gold);font:inherit;display:flex;gap:8px;align-items:center;justify-content:center;background:#04162685;width:100%;min-height:42px;cursor:pointer;border:0;border-top:var(--line)}
 .fg-map:hover {background:#3b4751}
-@media(min-width:781px) and (min-height:541px){.fg-hud{--roster:194px}}
+@media(min-width:781px) and (min-height:541px){.fg-hud{--roster:202px}}
 @media(max-width:780px),(max-height:540px){
   .fg-map{min-height:34px}
-  .fg-crew>div:not(.fg-you)[data-state=healthy] small {font-size:10px;display:block;max-width:42px;overflow:hidden;text-overflow:ellipsis}
-  .fg-crew>div:not(.fg-you)[data-state=healthy] small svg{display:none}
-  .fg-crew>div:not(.fg-you)>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 }
 .fg-files{display:flex;position:relative;z-index:2}
 .fg-files .fg-map{gap:5px;flex:1;padding:0;min-height:44px}
@@ -230,4 +220,105 @@ button.fg-goal:hover,button.fg-goal:focus-visible {text-decoration:underline;tex
   .fg-investigation>div b {font-size:12px;letter-spacing:0}
   .fg-investigation+.fg-content .fg-goal{font-size:13px}
   .fg-investigation li {gap:1px}
+}
+
+/* 铜边搪瓷表盘。命令按键留下底边，按下时落到背板上。 */
+.fg-hud {--glass:linear-gradient(118deg,#061624ed,#0c2839e8);--brim:#f5c98880}
+.fg-people,.fg-board,.fg-help,.fg-alert,.fg-line {
+  background:var(--glass);box-shadow:0 8px 24px #01071140,inset 0 1px #fff2cd19
+}
+.fg-people,.fg-board {border:1px solid var(--brim);border-radius:3px}
+.fg-board {border-top:2px solid #f7c988}
+.fg-time {background:linear-gradient(100deg,#213f4b80,#071b28a8)}
+.fg-time[data-urgent=true]{background:linear-gradient(90deg,#80321ca8,transparent)}
+.fg-time time {font-weight:600}
+.fg-crew {padding:3px 1px 0}
+.fg-crew>div {padding-block:4px}
+.fg-crew .fg-you {background:linear-gradient(90deg,#b9793642,transparent);color:var(--gold)!important}
+.fg-crew i {transition:width .1s linear;height:2px}
+.fg-files .fg-map {color:#ffdfac;font-weight:600}
+.fg-files .fg-map:active {background:#ffcf8840}
+.fg-investigation li {border:0;background:#0a111b77;padding:3px 0;border-radius:2px}
+.fg-investigation [aria-current] {box-shadow:inset 0 -2px #efbb76;background:#c0833436}
+.fg-investigation [data-done=true] {background:#6cd6c31c}
+.fg-investigation>div span {font-family:var(--sans);white-space:nowrap}
+.fg-mission button.fg-goal {display:flex;align-items:center;gap:7px;line-height:1.45}
+.fg-goal small {font:500 11px/1.6 var(--sans);border:1px solid var(--brim);border-radius:3px;padding:0 4px}
+.fg-mission .fg-follow {pointer-events:auto;display:grid;justify-items:center;padding:0;gap:1px;color:var(--gold)}
+.fg-follow small {font:600 11px/1.4 var(--sans);white-space:nowrap}
+.fg-follow[aria-pressed=true] small {color:var(--aqua)}
+.fg-follow[aria-pressed=true] svg,.fg-follow:hover svg {filter:drop-shadow(0 0 5px #73d8e2a3)}
+.fg-follow[aria-pressed=true] svg circle:first-child {stroke:var(--aqua);stroke-width:3}
+.fg-pin {color:var(--aqua);padding:6px}
+.fg-content {min-height:64px}
+.fg-destination b {font-size:14px}
+.fg-work {justify-content:space-between;gap:4px;background:none;padding:9px 0 12px}
+.fg-work b {font-weight:500}
+.fg-work span {font:600 15px/1.4 Menlo,monospace}
+.fg-work:before,.fg-work i {height:5px;position:absolute;bottom:0;left:0;border-radius:1px}
+.fg-work:before {content:'';width:100%;background:#010c15}
+.fg-work i {background:linear-gradient(90deg,#b47636,#ffca79 88%,#fffad8);box-shadow:0 0 6px #ffb96875}
+.fg-alert,.fg-line,.fg-help {border-radius:2px}
+.fg-hud .fg-cmd,.fg-hud .fg-press,.fg-mission button.fg-prompt,.fg-mission .fg-pending {
+  display:flex;align-items:center;gap:8px;pointer-events:auto;justify-content:center;
+  box-shadow:0 3px #03101b,0 5px 12px #0006,inset 0 0 0 2px #08152275;
+  font-weight:600;letter-spacing:.035em;border-radius:3px
+}
+.fg-hud .fg-cmd {background:linear-gradient(#153747f7,#0a1c2bfa);border:1px solid #d4b57faa}
+.fg-hud .fg-cmd:active,.fg-mission button.fg-prompt:active,.fg-hud .fg-press:active {transform:translateY(3px);box-shadow:inset 0 2px 5px #0008}
+.fg-hud .fg-cmd[data-code=R],.fg-mission button.fg-prompt {color:#ffdb9d;background:#442b1be0;border:1px solid #ffa850}
+.fg-hud .fg-press,.fg-mission .fg-pending,.fg-hud .fg-cmd:is([data-code=T],[data-code=V]) {
+  background:linear-gradient(115deg,#eeb670,#ffe1a0,#f2bf72);color:#281e18;text-shadow:none;
+  border:1px solid #ffe2a9
+}
+.fg-hud .fg-press {position:absolute;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;
+  translate:-50%;padding:7px 18px;font-size:16px;min-width:166px;font-family:var(--serif)}
+.fg-hud :is(.fg-press,.fg-pending,[data-code=T],[data-code=V]) kbd {color:inherit;border-color:#8f693a}
+.fg-hud .fg-cmd:is([data-code=T],[data-code=V]) svg {color:inherit}
+.fg-mission button.fg-prompt {width:100%}
+.fg-orb[data-ready=true]{outline:2px solid #fff7d2;outline-offset:4px}
+.fg-orb[data-ready=false]:not(:active){filter:saturate(.46);opacity:.8}
+.fg-orb:active {scale:.94}
+.fg-proof {position:absolute;left:100%;margin-left:5px}
+.fg-hud .fg-proof button {padding-inline:8px}
+.fg-hud[data-control=touch] .fg-proof kbd {display:none}
+.fg-stick {transition:opacity .15s}
+.fg-tools:has(.fg-commands:empty){display:none}
+@media(max-width:780px),(max-height:540px){
+  .fg-crew>div{padding-block:2px}
+  .fg-board{padding:7px 9px}
+  .fg-hud .fg-cmd{gap:4px;letter-spacing:0}
+  .fg-goal small{font-size:10px;padding:0 2px;letter-spacing:0}
+  .fg-content{min-height:54px;gap:4px}
+  .fg-destination b{font-size:12px}
+  .fg-work{padding:6px 0 9px}
+  .fg-paper{font-size:11px}
+}
+@media(max-height:440px),(max-width:370px){
+  .fg-board{padding:4px 6px}
+  .fg-follow small{font-size:10px}
+  .fg-goal small {display:none}
+  .fg-investigation li{padding:1px 0}
+  .fg-hud .fg-prompt{font-size:11px;margin-top:3px}
+}
+@media(max-height:440px) and (orientation:landscape){
+  .fg-investigation ol,.fg-help div+div{display:none}
+  .fg-mission {width:216px}
+  .fg-hud .fg-paper{padding-top:2px;margin-top:2px}
+  .fg-hud .fg-commands{gap:5px}
+  .fg-help,.fg-alert,.fg-line{font-size:11px}
+  .fg-content{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  .fg-stick,.fg-crew i,.fg-hud button{transition:none}
+}
+@media(max-width:780px),(max-height:540px){
+  .fg-hud .fg-crew small svg {display:none}
+  .fg-hud .fg-follow {min-width:44px}
+}
+@media(max-height:380px) and (orientation:landscape){
+  .fg-hud .fg-crew>div{min-height:20px;padding-block:1px}
+  .fg-until{display:none}
+  .fg-hud .fg-crew {padding-block:1px}
+  .fg-hud .fg-alert,.fg-hud .fg-line {max-height:46px;overflow:hidden}
 }

@@ -1,5 +1,6 @@
 import { GameLogic, type GameEvent, type Input } from './GameLogic';
-import { createSkillCheck } from './SkillCheck';
+import { Approach, stride } from './Handling';
+import { createSkillCheck, inBand } from './SkillCheck';
 import { findPath, hasLineOfSight, resolveCollision } from '../world/MapData';
 
 export const routes = [
@@ -17,6 +18,7 @@ export class FieldRun {
   note = '';
   bearing = 0;
   distance = 0;
+  private approach = new Approach();
   private refresh = 0;
   private step = 0;
   private messageUntil = 0;
@@ -32,6 +34,8 @@ export class FieldRun {
     s.threat = 0;
     this.guide();
   }
+
+  releaseControls(){this.approach.clear()}
 
   get target() {
     const s = this.state;
@@ -68,8 +72,12 @@ export class FieldRun {
       if(s.time-this.openedAt>1.4)s.phase='ended';
       return;
     }
-    const walk=Math.hypot(input.mx,input.mz)>.1;
-    const run=walk && input.sprint && u.stamina>.04;
+    const near=()=>hasLineOfSight(u.x,u.z,t.x,t.z)&&Math.hypot(t.x-u.x,t.z-u.z)<('workers' in t?1.5:2);
+    const busy=u.action==='work'||u.action==='lever';
+    const moving=this.approach.step(input,dt,busy);
+    const start=!busy&&near()&&this.approach.accept(input);
+    const walk=moving&&!start;
+    const run=walk && input.sprint && stride(input)>.64 && u.stamina>.04;
     u.stamina=Math.max(0,Math.min(1,u.stamina+dt*(run?-.22:walk?.12:.15)));
     u.speedNow=0;
     if(walk) {
@@ -77,7 +85,7 @@ export class FieldRun {
       s.skillCheck=null;
       t.progress=u.actionProgress=0;
       if('workers' in t)t.workers=0;
-      const d=dt*(run?4.8:3.6);
+      const d=dt*(run?4.8:3.6)*stride(input)/Math.hypot(input.mx,input.mz);
       const [x,z]=resolveCollision(u.x+d*input.mx,u.z+d*input.mz);
       u.speedNow=Math.hypot(x-u.x,z-u.z)/dt;
       u.x=x; u.z=z;
@@ -90,11 +98,10 @@ export class FieldRun {
       }
     } else if(u.action==='walk'||u.action==='run')u.action='idle';
 
-    const near=hasLineOfSight(u.x,u.z,t.x,t.z)&&Math.hypot(t.x-u.x,t.z-u.z)<('workers' in t?1.5:2);
     s.prompt=null;
-    if(!walk && u.action==='idle' && near) {
+    if(!busy && near()) {
       s.prompt='workers' in t?'开始校验':'拉闸 · 实习 3 秒';
-      if(input.interact) {
+      if(start) {
         u.rot=Math.atan2(t.x-u.x,t.z-u.z);
         s.prompt=null;
         if('workers' in t) {
@@ -105,10 +112,10 @@ export class FieldRun {
       }
     } else if(s.skillCheck && 'workers' in t) {
       const sc=s.skillCheck;
-      sc.t+=dt/sc.dur;
+      if(!input.interact)sc.t+=dt/sc.dur;
       t.progress=Math.min(.96,sc.t);
       if(input.interact || sc.t>1) {
-        const ok=sc.t>=sc.z0 && sc.t<=sc.z1;
+        const ok=inBand(sc);
         this.events.push({type:'skillResult',ok});
         s.skillCheck=null; u.action='idle'; t.workers=0;
         if(ok) {
