@@ -1,5 +1,8 @@
+import type { FirstJob } from './CaseNotes';
+import {canSee,observer} from './Sight';
+import { elevation } from '../world/Levels';
 import { finds, telegram } from './NightShift';
-import { type Inquiry, type Investigator, type Relay, newInquiry, crew, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
+import { type Inquiry, type Investigator, type Relay, newInquiry, crew, jobs, currentTask, advanceGrid, objectives, relays, bypass, exchangePartner, withinReach, sendPossible } from './Inquiry';
 import { departed, mobile, needsHelp, range, landing, approachingWall, soundTarget, type Order, type Jump, type Point } from './Pursuit';
 import { createSkillCheck } from './SkillCheck';
 /**
@@ -48,12 +51,13 @@ export interface Unit {
   stamina: number;        // 0–1
   revealed: number;       // 被「点名」标记剩余秒
   visible: boolean;       // 对本地玩家是否可见（服务器可见性规则的单机版）
+  assignment?:string;
   isLocal: boolean;
 }
 
 export interface TaskPoint {
   id: string; label: string; x: number; z: number; rot: number;
-  progress: number; done: boolean; workers: number; lockedFor: number;
+  active?:number; progress: number; done: boolean; workers: number; lockedFor: number;
 }
 export interface ExitPoint {
   id: string; label: string; x: number; z: number;
@@ -94,7 +98,7 @@ export type GameEvent =
   | { type: 'lockerOpen'; lockerId: string };
 
 export interface Input {
-  route?:boolean; ability?:boolean; exchange?:boolean; send?:boolean;
+  point?:string; route?:boolean; ability?:boolean; exchange?:boolean; send?:boolean;
   vault?:boolean; skip?:boolean;
   mx: number; mz: number;      // 归一化移动向量（屏幕上方 = -z）
   sprint: boolean;
@@ -166,10 +170,13 @@ interface Internal extends Unit {
 }
 
 const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+const clear=(a:Point,b:Point)=>hasLineOfSight(a.x,a.z,b.x,b.z);
 const angTo = (ax: number, az: number, bx: number, bz: number) => Math.atan2(bx - ax, bz - az);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function surfaceAt(x: number, z: number): Surface {
+  const floor=elevation(x,z);
+  if(floor)return floor<0?'metal':'wood';
   if (x > PLATFORM.x0 && x < PLATFORM.x1 && z > PLATFORM.z0 && z < PLATFORM.z1) return 'wood';
   if (z < -24) return 'metal';
   return 'gravel';
@@ -199,6 +206,8 @@ export class GameLogic {
   private outcome: Outcome | null = null;
   private events: GameEvent[] = [];
   private powered = false;
+  private reservedUntil=38;
+  private reservedId='task_4';
   private skillCheck: SkillCheck | null = null;
   private nextCheck = 5;
   private scanCd = 6;
@@ -225,6 +234,7 @@ export class GameLogic {
     CIV_SPAWNS.forEach(([x, z], i) => this.units.push(this.mkUnit(`civ_${i}`, 'civilian', NAMES[i], i, x, z)));
     this.units.push(this.mkUnit('custodian', 'custodian', '校长', 4, CUSTODIAN_SPAWN[0], CUSTODIAN_SPAWN[1]));
     for (const u of this.units) u.isLocal = u.id === this.localId;
+    this.updateVisibility();
   }
 
   private mkUnit(id: string, role: Role, name: string, charIndex: number, x: number, z: number): Internal {
@@ -242,6 +252,12 @@ export class GameLogic {
   private rngSafe() { return this.rng ? this.rng() : Math.random(); }
 
   // ── 公共接口 ──────────────────────────────────────────────────────
+  chooseFirstJob(job:FirstJob){
+    if(!this.inquiry||this.time>0)return;
+    this.reservedId=job;
+    this.inquiry.destination=job;
+  }
+
   drainEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
 
   get custodian(): Internal { return this.units[this.units.length - 1]; }
@@ -303,10 +319,17 @@ export class GameLogic {
       const holder=this.unit(this.inquiry.holder)!;
       if(departed(holder)){
         this.inquiry.paper=holder.state==='escaped'?'safe':'lost';
-        this.tell(holder.state==='escaped'?'原件已带出转运站':'原件被扣留');
-        this.inquiry.holder=null;this.inquiry.call=null;
+        const result=holder.state==='escaped'?holder.name+'带出了交接单':holder.name+'被带走，交接单被扣';
+        this.note(result,this.inquiry.sent?'学校还留着电报。':holder.state==='escaped'?'原件能交给刘老师了。':'学校没收到电报。');
+        this.tell(result);
+        this.inquiry.holder=null;this.inquiry.call=null;this.inquiry.dispatch=false;
       }
     }
+  }
+
+  private note(title:string,detail:string){
+    const c=this.inquiry;
+    if(c)c.log=[...c.log.slice(-23),{at:this.time,title,detail}];
   }
 
   private tell(text:string,duration=2.8){
@@ -332,13 +355,14 @@ export class GameLogic {
       const say=(text:string,cue:'note'|'school'|'power'|'radio')=>{
         c.caption=text;c.captionLeft=3.8;this.emit({type:'chime',cue});
       };
-      if(off<=0&&c.outage>0)say('站务广播　“切换线路，请勿离开工位。”','power');
+      if(off<=0&&c.outage>0)say('站务广播　“切换线路，八秒后恢复供电。”','power');
       else if(off>0&&!c.outage)say('站务广播　“供电恢复。”','radio');
-      else if(this.time>=1.6&&this.time-dt<1.6)say('站务广播　“末班客车已发出。明晨七时开门。”','radio');
+      else if(this.time>=1.6&&this.time-dt<1.6)say('站务广播　“十点封站。请把旧单据装车，随夜班车送走。”','radio');
+      else if(this.time>=420&&this.time-dt<420)say('站务广播　“还有一分钟封站，请尽快离开。”','radio');
       else if(mobile(me)&&!c.caption){
         const i=finds.findIndex((p,j)=>!(c.finds & (1<<j)) && range(p,me)<3.4 &&
           hasLineOfSight(me.x,me.z,p.x,p.z));
-        if(i>=0){c.finds|=1<<i;say('拾记 · '+finds[i].name+'　已收进证据册','note')}
+        if(i>=0){c.finds|=1<<i;say(finds[i].name+'　'+finds[i].text,'note');c.captionLeft=7}
       }
     }
     if(c.relay==='task_5'&&Math.floor(last/5)>Math.floor(c.relayTime/5)){
@@ -373,6 +397,7 @@ export class GameLogic {
     if(c.paper!=='held')return;
     const friend=exchangePartner(c,u,this.civs);
     if(!friend){this.tell('暂时没有可交接的同伴');return}
+    c.dispatch=false;
     if(!withinReach(friend,u)){
       c.call=friend.id;c.callLeft=16;
       this.unit(friend.id)!.think=0;
@@ -382,20 +407,29 @@ export class GameLogic {
     c.holder=c.holder===u.id?friend.id:u.id;
     this.emit({type:'passPaper',from,to:c.holder});
     c.handoffs++;c.call=null;c.callLeft=0;
-    this.tell('原件已交给'+this.unit(c.holder)!.name);
+    this.tell('交接单已交给'+this.unit(c.holder)!.name);
+    this.note('转交原件',this.unit(from)!.name+'把交接单交给了'+this.unit(c.holder)!.name+'。');
     this.emit({type:'skillResult',ok:true});
   }
 
   private collect(t:TaskPoint,c:Inquiry){
-    if(t.id==='task_4')this.tell('周三客车没有刘先生 · 去仓库查周五的货车',4);
+    const workers=this.civs.filter(u=>u.action==='work' && this.actionTarget.get(u.id)===t.id && mobile(u)&&range(u,t)<2);
+    const witness=workers.find(u=>u.isLocal)??workers[0];
+    const who=witness?.name??'同伴';
+    const detail:Record<string,string>={
+      task_4:'查完周三的客车名单，没找到刘建平。',
+      task_1:'找到了刘建平签过名的交接单，车号是 '+telegram.number+'。',
+      task_0:'两封电报对上了。南岸签收过，本站又要求撤下回执。出口已放行。'
+    };
+    this.note(who+' · '+t.label,detail[t.id]??relays[t.id as Relay]);
+    if(t.id==='task_4')this.tell(who+'　“二十八个名字，我数了两遍。没有刘建平。”',5);
     if(t.id==='task_1'){
       c.paper='held';
-      const workers=this.civs.filter(u=>this.actionTarget.get(u.id)===t.id && !departed(u)&&range(u,t)<2);
-      c.holder=(workers.find(u=>u.isLocal)??workers[0])?.id??null;
+      c.holder=witness?.id??null;
       if(!c.holder)c.paper='lost';
-      this.tell(`拿到临运单 ${telegram.number} · 去电报所核对签收`,4);
+      this.tell(`${who}　“${telegram.number} 次货车。建平在随车栏签了字！”`,5);
     }
-    if(t.id==='task_0')this.tell('南岸签收已核对 · 可发给学校或带原件离开',5);
+    if(t.id==='task_0')this.tell('电报所已放行。南岸的签收记录被撤了。',5);
     if(t.id in relays){
       c.relay=t.id as Relay;
       c.relayTime=c.relay==='task_3'?45:c.relay==='task_5'?20:0;
@@ -403,7 +437,10 @@ export class GameLogic {
       if(c.relay==='task_5')this.clank(t,'decoy',65);
       this.tell(relays[c.relay],4);
     }
-    for(const u of this.civs){u.think=0;u.goal=''}
+    if(t.id===c.destination || (c.destination && c.destination in relays && c.relay))c.destination=null;
+    if(this.tasks[1].done&&this.tasks[4].done&&!this.tasks[0].done&&(t.id==='task_1'||t.id==='task_4'))
+      {this.reservedUntil=this.time+24;this.reservedId='task_0'}
+    for(const u of this.civs)u.think=0;
   }
 
   private giveOrder(me:Internal){
@@ -457,18 +494,35 @@ export class GameLogic {
         return;
       }
       if(this.inquiry && mobile(u)){
-        if(inp.route&&!this.powered&&this.tasks[0].done){
-          const c=this.inquiry;
-          const ids=Object.keys(relays) as Relay[];
-          c.destination=ids[(ids.indexOf(c.destination??'task_5')+1)%ids.length];
-          this.tell('路线 · '+relays[c.destination]);
+        if((inp.route||inp.point)&&!this.powered){
+          const c=this.inquiry,options=objectives(this.tasks);
+          const next=inp.point?options.find(t=>t.id===inp.point):
+            options[(options.indexOf(currentTask(this.tasks,c))+1)%options.length];
+          if(next){
+            c.destination=next.id;
+            this.reservedUntil=this.time+26;this.reservedId=next.id;
+            this.tell('我去'+next.label);
+            for(const f of this.civs)f.think=0;
+          }
         }
         if(inp.ability)this.ability(u,this.inquiry);
         if(inp.exchange&&!this.isBusy(u))this.exchange(u,this.inquiry);
-        if(inp.send&&!moving&&!this.isBusy(u)&&sendPossible(this.inquiry,u,this.tasks[0])){
+        const c=this.inquiry;
+        if(inp.send&&moving&&c.holder&&!c.sent)this.tell('先停下，再按发报键');
+        if(inp.send&&!moving&&!this.isBusy(u)&&c.holder&&this.tasks[0].done&&!c.sent){
+          if(!c.dispatch&&!mobile(this.unit(c.holder)!)){
+            this.tell('先等拿着交接单的同伴脱险');
+          }else if(!sendPossible(c,u,this.tasks[0])){
+            c.dispatch=!c.dispatch;c.call=null;
+            const courier=this.unit(c.holder)!;
+            courier.think=0;
+            this.tell(!c.dispatch?'取消发报，带原件离开':courier===u?'到电报机旁停下，按发报键':courier.name+'去电报所发副本');
+          }else{
+          c.dispatch=false;
           this.beginAction(u,'send','task_0');
           u.rot=angTo(u.x,u.z,this.tasks[0].x,this.tasks[0].z);
           this.tell('发送副本 · 移动将中断');
+          }
         }
       }
       if(mobile(u) && !this.isBusy(u)){
@@ -551,24 +605,24 @@ export class GameLogic {
     // 救援拘束中的队友
     for (const o of this.civs) {
       if (o === u || o.state !== 'restrained') continue;
-      if (dist(u.x, u.z, o.x, o.z) < INTERACT_R + 0.4) return { label: `解救 ${o.name}`, start: () => this.beginAction(u, 'rescue', o.id) };
+      if (clear(u,o) && dist(u.x, u.z, o.x, o.z) < INTERACT_R + 0.4) return { label: `解救 ${o.name}`, start: () => this.beginAction(u, 'rescue', o.id) };
     }
     for (const o of this.civs) {
       if (o === u || (o.state !== 'down' && o.state !== 'injured')) continue;
-      if (dist(u.x, u.z, o.x, o.z) < INTERACT_R) return { label: o.state === 'down' ? `扶起 ${o.name}` : `包扎 ${o.name}`, start: () => this.beginAction(u, 'heal', o.id) };
+      if (clear(u,o) && dist(u.x, u.z, o.x, o.z) < INTERACT_R) return { label: o.state === 'down' ? `扶起 ${o.name}` : `包扎 ${o.name}`, start: () => this.beginAction(u, 'heal', o.id) };
     }
     if (this.powered) for (const e of this.exits) {
       if (!e.open && dist(u.x, u.z, e.x, e.z) < INTERACT_R + 0.5) return { label: `拉闸 · ${e.label}`, start: () => this.beginAction(u, 'lever', e.id) };
     }
     for (const t of this.tasks) {
-      if (t.done || dist(u.x, u.z, t.x, t.z) > INTERACT_R) continue;
+      if (t.done || dist(u.x, u.z, t.x, t.z) > INTERACT_R || !clear(u,t)) continue;
       if(this.inquiry&&!objectives(this.tasks).includes(t))continue;
       if(this.inquiry?.outage&&!bypass(this.inquiry))return {label:'停电 · 等待复电',start:()=>{}};
       if (t.lockedFor > 0) return { label: `${t.label}（已被封锁）`, start: () => {} };
-      return { label: `操作 · ${t.label}`, start: () => this.beginAction(u, 'work', t.id) };
+      return { label: this.inquiry?jobs[t.id]:`操作 · ${t.label}`, start: () => this.beginAction(u, 'work', t.id) };
     }
     for (const l of this.lockers) {
-      if (!l.occupant && dist(u.x, u.z, l.x, l.z) < 1.2) return { label: '躲进储物柜', start: () => this.enterLocker(u, l.id) };
+      if (!l.occupant && clear(u,l) && dist(u.x, u.z, l.x, l.z) < 1.2) return { label: '躲进储物柜', start: () => this.enterLocker(u, l.id) };
     }
     return null;
   }
@@ -590,15 +644,16 @@ export class GameLogic {
       const c=this.inquiry,t=this.tasks[0];
       if(!sendPossible(c,u,t)){u.action='idle';return}
       const step=Math.floor(u.actionProgress*5);
-      u.actionProgress+=dt/(c.actor===1?4:6);
+      u.actionProgress+=dt/(u.charIndex===1?4:6);
       if(Math.floor(u.actionProgress*5)>step){
         this.emit({type:'taskTick',id:t.id});
         this.trace(t,42);
       }
       if(u.actionProgress>=1){
-        c.sent=true;u.action='idle';u.actionProgress=0;
+        c.sent=true;c.dispatch=false;u.action='idle';u.actionProgress=0;
         this.emit({type:'taskDone',taskId:t.id,x:t.x,z:t.z});
-        this.tell('学校值班室 · 已收到副本',4);
+        this.note(u.name+' · 发报成功','学校已抄收车次和南岸的地址。即使交接单被扣，刘老师也有线索了。');
+        this.tell('学校值班室　“抄好了，刘老师就在旁边。你们快回来。”',5);
       }
       return;
     }
@@ -627,11 +682,11 @@ export class GameLogic {
     }
     const o = this.unit(target);
     if (u.action === 'rescue') {
-      if (!o || o.state !== 'restrained' || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.7) { u.action = 'idle'; return; }
+      if (!o || !clear(u,o) || o.state !== 'restrained' || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.7) { u.action = 'idle'; return; }
       u.actionProgress += dt / RESCUE_TIME;
-      if (u.actionProgress >= 1) { this.freeFromPost(o); o.state = 'injured'; o.protect = 4; o.burst = 2; this.stats.rescues++; this.emit({ type: 'rescued', id: o.id }); u.action = 'idle'; }
+      if (u.actionProgress >= 1) { this.freeFromPost(o); o.state = 'injured'; o.protect = 4; o.burst = 2; this.stats.rescues++; this.note('脱险',u.name+'从登记处救下了'+o.name+'。'); this.emit({ type: 'rescued', id: o.id }); u.action = 'idle'; }
     } else if (u.action === 'heal') {
-      if (!o || (o.state !== 'down' && o.state !== 'injured') || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.4) { u.action = 'idle'; return; }
+      if (!o || !clear(u,o) || (o.state !== 'down' && o.state !== 'injured') || dist(u.x, u.z, o.x, o.z) > INTERACT_R + 0.4) { u.action = 'idle'; return; }
       u.actionProgress += dt / (o.state === 'down' ? HEAL_TIME : HEAL_TIME * 1.4);
       if(o.state==='down')o.actionProgress = u.actionProgress;
       if (u.actionProgress >= 1) {
@@ -644,7 +699,10 @@ export class GameLogic {
       if (!e || e.open || dist(u.x, u.z, e.x, e.z) > INTERACT_R + 0.8) { u.action = 'idle'; return; }
       e.progress = Math.min(1, e.progress + dt * (u.isLocal&&this.inquiry&&bypass(this.inquiry)?2:1) / GATE_TIME);
       u.actionProgress = e.progress;
-      if (e.progress >= 1) { e.open = true; this.emit({ type: 'gateOpen', exitId: e.id }); this.noise(e.x, e.z, 30); u.action = 'idle'; }
+      if (e.progress >= 1) {
+        this.note(u.name+'拉开了'+e.label,'走到开着的闸口就能离开。');
+        if(this.inquiry)this.tell(e.label+'开了，快走！');
+        e.open = true; this.emit({ type: 'gateOpen', exitId: e.id }); this.noise(e.x, e.z, 30); u.action = 'idle'; }
     }
   }
 
@@ -655,7 +713,10 @@ export class GameLogic {
     const t = this.tasks.find(t => t.id === target);
     if (!t) return;
     if (ok) t.progress = Math.min(0.999, t.progress + 0.03);
-    else { t.progress = Math.max(0, t.progress - 0.06); this.trace(t,24); }
+    else {
+      t.progress = Math.max(0, t.progress - 0.06); this.trace(t,24);
+      if(this.inquiry)this.tell(this.inquiry.actor===1&&this.inquiry.effect?'校验失误，响声已转到广播塔':'校验失误，响声可能引来校长');
+    }
   }
 
   private noise(x: number, z: number, strength: number) {
@@ -690,9 +751,9 @@ export class GameLogic {
         return { label: '登记拘束', start: () => { u.action = 'place'; u.timer = PLACE_TIME; this.actionTarget.set(u.id, p.id); } };
       return null;
     }
-    for (const c of this.civs) if (c.state === 'down' && dist(u.x, u.z, c.x, c.z) < 1.5)
+    for (const c of this.civs) if (c.state === 'down' && clear(u,c) && dist(u.x, u.z, c.x, c.z) < 1.5)
       return { label: `带走 ${c.name}`, start: () => { u.action = 'pickup'; u.timer = PICKUP_TIME; this.actionTarget.set(u.id, c.id); } };
-    for (const l of this.lockers) if (dist(u.x, u.z, l.x, l.z) < 1.4)
+    for (const l of this.lockers) if (clear(u,l) && dist(u.x, u.z, l.x, l.z) < 1.4)
       return { label: '检查储物柜', start: () => { u.action = 'search'; u.timer = 0.9; this.actionTarget.set(u.id, l.id); u.rot = angTo(u.x, u.z, l.x, l.z); } };
     return null;
   }
@@ -714,7 +775,7 @@ export class GameLogic {
     for (const c of this.civs) {
       if ((c.state !== 'healthy' && c.state !== 'injured') || c.hidden || c.protect > 0) continue;
       const d = dist(u.x, u.z, c.x, c.z);
-      if (d > SWING_RANGE) continue;
+      if (d > SWING_RANGE || !clear(u,c)) continue;
       const da = Math.abs(wrap(angTo(u.x, u.z, c.x, c.z) - u.rot));
       if (da < 1.0 || d < 0.7) { hit = c; break; }
     }
@@ -742,7 +803,7 @@ export class GameLogic {
     const target = this.actionTarget.get(u.id) ?? null;
     if (u.action === 'pickup') {
       const c = this.unit(target);
-      if (c && c.state === 'down' && dist(u.x, u.z, c.x, c.z) < 2) {
+      if (c && c.state === 'down' && clear(u,c) && dist(u.x, u.z, c.x, c.z) < 2) {
         c.state = 'carried'; c.carriedBy = u.id; u.carrying = c.id; c.action = 'struggle'; c.actionProgress = 0; u.carryTime = 0;
         this.emit({ type: 'pickup', id: c.id });
       }
@@ -756,6 +817,10 @@ export class GameLogic {
         c.x = p.x; c.z = p.z + 0.35; c.rot = 0; c.action = 'idle';
         this.emit({ type: 'restrained', id: c.id, postId: p.id });
         if (c.restraintCount >= 3) this.removeCiv(c);
+        else if(this.inquiry){
+          this.note('校长扣住了'+c.name,'被送走前，还有机会从登记处把人救下来。');
+          this.tell(c.isLocal?'被扣在登记处，快呼救！':c.name+'被扣在登记处。可以派人救援。',4);
+        }
       }
     } else if (u.action === 'search') {
       const l = this.lockers.find(l => l.id === target);
@@ -811,7 +876,7 @@ export class GameLogic {
     if (this.lockCd > 0 || (this.inquiry&&bypass(this.inquiry))) return;
     let best: TaskPoint | null = null, bd = LOCK_R;
     for (const t of this.tasks) {
-      if (t.done) continue;
+      if (t.done || (this.inquiry&&!objectives(this.tasks).includes(t))) continue;
       const d = dist(u.x, u.z, t.x, t.z);
       if (d < bd) { bd = d; best = t; }
     }
@@ -838,7 +903,7 @@ export class GameLogic {
 
   /** 沿寻路前进，返回是否已到达 */
   private moveTo(u: Internal, tx: number, tz: number, speed: number, dt: number, arrive = 0.4): boolean {
-    if (dist(u.x, u.z, tx, tz) < arrive) { u.speedNow = 0; return true; }
+    if (dist(u.x, u.z, tx, tz) < arrive && clear(u,{x:tx,z:tz})) { u.speedNow = 0; return true; }
     u.repath -= dt;
     if (!u.pathTarget || dist(u.pathTarget[0], u.pathTarget[1], tx, tz) > 1.0 || u.repath <= 0 || !u.path.length) {
       u.path = findPath(u.x, u.z, tx, tz);
@@ -931,7 +996,16 @@ export class GameLogic {
       return;
     }
     const [kind, id] = g.split(':');
-    if(kind==='meet'||kind==='patrol'){
+    if(kind==='send'){
+      const t=this.tasks[0];
+      if(!this.inquiry?.dispatch||this.inquiry.holder!==u.id){u.goal='';u.think=0;u.action='idle';return}
+      if(!sendPossible(this.inquiry,u,t)){
+        this.moveTo(u,t.x,t.z+.8,CIV_SPEED,dt,.45);return;
+      }
+      u.speedNow=0;
+      if(u.action!=='send'){this.beginAction(u,'send',t.id);u.rot=angTo(u.x,u.z,t.x,t.z)}
+      this.continueCivAction(u,dt);
+    }else if(kind==='meet'||kind==='patrol'){
       const dest=kind==='meet'?this.unit(this.localId)!:this.tasks.find(t=>t.id===id)!;
       if(this.isBusy(u))u.action='idle';
       if(this.moveTo(u,dest.x,dest.z,CIV_SPEED,dt,kind==='meet'?1.25:2)){
@@ -942,16 +1016,16 @@ export class GameLogic {
       const t = this.tasks.find(t => t.id === id);
       if (!t || t.done || t.lockedFor > 0) { u.goal = ''; u.think = 0; return; }
       const ax = t.x + Math.sin(t.rot) * 0.85, az = t.z + Math.cos(t.rot) * 0.85;
-      if (dist(u.x, u.z, ax, az) > 1.1) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, ax, az, CIV_SPEED, dt, 1.0); return; }
+      if (range(u,t)>1.36 || !clear(u,t)) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, ax, az, CIV_SPEED, dt, .38); return; }
       u.speedNow = 0;
-      if (u.action !== 'work') this.beginAction(u, 'work', t.id);
+      if (u.action !== 'work'||this.actionTarget.get(u.id)!==t.id) this.beginAction(u, 'work', t.id);
       this.continueCivAction(u, dt);
     } else if (kind === 'rescue' || kind === 'heal') {
       const o = this.unit(id);
       if (!o) { u.goal = ''; return; }
-      if (dist(u.x, u.z, o.x, o.z) > 1.2) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, o.x, o.z, CIV_SPEED + 0.4, dt, 1.0); return; }
+      if (!clear(u,o) || dist(u.x, u.z, o.x, o.z) > 1.2) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, o.x, o.z, CIV_SPEED + 0.4, dt, 1.0); return; }
       u.speedNow = 0;
-      if (u.action !== kind) this.beginAction(u, kind as Action, o.id);
+      if (u.action !== kind||this.actionTarget.get(u.id)!==o.id) this.beginAction(u, kind as Action, o.id);
       this.continueCivAction(u, dt);
       if (u.action === 'idle') { u.goal = ''; u.think = 0; }
     } else if (kind === 'lever') {
@@ -978,6 +1052,7 @@ export class GameLogic {
     }
     const me=this.unit(this.localId)!;
     if(this.inquiry?.call===u.id && mobile(me))return 'meet:'+me.id;
+    if(this.inquiry?.dispatch&&this.inquiry.holder===u.id)return 'send:task_0';
     const open = this.exits.filter(e => e.open);
     if (open.length) {
       const e = open.sort((a, b) => dist(u.x, u.z, a.x, a.z) - dist(u.x, u.z, b.x, b.z))[0];
@@ -991,7 +1066,7 @@ export class GameLogic {
       if (dist(cust.x, cust.z, r.x, r.z) > 9 && this.closestHelper(r) === u) return 'rescue:' + r.id;
     }
     const downs = this.civs.filter(o => o !== u && o.state === 'down');
-    for (const d of downs) if (this.order?.target!==d.id && dist(cust.x, cust.z, d.x, d.z) > 9 && dist(u.x, u.z, d.x, d.z) < 16) return 'heal:' + d.id;
+    for (const d of downs) if (this.order?.target!==d.id && this.closestHelper(d)===u && dist(cust.x, cust.z, d.x, d.z) > 9 && dist(u.x, u.z, d.x, d.z) < 16) return 'heal:' + d.id;
     if (u.state === 'healthy') {
       const hurt = this.civs.find(o => o !== u && o.state === 'injured' && !o.hidden && dist(u.x, u.z, o.x, o.z) < 7 && dist(cust.x, cust.z, o.x, o.z) > 13);
       if (hurt && this.rng() < 0.5) return 'heal:' + hurt.id;
@@ -1001,16 +1076,28 @@ export class GameLogic {
       if (e) return 'lever:' + e.id;
     }
     if(this.inquiry){
-      const options=objectives(this.tasks);
-      const current=options.find(t=>t.lockedFor<=0);
-      if(current && (departed(me)||this.autopilot))return 'task:'+current.id;
-      const escort=this.civs.find(o=>!o.isLocal&&mobile(o)&&o.id!==this.order?.helper);
-      if(escort===u&&mobile(me)){
-        const working=options.find(t=>this.actionTarget.get(me.id)===t.id&&me.action==='work');
-        return working?'task:'+working.id:'meet:'+me.id;
+      const c=this.inquiry;
+      const targets=objectives(this.tasks);
+      // Keep one job for the player while they are approaching. Reassign
+      // immediately on incapacity, or after a grace period if they wander.
+      const local=mobile(me)&&!this.autopilot?
+        (me.action==='work'?this.actionTarget.get(me.id):this.time<this.reservedUntil?this.reservedId:undefined):undefined;
+      const peers=this.civs.filter(o=>o!==u&&mobile(o)&&(!o.isLocal||this.autopilot));
+      const claimed=peers.map(o=>o.goal.split(':')).filter(([kind])=>kind==='task').map(([,id])=>id);
+      const sameJob=(a:string,b:string)=>a===b||a in relays&&b in relays;
+      let target:TaskPoint|undefined, best=-Infinity;
+      for(const t of targets){
+        if(t.lockedFor>0||(local&&sameJob(local,t.id))||claimed.some(id=>sameJob(id,t.id)))continue;
+        const specialty=['task_4','task_0','task_3','task_1'][u.charIndex]===t.id;
+        const score=(specialty?32:0)+(t.id in relays?0:20)+t.progress*24-range(u,t)*.56+
+          (u.goal==='task:'+t.id?24:0)-(range(cust,t)<7?14:0);
+        if(score>best){best=score;target=t}
       }
-      const routes=[2,5,3,0];
-      return 'patrol:task_'+routes[u.patrolIdx%routes.length];
+      if(target)return 'task:'+target.id;
+      // The courier moves ahead with the original. Others cover the
+      // approach to the wire or the gates and remain available for rescues.
+      if(c.holder===u.id&&!this.tasks[0].done)return 'patrol:task_0';
+      return 'patrol:task_'+[2,0,3,5][u.charIndex];
     }
     // 任务：优先进度高、离自己近、别人没在做的
     const taken = new Set(this.civs.filter(o => o !== u && o.goal.startsWith('task:')).map(o => o.goal));
@@ -1100,7 +1187,7 @@ export class GameLogic {
       const fresh = !chase.hidden && this.time - u.lastSeen!.t < 0.4;
       const tx = fresh ? chase.x : u.lastSeen!.x, tz = fresh ? chase.z : u.lastSeen!.z;
       const d = dist(u.x, u.z, chase.x, chase.z);
-      if (fresh && d < SWING_RANGE + 0.6 && u.swingCd <= 0 && chase.protect <= 0) {
+      if (fresh && clear(u,chase) && d < SWING_RANGE + 0.6 && u.swingCd <= 0 && chase.protect <= 0) {
         u.rot = angTo(u.x, u.z, chase.x, chase.z);
         this.startSwing(u); return;
       }
@@ -1149,17 +1236,19 @@ export class GameLogic {
   // ── 任务 / 出口 ───────────────────────────────────────────────────
   private updateTasks(dt: number) {
     for (const t of this.tasks) {
+      t.active=t.workers;
       if(this.inquiry&&t.workers&&!objectives(this.tasks).includes(t)){
-        t.workers=0;
+        t.workers=t.active=0;
         for(const u of this.civs)if(u.action==='work'&&this.actionTarget.get(u.id)===t.id)u.action='idle';
       }
       if (t.done || t.workers === 0) { t.workers = 0; continue; }
       const bonus = 1 + Math.min(t.workers - 1, 2) * 0.35;
       const before = t.progress;
-      t.progress = Math.min(1, t.progress + dt / (this.inquiry?14:TASK_SOLO_TIME) * bonus);
+      t.progress = Math.min(1, t.progress + dt / (this.inquiry?
+        (this.unit(this.localId)?.action==='work'&&this.actionTarget.get(this.localId)===t.id?14:22):TASK_SOLO_TIME) * bonus);
       if (Math.floor(before * 40) !== Math.floor(t.progress * 40)) this.emit({ type: 'taskTick', id: t.id });
       if (t.progress >= 1) {
-        t.done = true;
+        t.done = true;t.active=0;
         if(this.inquiry)this.collect(t,this.inquiry);
         this.emit({ type: 'taskDone', taskId: t.id, x: t.x, z: t.z });
         this.trace(t,12);
@@ -1206,6 +1295,7 @@ export class GameLogic {
     this.freeFromPost(c);
     c.state = 'removed'; c.action = 'idle';
     this.stats.removed++;
+    this.note(c.name+'被转运','校长把人送走了。天亮后要一起打听。');
     this.emit({ type: 'removed', id: c.id });
   }
 
@@ -1222,22 +1312,9 @@ export class GameLogic {
     }
   }
 
-  // 可见性：本地平民看得见所有队友；监护者只在视线内或很近时可见
-  // 本地监护者只能看到视线内的平民、被点名者、倒地/拘束者
   private updateVisibility() {
-    const me = this.unit(this.localId)!;
-    for (const u of this.units) {
-      if (u === me) { u.visible = true; continue; }
-      if (u.state === 'removed' || u.state === 'escaped') { u.visible = false; continue; }
-      if (me.role === 'civilian') {
-        if (u.role === 'civilian') u.visible = !u.hidden;
-        else u.visible = dist(me.x, me.z, u.x, u.z) < 7 || (dist(me.x, me.z, u.x, u.z) < 24 && hasLineOfSight(me.x, me.z, u.x, u.z));
-      } else {
-        const d = dist(me.x, me.z, u.x, u.z);
-        u.visible = !u.hidden && (u.revealed > 0 || u.state === 'restrained' || u.state === 'carried' || d < 5 ||
-          (d < 20 && hasLineOfSight(me.x, me.z, u.x, u.z)));
-      }
-    }
+    const watching=observer(this.units)!;
+    for(const u of this.units)u.visible=canSee(watching,u);
   }
 
   private checkEnd() {
@@ -1270,6 +1347,7 @@ export class GameLogic {
     }
     const strip = (u: Internal): Unit => ({
       id: u.id, role: u.role, name: u.name, charIndex: u.charIndex, x: u.x, z: u.z, rot: u.rot,
+      assignment:!this.inquiry||!mobile(u)?undefined:u.action==='work'?'task:'+this.actionTarget.get(u.id):u.isLocal?undefined:u.goal,
       cornerLook: u.cornerLook, vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
       carriedBy: u.carriedBy, carrying: u.carrying, postId: u.postId, restraintLeft: u.restraintLeft,
       restraintMax: u.restraintMax, restraintCount: u.restraintCount, actionProgress: u.actionProgress,
@@ -1285,7 +1363,7 @@ export class GameLogic {
       phase: this.phase, outcome: this.outcome,
       time: this.time, timeLeft: Math.max(0, MATCH_TIME - this.time),
       tasksDone: this.tasks.filter(t => t.done).length, tasksNeeded: TASKS_NEEDED,
-      tasks: this.tasks.map(t => ({ ...t })),
+      tasks: this.tasks.map(t => ({ ...t,workers:t.active??0 })),
       exits: this.exits.map(e => ({ ...e })),
       posts: this.posts.map(p => ({ ...p })),
       units: this.units.map(strip),

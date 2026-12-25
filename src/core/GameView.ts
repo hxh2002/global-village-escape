@@ -2,16 +2,19 @@
  * GameView.ts — 渲染层（只读 MatchState，不改变对局）
  *
  *  - 固定倾斜正交相机（设定集 §10.1：约 55° 俯角），竖屏/横屏自动调整视野
- *  - 月光和路灯按需投影+ 半球光 + 点光源池（按与镜头焦点的距离/优先级分配）
+ *  - 月光和路灯按需投影+ 半球光 + 下照灯池（按与镜头焦点的距离/优先级分配）
  *  - Poly Haven CC0 夜景 HDRI 作环境反射（积水、湿石板、金属）
- *  - 挡住本地角色的建筑自动半透明
+ *  - 按实际相机射线剖开遮挡人物的建筑，保留可读的墙脚和投影
  *  - 事件 → 特效 / 音效 / 镜头震动
  */
 import * as THREE from 'three';
+import {advanceCut,obstructs,type Subject} from '../world/Cutaway';
+import {observer,viewRange} from './Sight';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { visibleThreat } from './Pursuit';
 import { FrameMeter } from './FrameMeter';
-import { PLATFORM, RAIL_Z } from '../world/MapData';
+import { elevation, rooms, stairs, inside } from '../world/Levels';
+import { PLATFORM, RAIL_Z, hasLineOfSight } from '../world/MapData';
 import type { MatchState, GameEvent, Unit, Input } from './GameLogic';
 import { buildWorld, type World, type Emitter } from '../world/WorldBuilder';
 import { CharacterRig } from '../art/Characters';
@@ -58,7 +61,7 @@ export class GameView {
   private lightning = new Lightning();
   private particles: ParticleSystem;
   private readonly target = new THREE.Vector3();
-  private readonly key = new THREE.SpotLight(0xffbc72, 0, 10, 1.09, .68, 2);
+  private readonly key = new THREE.SpotLight(0xffbc72, 0, 10, 1.12, .46, 2);
   private keySource: Emitter | null = null;
   private lightChanged = true;
   private shadowTick = 0;
@@ -67,11 +70,11 @@ export class GameView {
   private reflectionState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private moon: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
-  private pool: THREE.PointLight[] = [];
+  private pool: THREE.SpotLight[] = [];
   /** 月光阴影相机的两条世界轴（方向恒定），用于把阴影目标对齐到纹素网格 */
   private readonly lightX = new THREE.Vector3();
   private readonly lightY = new THREE.Vector3();
-  /** 点光源池的槽位状态：当前灯 / 目标灯 / 淡入淡出系数（换灯时先淡出再淡入，避免光照跳变） */
+  /** 下照灯池的槽位状态：当前灯 / 目标灯 / 淡入淡出系数（换灯时先淡出再淡入，避免光照跳变） */
   private readonly slotEm: (Emitter | null)[] = new Array(POOL).fill(null);
   private readonly slotTarget: (Emitter | null)[] = new Array(POOL).fill(null);
   private readonly slotK = new Float32Array(POOL);
@@ -91,7 +94,9 @@ export class GameView {
   private flashCd = 0;
   private lockerAnim = new Map<string, number>();
   private emitterLevel = new Map<Emitter, number>();
-  private readonly watch: Unit[] = [];
+  private readonly watch: Subject[] = [];
+  private readonly sight=new THREE.Vector3();
+  private resetCut=true;
   private readonly vision = new Vision();   // 有限视野遮罩
   private readonly plume = new Steam(true);
   private readonly receipt = new Receipt();
@@ -138,9 +143,9 @@ export class GameView {
     this.lightX.crossVectors(new THREE.Vector3(0, 1, 0), lz).normalize();
     this.lightY.crossVectors(lz, this.lightX);
     for (let i = 0; i < POOL; i++) {
-      const l = new THREE.PointLight(0xf0a840, 0, 10, 2.0);
+      const l = new THREE.SpotLight(0xf0a840,0,10,1.12,.46,2);
       l.position.set(0, -50, 0);
-      this.pool.push(l); this.scene.add(l);
+      this.pool.push(l); this.scene.add(l,l.target);
     }
     // 提灯：常驻场景（不用时强度为 0），避免运行中增减光源让全部材质重编译
     this.lantern = new THREE.PointLight(0xffc27a, 0, 7.5, 1.7);
@@ -155,7 +160,7 @@ export class GameView {
     const floor = this.groundY.bind(this);
     this.clues=new Clues(floor);
     this.scene.add(this.clues);
-    this.rain = new Rain(floor, this.post.lamps, this.world.covers);
+    this.rain = new Rain(floor, this.post.lamps, this.world.covers, this.post.cones);
     this.post.setShelter(this.rain.shelter);
     this.afterglow = new Afterglow(this.world);
     this.plume.position.set(-5.1,1.25,RAIL_Z-1.9);
@@ -203,10 +208,11 @@ export class GameView {
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  setMode(m: 'attract' | 'play') { this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
+  setMode(m: 'attract' | 'play') { this.resetCut=true; this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
 
   /** 新对局：清掉旧角色（本地身份可能变了），镜头直接跳到新焦点 */
   newMatch(st: MatchState) {
+    this.resetCut=true;
     for (const v of this.units.values()) {
       this.scene.remove(v.rig.root, v.alert); if (v.ring) this.scene.remove(v.ring);
       v.shadow.geometry.dispose(); (v.shadow.material as THREE.Material).dispose(); v.rig.dispose(); v.ring?.geometry.dispose(); (v.ring?.material as THREE.Material | undefined)?.dispose(); v.alert.material.dispose();
@@ -220,7 +226,7 @@ export class GameView {
     this.focusVel.set(0,0,0);
     if (this.mode === 'attract') this.focus.set(TOUR[0][0],0,TOUR[0][1]);
     const me = st.units.find(u => u.isLocal);
-    if (me && this.mode === 'play') { this.focus.set(me.x, 0, me.z); this.focusVel.set(0, 0, 0); }
+    if (me && this.mode === 'play') { this.focus.set(me.x, elevation(me.x,me.z), me.z); this.focusVel.set(0, 0, 0); }
     this.post.state.flash = this.post.state.staticI = this.post.state.desat = 0;
     this.shake = this.lanternK = 0;
   }
@@ -285,7 +291,7 @@ export class GameView {
     if (this.audio) {
       const x = this.focus.x, z = this.focus.z;
       this.audio.setRoom(x > PLATFORM.x0 && x < PLATFORM.x1 && z > PLATFORM.z0 && z < PLATFORM.z1
-        ? 'platform' : (x > -21 && x < -11 && z > 3 && z < 11) || (x > 11 && x < 20 && z > -13 && z < -11)
+        ? 'platform' : rooms.some(r=>inside(r,x,z)&&z<r.z1-r.balcony) || (x > -21 && x < -11 && z > 3 && z < 11) || (x > 11 && x < 20 && z > -13 && z < -11)
           ? 'interior' : x > -13 && x < -9 && z > -15 && z < -6 ? 'alley' : 'street');
     }
     for (const e of events) this.onEvent(e, st);
@@ -297,8 +303,8 @@ export class GameView {
     this.clues.sync(st.inquiry?.finds,this.time);
     this.updateCamera(dt, st);
     this.world.updateLOD(this.focus.x, this.focus.z, Math.hypot(this.camera.right, this.camera.top / .8) + 5);
-    this.updateLights(dt, st);
     this.updateOcclusion(dt, st);
+    this.updateLights(dt, st);
     this.rain.update(dt, this.particles);
     this.particles.update(dt);
     // 环境可动道具：风向袋、钟摆、排风扇、信号臂、阀门、吊灯、排水沟…
@@ -315,14 +321,13 @@ export class GameView {
     const P = this.post.state;
     const me = st.units.find(u => u.isLocal);
     // 有限视野：以"观察者"为圆心做视线遮罩（自己被转运/离场后改为跟随仍在行动的队友）
-    const obs = me && me.state !== 'removed' && me.state !== 'escaped'
-      ? me : (st.units.find(u => u.role === 'civilian' && u.state !== 'removed' && u.state !== 'escaped') ?? me);
+    const obs=observer(st.units);
     const visionOn = play && !!obs && (this.settings?.vision ?? true);
-    if (visionOn && obs) this.vision.update(dt, obs.x, obs.z, obs.role === 'civilian' ? 7 : 5, obs.role === 'civilian' ? 24 : 20);
+    if(visionOn&&obs)this.vision.update(dt,obs.x,obs.z,viewRange[obs.role]);
     const vr = this.vision.rect;
     this.post.setVision(visionOn ? this.vision.texture : null, vr.minX, vr.minZ, vr.sizeX, vr.sizeZ);
     // 动态光影：窗光地面光斑 + 提灯（云影由 SharedUniforms.uCloud 在材质里算）
-    this.winLight.update(dt, this.settings?.flashes ? this.time : 0, this.settings?.lights ? 1 : 0);
+    this.winLight.update(dt, this.settings?.flashes ? this.time : 0, this.settings?.lights ? SharedUniforms.uPower.value : 0);
     this.afterglow.update(!!this.settings?.lights, !!this.settings?.flashes, !!st.inquiry?.outage);
     this.updateLantern(dt, obs);
     this.post.subject.set(obs?.x??100,obs?.z??100);
@@ -365,7 +370,7 @@ export class GameView {
 
   /** 地面高度：站台、门廊、装卸台不在碰撞数据里，角色走上去时要把脚抬到台面上，否则会陷进台子里 */
   private groundY(x: number, z: number): number {
-    let h = 0;
+    let h = elevation(x,z);
     for (const s of this.world.slabs ?? []) {
       if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.h > h) h = s.h;
     }
@@ -410,10 +415,13 @@ export class GameView {
       v.rig.setDocument(st.inquiry?.holder===u.id);
       v.rig.update(dt, u.state === 'carried' ? 0 : u.speedNow,
         u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state,
-        Math.hypot(x - this.focus.x, z - this.focus.z), this.settings?.flashes, this.settings?.shake, u.cornerLook);
+        (!u.isLocal&&(this.post.strained||this.settings?.quality==='low'))?12:Math.hypot(x-this.focus.x,z-this.focus.z),
+        this.settings?.flashes, this.settings?.shake, u.cornerLook);
       if (v.ring) {
-        v.ring.position.set(x, y + .045, z);
-        v.ring.rotation.y = u.rot - Math.PI / 2;
+        const ramp=stairs.find(s=>inside(s,x,z));
+        const slope=ramp ? ramp.sign*ramp.room.level/(ramp.z1-ramp.z0) : 0;
+        v.ring.position.set(x,y+(ramp ? .14 : .082),z);
+        v.ring.rotation.set(Math.atan(slope),u.rot-Math.PI/2,0);
       }
 
       // 透墙提示：本地平民看倒地/拘束的队友；本地监护者看被点名者
@@ -422,9 +430,9 @@ export class GameView {
         if (me.role === 'civilian' && u.role === 'civilian' && (u.state === 'down' || u.state === 'restrained')) { alert = true; col = u.state === 'restrained' ? 0x78b8b5 : 0xe1b65b; }
         if (me.role === 'custodian' && u.revealed > 0) { alert = true; col = 0x78b8b5; }
       }
-      v.alert.visible = alert;
+      v.alert.visible = alert&&v.rig.root.visible;
       if (alert) {
-        v.alert.position.set(u.x, 2.6 + (this.settings?.flashes ? Math.sin(this.time * 4) * .12 : 0), u.z);
+        v.alert.position.set(u.x, y+2.6 + (this.settings?.flashes ? Math.sin(this.time * 4) * .12 : 0), u.z);
         v.alert.material.color.setHex(col).multiplyScalar(1.8);
         v.alert.scale.setScalar(0.8 + (this.settings?.flashes ? Math.sin(this.time * 6) * .12 : 0));
       }
@@ -507,7 +515,9 @@ export class GameView {
     (this.world.beacon.material as THREE.MeshBasicMaterial).color.setHex(beaconOn ? 0xff3a2a : 0x301010).multiplyScalar(beaconOn ? 2.4 : 1);
     const b = this.world.emitters.find(e => e.id === 'beacon');
     if (b) b.intensity = beaconOn ? 1.6 : 0;
-    this.world.clockHand.rotation.z = -(st.time / 480) * Math.PI * 2 * 0.25 - 0.4;
+    const minutes=52+st.time/60;
+    this.world.clockHand.rotation.z=-Math.PI*minutes/30;
+    this.world.hourHand.rotation.z=-Math.PI*(9+minutes/60)/6;
   }
 
   // ── 镜头 ──────────────────────────────────────────────────────────
@@ -525,21 +535,16 @@ export class GameView {
       const s = f * f * (3 - 2 * f);
       target.set(a[0] + (b2[0] - a[0]) * s, 0, a[1] + (b2[1] - a[1]) * s);
     } else {
-      const me = st.units.find(u => u.isLocal);
-      const cust = st.units.find(u => u.role === 'custodian');
-      let fx = me ? me.x : 0, fz = me ? me.z : 0;
-      if (me && (me.state === 'removed' || me.state === 'escaped')) {
-        // 观察模式：跟随仍在行动的队友
-        const mate = st.units.find(u => u.role === 'civilian' && u.state !== 'removed' && u.state !== 'escaped');
-        if (mate) { fx = mate.x; fz = mate.z; }
-      }
+      const me=observer(st.units);
+      const cust=st.units.find(u=>u.role==='custodian');
+      let fx=me?.x??0, fz=me?.z??0;
       if (me && me.state === 'carried' && cust) { fx = cust.x; fz = cust.z; }
       // 前瞻：朝移动方向多看一点
       const steady=this.reduced.matches||!this.settings?.shake;
       const pursuing=me&&!steady?visibleThreat(me,cust):null;
       const look=me&&!steady&&me.state!=='escaped'&&me.state!=='removed'?
         Math.min(1,me.speedNow/4)*(pursuing?.93:1.72):0;
-      target.set(fx+Math.sin(me?.rot??0)*look,0,fz+Math.cos(me?.rot??0)*look);
+      target.set(fx+Math.sin(me?.rot??0)*look,elevation(fx,fz),fz+Math.cos(me?.rot??0)*look);
       if(pursuing){
         const pull=Math.min(.26,1.09/Math.max(1,Math.hypot(pursuing.x-fx,pursuing.z-fz)));
         target.x+=(pursuing.x-fx)*pull;
@@ -557,7 +562,7 @@ export class GameView {
     this.camera.position.copy(this.focus).addScaledVector(SIGHT, CAM_DIST);
     this.camera.position.x += (Math.random() - .5) * sh;
     this.camera.position.y += (Math.random() - .5) * sh;
-    this.camera.lookAt(this.focus.x, 0.6, this.focus.z);
+    this.camera.lookAt(this.focus.x, this.focus.y+0.6, this.focus.z);
     // 横竖屏切换后视野
     const sending=st.inquiry&&this.settings?.shake&&st.units.some(u=>u.isLocal&&u.action==='send');
     // Compose the entrance closer to the librarian. The street opens up
@@ -590,16 +595,18 @@ export class GameView {
     this.moon.target.position.set(sx, 0, sz);
   }
 
-  // ── 点光源池 ──────────────────────────────────────────────────────
+  // ── 下照灯池 ──────────────────────────────────────────────────────
   private updateLights(dt: number, st: MatchState) {
     const fx = this.focus.x, fz = this.focus.z;
     const t = this.time;
     // 打分缓冲复用：逐帧不产生临时对象
     const scored = this.scored;
     scored.length = 0;
+    SharedUniforms.uPower.value=st.inquiry?.outage ? .24 : 1;
     this.emitterLevel.clear();
     for (const e of this.world.emitters) {
-      let lvl = e.on ? (st.inquiry?.outage ? .18 : 1) : 0;
+      let lvl = e.on && this.settings?.lights !== false ? (st.inquiry?.outage ? .18 : 1) : 0;
+      if(e.id==='beacon'&&!this.world.beacon.visible)lvl=0;
       if (this.settings?.flashes && e.flicker > 0) {
         // 接触不良的灯：抖动量做平滑过渡，避免亮度在两帧之间硬跳
         const n = Math.sin(t * 23.1 + e.x) * Math.sin(t * 7.7 + e.z * 3.1);
@@ -651,10 +658,17 @@ export class GameView {
       const e = this.slotEm[i];
       if (!e || this.slotK[i] <= 0.001) { l.intensity = 0; continue; }
       const lvl = this.emitterLevel.get(e) ?? 1;
-      l.position.set(e.x, e.y - 0.2, e.z);
+      // A fixture has one aperture for direct light, shadows, mist and rain.
+      // Signalling lamps wash a wider area than a spun-metal street shade.
+      const street=e.id.startsWith('lamp_');
+      const covered=street||e.id.includes('lamp')||e.id.endsWith('_porch');
+      l.position.set(e.x,e.y,e.z);
+      l.target.position.set(e.x,e.y-1,e.z);
+      l.angle=street?this.key.angle:covered?1.07:1.32;
+      l.penumbra=street?this.key.penumbra:covered?.41:.52;
       l.color.copy(e.color);
       l.distance = e.distance * 1.15;
-      const power = e.id.startsWith('lamp_') ? 13 : e.y > 2.6 ? 9 : 3.5;
+      const power = street ? 15 : e.y > 2.6 ? 10 : 4.5;
       l.intensity = e.intensity * lvl * power * this.slotK[i];
     }
     // Keep a single downlight for the closest street fixture. Redistribute
@@ -675,16 +689,17 @@ export class GameView {
       const l=this.pool[slot];
       lamp.set(l.position.x,l.position.y,l.position.z,Math.min(1.5,l.intensity/10));
       this.post.colors[i].copy(l.color);
+      this.post.cones[i].set(Math.cos(l.angle),Math.cos(l.angle*(1-l.penumbra)));
     }
     const key=this.key;
     key.intensity=0;
     if (closest && key.castShadow) {
       const bulb=this.pool[this.slotEm.indexOf(closest)];
       key.position.copy(bulb.position);
-      key.target.position.set(closest.x,0,closest.z);
+      key.target.position.copy(bulb.target.position);
       key.color.copy(bulb.color);
       key.intensity=bulb.intensity*.73;
-      bulb.intensity*=.33;
+      bulb.intensity*=.27;
     }
     // Quantize caster movement to 8 cm. Small motions only refresh a nearby
     // shadow at the configured cadence. Never move a cached shadow's matrix.
@@ -729,34 +744,33 @@ export class GameView {
     this.lantern.intensity = (civ ? 3.3 : 1.65) * k * fl;
   }
 
-  // ── 遮挡淡出 ──────────────────────────────────────────────────────
-  private updateOcclusion(dt: number, st: MatchState) {
-    const me = st.units.find(u => u.isLocal);
-    const watch = this.watch;
-    watch.length = 0;
-    if (this.mode === 'play' && me) watch.push(me);
-    if (this.mode === 'play') {
-      for (const u of st.units) if (!u.isLocal && u.visible && (u.role === 'custodian' || u.state === 'down')) watch.push(u);
+  // ── 按实际渲染位置剖开前景 ──────────────────────────────────────
+  private updateOcclusion(dt:number,st:MatchState){
+    const tracked=observer(st.units);
+    const watch=this.watch;
+    let count=0;
+    if(this.mode==='play'&&tracked)for(const u of st.units){
+      const v=this.units.get(u.id);
+      if(!v?.rig.root.visible)continue;
+      const {position:p,scale}=v.rig.root;
+      // A distant ally never opens the building they are in for the player.
+      const local=tracked===u;
+      const range=u.role==='custodian'||u.state==='down'?8:5.2;
+      if(!local&&(Math.hypot(p.x-tracked.x,p.z-tracked.z)>range||
+        !hasLineOfSight(tracked.x,tracked.z,p.x,p.z)))continue;
+      const w=watch[count]??(watch[count]={x:0,y:0,z:0,height:0,radius:0});
+      w.x=p.x;w.z=p.z;w.y=p.y;
+      w.height=(u.state==='down'?.71:u.state==='carried'?.9:v.rig.height)*scale.y;
+      w.radius=(u.state==='down'?.77:local?.43:.34)*scale.x;
+      count++;
     }
-    // Camera faces north-east. Intersect a chest-to-camera ray with each box.
-    for (const o of this.world.occluders) {
-      let hide = false;
-      for (const w of watch) {
-        const tmin = Math.max(.05, (o.x1 + .25 - w.x)/SIGHT.x, (o.z0 - .25 - w.z)/SIGHT.z);
-        const tmax = Math.min((o.h - .9)/SIGHT.y, (o.x0 - .25 - w.x)/SIGHT.x, (o.z1 + .25 - w.z)/SIGHT.z);
-        if (tmin <= tmax) { hide = true; break; }
-      }
-      const tgt = hide ? (o.canopy ? .038 : .16) : 1;
-      if (Math.abs(o.fade - tgt) < 0.005) continue;
-      o.fade += (tgt - o.fade) * (dt === 0 ? 1 : Math.min(1, dt * 7));
-      for (const m of o.mats) {
-        m.transparent = o.fade < 0.99;
-        m.opacity = o.fade;
-        m.depthWrite = o.fade > 0.6;
-        m.needsUpdate = m.transparent !== (m.userData.wasT ?? false);
-        m.userData.wasT = m.transparent;
-      }
+    const dir=this.camera.getWorldDirection(this.sight).negate();
+    for(const o of this.world.occluders){
+      let hit=false;
+      for(let i=0;i<count&&!hit;i++)hit=obstructs(o,watch[i],dir,o.open>0);
+      advanceCut(o,hit,dt,this.resetCut);
     }
+    this.resetCut=false;
   }
 
   // ── 事件 ──────────────────────────────────────────────────────────
@@ -797,13 +811,13 @@ export class GameView {
         const volume=this.vol(e.x,e.z,e.source==='decoy'?34:e.source==='wall'?17:5);
         if(volume>0){
           A?.footstep('metal',true,volume,this.pan(e.x,e.z));
-          if(e.source!=='locker')this.particles.emit('spark',e.x,e.source==='wall'?1:.2,e.z,6);
+          if(e.source!=='locker')this.particles.emit('spark',e.x,this.groundY(e.x,e.z)+(e.source==='wall'?1:.2),e.z,6);
         }
         break;
       }
       case 'step': {
         const v = this.vol(e.x, e.z, e.heavy ? 26 : 14);
-        if (v > 0.02) { A?.footstep(e.surface, e.heavy, v * (play ? 1 : 0.5), this.pan(e.x, e.z)); if (v > .3 && this.units.get(e.id)?.rig.root.visible)
+        if (v > 0.02) { A?.footstep(e.surface, e.heavy, v * (play ? 1 : 0.5), this.pan(e.x, e.z)); if (v > .3 && !rooms.some(r=>inside(r,e.x,e.z)&&e.z<r.z1-r.balcony) && this.units.get(e.id)?.rig.root.visible)
           this.particles.emit('splash',e.x,this.groundY(e.x,e.z)+.038,e.z,1,e.heavy?.84:.61); }
         break;
       }
@@ -860,7 +874,7 @@ export class GameView {
       case 'lock': {
         const t = st.tasks.find(t => t.id === e.taskId);
         if (t) {
-          this.particles.emit('arc',t.x,1.9,t.z);
+          this.particles.emit('arc',t.x,this.groundY(t.x,t.z)+1.9,t.z);
           if (play) A?.zap(.5,this.pan(t.x,t.z));
         }
         break;

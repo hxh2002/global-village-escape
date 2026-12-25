@@ -59,6 +59,7 @@ export const SharedUniforms = {
   uGust: { value: 1 },
   uRain: { value: 1 },
   uCloud: { value: 1 },
+  uPower: { value: 1 },
   uOil: { value: 3 },
 };
 
@@ -121,6 +122,7 @@ function patch(m: THREE.MeshStandardMaterial, o: MatOpts) {
     shader.uniforms.uTransl = { value: transl };
     shader.uniforms.uWater = { value: water };
     shader.uniforms.uCloud = SharedUniforms.uCloud;
+    shader.uniforms.uPower=SharedUniforms.uPower;
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `${defs}
@@ -189,6 +191,7 @@ uniform float uVGlow;
 uniform float uTransl;
 uniform float uWater;
 uniform float uCloud;
+uniform float uPower;
 varying vec3 vEevWP;
 #ifdef EEV_VGLOW
 varying float vEevGlow;
@@ -262,7 +265,7 @@ float eevNoise(vec2 p){
   totalEmissiveRadiance += uRimColor * fres * side * uRim * uRimBoost;
   #ifdef EEV_VGLOW
     // 顶点自发光：窗、灯泡、指示牌靠 aGlow 亮起来，不必为每个发光件多开一个 draw call
-    totalEmissiveRadiance += diffuseColor.rgb * vEevGlow * uVGlow;
+    totalEmissiveRadiance += diffuseColor.rgb * vEevGlow * uVGlow * uPower;
   #endif
   #ifdef EEV_TRANSL
     // 布料透光：月光从背面透过织物（世界空间月光方向固定，见 GameView 的月光位置）

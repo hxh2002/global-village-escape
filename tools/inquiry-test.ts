@@ -85,7 +85,7 @@ export function playInquiry(seed:number,actor:Investigator){
     const near=range(me,target.site);
     if(s.skillCheck)inp.interact=s.skillCheck.t>=s.skillCheck.z0;
     else if(me.action==='send'){}
-    else if(!c.sent && s.tasks[0].done && range(me,s.tasks[0])<1.8&&c.holder===me.id)inp.send=true;
+    else if(!c.sent && s.tasks[0].done && c.holder && (!c.dispatch||c.holder===me.id&&range(me,s.tasks[0])<1.7))inp.send=true;
     else if(me.hidden)inp.interact=true;
     else if(near<(target.verb==='撤离'?1.15:1.43)){
       inp.interact=me.action!=='work' && me.action!=='lever';
@@ -98,8 +98,18 @@ export function playInquiry(seed:number,actor:Investigator){
   }
   throw Error('chapter never concluded');
 }
-for(const [seed,actor] of [[7,3],[18,0]] as const){
+// A player who follows only the compass can lose the courier. Exercise
+// both old seeds, all four player roles, and require repeatable full wins.
+
+for(const [seed,actor] of [[7,3],[18,0],[5,2],[93,1],[1,0],[88,0]] as const){
   const full=playInquiry(seed,actor);
-  assert.ok(full.tasksDone===4&&full.inquiry?.sent&&full.inquiry.paper==='safe'&&full.stats.escaped>=3);
-  console.log('Night Shift · input-only route to extraction',actor,full.stats);
+  assert.equal(full.tasksDone,4);
+  if(seed===7){
+    assert.equal(full.inquiry?.paper,'lost');
+    assert.equal(full.inquiry?.sent,false);
+  }else{
+    assert.ok(full.inquiry?.sent&&full.inquiry.paper==='safe'&&full.stats.escaped>=3,'failed route '+seed);
+  }
+  assert.equal(full.stats.escaped+full.stats.removed,4);
+  console.log('Night Shift · input-only route to extraction',seed,actor,full.inquiry?.paper,full.inquiry?.sent,full.stats);
 }

@@ -61,6 +61,7 @@ with sync_playwright() as pw:
     click('重听本句')
     p.wait_for_function('voices.at(-1).offset===0')
     click('跳过动画')
+    click('我去东楼二层')
     p.get_by_label('剩余时间 08:00').wait_for()
     assert p.evaluate("voices.every(v=>v.stopped)")
     p.keyboard.press('q')

@@ -62,6 +62,10 @@ const StateIcon = memo(function StateIcon({ s, size = 16, color }: { s: CivState
 });
 
 // 只展示当前身份可知的队友信息。
+const assignments:Record<string,string>={
+  task_4:'查名册',task_1:'查货单',task_0:'查回电',task_2:'接信号',task_3:'接电源',task_5:'放铃',
+  meet:'来交接',heal:'包扎',rescue:'救人',patrol:'接应',flee:'躲避',lever:'拉闸',escape:'撤离',send:'发报',hide:'藏身'
+};
 function Crew({state:s,me}:{state:MatchState;me:Unit}) {
   return <div className="fg-crew" aria-label="同行者">
     {s.units.filter(u=>u.role==='civilian').map(u=>{
@@ -69,8 +73,11 @@ function Crew({state:s,me}:{state:MatchState;me:Unit}) {
       const unknown=guard&&!u.visible&&!u.revealed&&!['restrained','removed','escaped','carried'].includes(u.state);
       const state=unknown?'unknown':u.state;
       const color=state==='unknown'?'#a3abba':STATE_COLOR[state];
+      const [kind,id]=u.assignment?.split(':')??[];
+      const task=kind==='task'?s.tasks.find(t=>t.id===id):undefined;
+      const intent=task?assignments[id]+(u.action==='work'?' '+Math.floor(100*task.progress)+'%':''):assignments[kind];
       const label=state==='unknown'?'未知':state==='restrained'?'拘束 '+Math.ceil(u.restraintLeft)+'s':
-        guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':STATE_LABEL[state];
+        guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':!guard&&state==='healthy'&&intent?intent:STATE_LABEL[state];
       return <div key={u.id} className={u.isLocal?'fg-you':''} data-state={state} style={{color}}>
         <Portrait index={u.charIndex}/>
         <span>{s.inquiry?.holder===u.id&&<svg viewBox="0 0 14 17" width="12" height="14" style={{verticalAlign:'middle',marginRight:2}} aria-label="原件" role="img">
@@ -293,12 +300,14 @@ function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
   if(departed(me))return <Command hotkey="F" label="快进至结算" fire={()=>input.skip=true}/>;
   const c=s.inquiry;
   const partner=c&&exchangePartner(c,me,s.units);
+  const holder=c&&s.units.find(u=>u.id===c.holder);
   const helping=s.units.some(needsHelp);
   const help=s.order?(s.order.helper===me.id||!mobile(me)?'取消指令':'我去救'):mobile(me)?'派人救援':'呼救';
   const available=mobile(me)&&!['send','work','lever','rescue','heal','vault'].includes(me.action);
   return <>
     {(available||helping||c&&mobile(me))&&<div className="fg-commands">
-      {c&&available&&sendPossible(c,me,s.tasks[0])&&<Command hotkey="T" label="发副本" fire={()=>input.send=true}/>}
+      {c&&available&&s.tasks[0].done&&!c.sent&&holder&&(c.dispatch||mobile(holder))&&<Command hotkey="T"
+        label={sendPossible(c,me,s.tasks[0])?'发报':c.dispatch?'取消发报':c.holder===me.id?'去发报':'请队友发报'} fire={()=>input.send=true}/>}
       {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):'召集'} fire={()=>input.exchange=true}/>}
       {c&&mobile(me)&&<Command hotkey="X" label={crew[c.actor].skill+(c.effect>0?' '+Math.ceil(c.effect)+'s':c.checks?' ×'+c.checks:c.skillCd>0?' '+Math.ceil(c.skillCd)+'s':'')} fire={()=>input.ability=true} disabled={c.skillCd>0}/>}
       {available&&<Command hotkey="Q" label={s.lureCd>0?'响片 '+Math.ceil(s.lureCd)+'s':'投响片'} disabled={s.lureCd>0} fire={()=>input.skill1Queued=true}/>}
@@ -309,7 +318,7 @@ function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
-export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPause: () => void; forceTouch?: boolean }): JSX.Element {
+export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPause: () => void; onPlan?:()=>void; onNotes?:()=>void; forceTouch?: boolean }): JSX.Element {
   injectGlobalUIStyles();
   const { state, onPause, run } = props;
   const o = useOrientation();
@@ -340,6 +349,7 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
         <div className="fg-time">
           <PauseButton onPause={onPause}/>
           <div>
+            {state.inquiry&&<div className="fg-until">距封站</div>}
             <time role="timer" aria-label={(run?'用时 ':'剩余时间 ')+clock} style={{color:!run&&state.timeLeft<60?'#ff915d':C.cream}}>{clock}</time>
             {run?<span>实习用时</span>:isCiv&&
               <div className="fg-static" style={{color:strength>3?'#ff9865':'#95e4e1'}} role="meter" aria-label="静电预警" aria-valuemin={0} aria-valuemax={5} aria-valuenow={strength}>
@@ -348,6 +358,9 @@ export function GameHUD(props: { run?: FieldRun | null; state: MatchState; onPau
           </div>
         </div>
         <Crew state={state} me={me}/>
+        {props.onPlan&&<div className="fg-files"><button type="button" aria-label="站区地图" onClick={props.onPlan} className="fg-map"><Mark name="compass" size={17}/>地图{!touch&&<kbd>M</kbd>}</button>
+          <button type="button" aria-label="寻人手记" onClick={props.onNotes} className="fg-map"><Mark name="ledger" size={17}/>手记{!touch&&<kbd>J</kbd>}</button>
+        </div>}
       </div>
       <FieldGuide run={run} state={state} me={me} touch={touch} hints={settings.showHints}/>
       <div className={touch&&!sc?'fg-tools fg-hand':'fg-tools'} style={{bottom:centerBottom}}>

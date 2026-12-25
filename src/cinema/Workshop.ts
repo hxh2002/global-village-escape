@@ -85,6 +85,7 @@ export function disposeSet(root:Parent){
   root.traverse(o=>{
     if(o instanceof T.Mesh||o instanceof T.Points||o instanceof T.LineSegments)o.geometry.dispose();
     if('material' in o)materials.add(o.material as T.Material);
+    if(o instanceof T.SkinnedMesh)o.skeleton.dispose();
     if(o instanceof T.DirectionalLight)o.shadow.dispose();
   });
   for(const m of materials){

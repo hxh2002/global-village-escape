@@ -1,3 +1,6 @@
+import './story-test';
+import './cutaway-test';
+import './station-test';
 import './art-upgrade-test';
 import './cinema-test';
 import './playtest-test';

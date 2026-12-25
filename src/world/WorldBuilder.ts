@@ -11,6 +11,9 @@ import { box, cyl, stationMetalwork, eaves, streets } from './StationCraft';
  *      光源只登记为 Emitter，由渲染器的光源池按距离分配真实 PointLight。
  */
 import * as THREE from 'three';
+import {cutaway,type Cutaway} from './Cutaway';
+import { interiors } from './Interiors';
+import { elevation, substation, stairs, inside } from './Levels';
 import { roadside } from './Roadside';
 import { canopy } from './Canopy';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -33,7 +36,7 @@ export interface Emitter {
 }
 
 export interface Cover { x0: number; z0: number; x1: number; z1: number; h: number }
-export interface Occluder extends Cover { canopy?: boolean; mats: THREE.Material[]; fade: number }
+export type Occluder = Cutaway;
 
 export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; needle: THREE.Object3D; lockBars: THREE.Object3D; emitter: Emitter; paper: THREE.Mesh; rotor: THREE.Group; keyArm: THREE.Group }
 export interface GateHandle { id: string; leafA: THREE.Object3D; leafB: THREE.Object3D; lampR: THREE.Mesh; lampG: THREE.Mesh; emitter: Emitter; lever: THREE.Object3D; axis: 'x' | 'z' }
@@ -54,6 +57,7 @@ export interface World {
   windows: { mesh: THREE.Mesh; base: number }[];
   beacon: THREE.Mesh;
   clockHand: THREE.Object3D;
+  hourHand: THREE.Object3D;
   /** 环境动画：每帧由渲染层调用（旗、晾衣、水面、钟摆、烟雾阀…）。可选。 */
   animators?: ((t: number, dt: number) => void)[];
   /** 特效挂点：蒸汽/烟柱、电弧源。可选。 */
@@ -121,7 +125,8 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   const batch = new WorldBatch(), ao = bakeOcclusion();
   const drips: THREE.Vector3[] = [];
   const emitters: Emitter[] = [];
-  const occluders: Occluder[] = [];
+  const occluders:Occluder[]=[];
+  let tower:Occluder|undefined, station:Occluder|undefined;
   const covers: Cover[] = [];
   const windows: { mesh: THREE.Mesh; base: number }[] = [];
   const R = rng(707);
@@ -169,14 +174,24 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     const pos = g.getAttribute('position'), uv = g.getAttribute('uv'), uv1 = uv.clone();
     for (let i = 0; i < pos.count; i++) {
       uv.setXY(i, pos.getX(i) / scale, -pos.getZ(i) / scale);
-      uv1.setXY(i, pos.getX(i) / 64 + 0.5, pos.getZ(i) / 64 + 0.5);
+      uv1.setXY(i, pos.getX(i) / 80 + 0.5, pos.getZ(i) / 80 + 0.5);
     }
     g.setAttribute('uv1', uv1);
     m.aoMap = ao;
     if (!roads.has(m)) roads.set(m, []);
     roads.get(m)!.push(g);
   };
-  road(90, 90, batch.terrain(), 0, 0, 0, 4);
+  // Split terrain at every edge of the B1 stairwell. No transparent
+  // ground plane or depth-only mask above the basement.
+  const voids=[substation,...stairs.filter(s=>s.room===substation)];
+  const cuts=[...new Set([-55,55,...voids.flatMap(r=>[r.z0,r.z1])])].sort((a,b)=>a-b);
+  const earth=batch.terrain();
+  for(let i=1;i<cuts.length;i++){
+    const d=cuts[i]-cuts[i-1], z=cuts[i]-d/2;
+    const hole=voids.find(r=>r.z0<z && r.z1>z);
+    for(const [a,b] of hole?[[-55,hole.x0],[hole.x1,55]]:[[-55,55]])
+      road(b-a,d,earth,(a+b)/2,0,z,4);
+  }
   // 路缘石：只铺在"没有其它道路横穿"的路段上。
   // 路口处两条路相交，如果路缘整条铺过去，既会横在别的路面上（视觉错误），
   // 又会与另一条路的路缘在交点处共面重叠 → 渲染时来回闪烁。
@@ -259,7 +274,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       for (const k of [-1, 1]) box(roof, 0.08, 0.1, 3.1, MP.iron(), x + k * (span * 0.5 - 0.05), P.h + 3.2, cz - 0.1).rotation.x = 0.06;
       const cover = batch.bake(roof, true);
       root.add(cover);
-      occluders.push({ x0: x - span / 2, z0: cz - 1.6, x1: x + span / 2, z1: cz + 1.4, h: P.h + 3.3, canopy: true, mats: cloneMats(cover), fade: 1 });
+      occluders.push(cutaway(cover,{ x0: x - span / 2, z0: cz - 1.6, x1: x + span / 2, z1: cz + 1.4},true));
       for (const side of [-1, 1]) drips.push(new THREE.Vector3(x + side * span * 0.37, P.h + 2.92, cz + 1.42));
     }
     // 长凳、行李推车、时刻牌
@@ -293,15 +308,21 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       road(90, 3, MP.gravel(), 0, 0.012, zz, 3);
     }
     // 货运车厢（关闭的转运车——设定集 §7.5「不肯停下的转运车」）
-    boxcar(statics, -10, RAIL_Z, 0x5a3328, R);
-    boxcar(statics, -0.5, RAIL_Z, 0x3d4a50, R);
-    boxcar(statics, 9, RAIL_Z, 0x5a3328, R);
-    flatcar(statics, 19, RAIL_Z);
+    for(const x of [-10,-.5,9,19]){
+      const car=new THREE.Group();
+      if(x===19)flatcar(car,x,RAIL_Z);
+      else boxcar(car,x,RAIL_Z,x===-.5?0x3d4a50:0x5a3328,R);
+      if(x===-.5)box(car,.16,.16,.08,glow(0x9fe0dc,2),x,3.15,RAIL_Z+1.35);
+      const mesh=batch.bake(car,true);
+      root.add(mesh);
+      const cover=cutaway(mesh,{x0:x-4.2,x1:x+4.2,z0:RAIL_Z-1.4,z1:RAIL_Z+1.4});
+      cover.sill=1.16; // the chassis and wheels remain visible
+      occluders.push(cover);
+    }
     boxcar(statics, 12, RAIL_Z - 3.6, 0x3d4a50, R);
     boxcar(statics, 21.5, RAIL_Z - 3.6, 0x4a3a2c, R);
     // 车厢上的转运标记灯（冷色，非人尺度的设施提示）
     addEmitter({ id: 'wagon_lamp', x: -0.5, y: 3.2, z: RAIL_Z + 1.3, color: 0x78b8b5, intensity: 1.2, distance: 6, priority: 1 });
-    box(statics, 0.16, 0.16, 0.08, glow(0x9fe0dc, 2), -0.5, 3.15, RAIL_Z + 1.35);
   }
 
   for (const [m, geometries] of roads) {
@@ -312,15 +333,21 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   }
 
   // ── 建筑 ──
-  for (const b of BLOCKS) buildBlock(b);
+  for (const b of BLOCKS) if(b.kind!=='partition'&&b.kind!=='wagon')buildBlock(b);
+  interiors((g,footprint,h,canopy)=>{
+    const mesh=batch.bake(g,true);
+    root.add(mesh);
+    if(footprint&&h!==undefined)
+      occluders.push(cutaway(mesh,footprint,canopy));
+  },addEmitter);
 
   function buildBlock(b: Block) {
+    const firstWindow=windows.length;
     const g = new THREE.Group();
     const w = b.x1 - b.x0, d = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     // Reproducible art sets never change collision, AI seeds or task sites.
     const variant=(b.seed ?? 0)+facades;
     const r = rng((b.seed ?? 1) + facades*439);
-    let fade = true;
     switch (b.kind) {
       case 'house': {
         const style = (Math.floor(rng(b.seed ?? 1)() * 3)+facades)%3;
@@ -516,7 +543,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         stationMetalwork(g, awning, b);
         const awningMesh=batch.bake(awning,true);
         root.add(awningMesh);
-        occluders.push({x0:b.x0,z0:b.z1,x1:b.x1,z1:b.z1+2,h:3.25,canopy:true,mats:cloneMats(awningMesh),fade:1});
+        occluders.push(cutaway(awningMesh,{x0:b.x0,z0:b.z1,x1:b.x1,z1:b.z1+2},true));
         box(statics, w - 0.04, 0.18, 2.1, MP.concrete(1, 1), cx, 0.09, b.z1 + 1.0);
         slabs.push({ x0: b.x0 + 0.02, z0: b.z1 - 0.05, x1: b.x1 - 0.02, z1: b.z1 + 2.05, h: 0.18 });
         for (let i = 0; i < 4; i++) addWindow(g, b.x0 + 1.2 + i * 2.2, 2.1, b.z1 + 0.06, 0, 1.0, 1.4, i !== 2);
@@ -577,7 +604,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         flag.position.set(b.x1 + 1.6, 6.4, b.z0 - 1.2); flag.userData.pin = 'left'; g.add(flag);
         // 告示栏（公开通知：普通的防火、交通与招生启事）
         noticeBoard(g, b.x0 - 1.2, b.z0 - 1.0, 0);
-        // 后院（task_4 设备登记处）：晾衣绳、煤堆
+        // 后院：晾衣绳、煤堆
         clothesline(g, b.x0 + 0.5, b.z1 + 2.6, b.x1 - 0.5, b.z1 + 2.2, r);
         box(g, 1.4, 0.5, 1.0, MP.color(0x1a1a1c, 0.95), b.x1 - 1.0, 0.25, b.z1 + 3.8);
         addEmitter({ id: 'committee_porch', x: cx, y: 3.0, z: b.z0 - 1.0, color: 0xffc070, intensity: 1.5, distance: 8, priority: 1 });
@@ -586,7 +613,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       }
       case 'shedWall': {
         const wall = box(g, w, b.h, d, MP.plank(1, 1), cx, b.h / 2, cz); worldUV(wall, 0.4);
-        fade = true;
         if (w > d) {
           // 深挑檐、旧行车轨与天窗以同一坡度搭在屋架上。
           const shedRoof = new THREE.Group(), iron = MP.iron(), yellow = MP.color(0xd3a047);
@@ -630,7 +656,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
           const canopy = batch.bake(shedRoof, true);
           root.add(canopy);
           drips.push(new THREE.Vector3(-19.8, 3.01, 11.12), new THREE.Vector3(-11.25, 3.01, 11.12));
-          occluders.push({ x0: -21.2, z0: 3.3, x1: -10.8, z1: 11.1, h: 3.8, canopy: true, mats: cloneMats(canopy), fade: 1 });
+          occluders.push(cutaway(canopy,{ x0: -21.2, z0: 3.3, x1: -10.8, z1: 11.1},true));
           // 换班后留下的工具、夹具、齿轮和工作禁入线。薄地坪与室外可通行面齐平。
           worldUV(box(statics, 9.42, 0.06, 7.25, MP.concrete(), -15.69, -0.004, 7.22), 0.38);
           for (const x of [-18.1, -12.85]) {
@@ -673,7 +699,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         }
         const lift = 0.0015 * k, jit = 0.0012 * (k - 2);
         box(g, w + 0.04, 0.1, d + 0.04, MP.concrete(1, 1), cx + jit, b.h + 0.05 + lift, cz + jit);
-        fade = false;
         break;
       }
       case 'crates': {
@@ -685,7 +710,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
           if (r() < 0.6) box(g, s * 0.8, s * 0.8, s * 0.8, MP.crate(), x + (r() - 0.5) * 0.1, s + s * 0.4, z, r() * 0.6);
         }
         if (r() < 0.5) barrel(g, b.x1 + 0.1, b.z1 - 0.2);
-        fade = false;
         break;
       }
       case 'waterTower': {
@@ -742,7 +766,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
           hg.position.set(cx, 8.2, cz); hg.rotation.y = ry; g.add(hg);
         }
         box(statics, 1.2, 1.4, 0.9, MP.panel(1, 1), cx - 2.4, 0.7, cz - 0.3);
-        fade = false;
         break;
       }
       case 'kiosk': {
@@ -776,15 +799,23 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       }
       default: break;
     }
-    if (!fade || b.h <= 1.8) {
+    if (b.h < 1) {
       statics.add(g);
       return;
     }
     const baked = batch.bake(g, true);
     baked.name = `${b.kind}-${b.seed}`;
     root.add(baked);
-    occluders.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1,
-      h: b.h + (b.kind === 'house' || b.kind === 'station' ? 1.6 : 1.2), mats: cloneMats(baked), fade: 1 });
+    const shell=cutaway(baked,b);
+    occluders.push(shell);
+    for(let i=firstWindow;i<windows.length;i++){
+      const pane=windows[i].mesh;
+      pane.userData.slice=shell.slice;
+      pane.userData.level=pane.getWorldPosition(new THREE.Vector3()).y;
+    }
+    if(b.kind==='station')station=shell;
+    if(b.kind==='tower')tower=shell;
+    if(b.kind==='crates'||b.kind==='lowWall')shell.sill=.47;
   }
 
   // ── 外围栅栏与远景 ──
@@ -805,10 +836,10 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   const treeM = mat('tree', { color: 0x223024, rough: 0.95, rim: 0.25 });
   const trunkM = MP.woodDark();
   for (let i = 0; i < 70; i++) {
-    const a = R() * Math.PI * 2, rad = 33 + R() * 14;
+    const a = R() * Math.PI * 2, rad = 45 + R() * 10;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     if (z < -30 && Math.abs(x) < 46) continue; // 北侧是铁路走廊
-    if (z > 28 && Math.abs(x) < 30) continue;   // 南侧是镜头方向，不能挡住画面
+    if (z > 28 && Math.abs(x) < 42) continue;   // 南侧是镜头方向，不能挡住画面
     const s = 0.8 + R() * 1.1;
     cyl(statics, 0.1 * s, 0.14 * s, 1.2 * s, 5, trunkM, x, 0.6 * s, z);
     // 分层树冠：三层由大到小叠起来的锥体，轮廓才有"松树"的层次；
@@ -842,8 +873,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     for (const o of [-0.5, 0, 0.5]) box(pole, 0.06, 0.12, 0.06, MP.color(0xcfd8d0, 0.3), p.x + (p.z === -3.3 ? 0 : o), 5.92, p.z + (p.z === -3.3 ? o : 0));
     const upright = batch.bake(pole, true);
     root.add(upright);
-    occluders.push({ x0: p.x-.28, z0: p.z-.28, x1: p.x+.28, z1: p.z+.28,
-      h: 6.2, mats: cloneMats(upright), fade: 1 });
+    occluders.push(cutaway(upright,{ x0: p.x-.28, z0: p.z-.28, x1: p.x+.28, z1: p.z+.28}));
   }
   const wireMat = new THREE.LineBasicMaterial({ color: 0x0b0f12, transparent: true, opacity: 0.85 });
   const cables: THREE.Vector3[] = [];
@@ -872,16 +902,16 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     box(lg, 0.14, 0.22, 0.1, iron, 0.1, 1.35, 0);
     cyl(lg, 0.05, 0.08, 4.2, 6, iron, 0, 2.2, 0);
     for (const y of [0.6, 3.75, 4.32]) cyl(lg, 0.09, 0.09, 0.075, 8, MP.color(0x89734b), 0, y, 0);
-    // 灯罩上沿开窄条透气孔，下沿露出压花玻璃。
+    // 灯罩与铆钉不发光。玻璃缩在铜沿下方，从上方看不到灯芯。
     for (let i = 0; i < 4; i++) {
       const a = Math.PI * i / 2;
-      box(lg, .11, .041, .027, glow(0xf6b075, .52), .9 + .21*Math.sin(a), 4.17, .21*Math.cos(a), a).rotation.x = -.72;
+      box(lg, .088, .032, .024, iron, .9 + .212*Math.sin(a), 4.156, .212*Math.cos(a), a).rotation.x = -.72;
     }
-    cyl(lg, .342, .322, .045, 10, glow(0xffbc61, 1.38), .9, 4, 0);
+    cyl(lg, .255, .216, .035, 16, glow(0xffbc61, 1.15), .9, 4, 0);
     box(lg, 0.94, 0.07, 0.07, iron, 0.45, 4.25, 0);
     box(lg, 0.68, 0.045, 0.045, iron, 0.26, 4.02, 0).rotation.z = 0.72;
-    cyl(lg, 0.09, 0.34, 0.22, 10, MP.color(0x345047, 0.48, 0.4), 0.9, 4.15, 0);
-    cyl(lg, 0.34, 0.34, 0.036, 10, MP.color(0xc5a775), 0.9, 4.04, 0);
+    cyl(lg, 0.094, 0.39, 0.22, 16, MP.color(0x375e59, 0.53, 0.32), 0.9, 4.15, 0);
+    cyl(lg, 0.396, 0.397, 0.042, 16, MP.color(0xc5a775), 0.9, 4.04, 0);
     cyl(lg, 0.19, 0.13, 0.23, 8, glow(0xffdf9a, 1.7), 0.9, 3.93, 0);
     cyl(lg, 0.15, 0.1, 0.05, 8, iron, 0.9, 3.8, 0);
     const prototype = batch.bake(lg, false, true);
@@ -893,7 +923,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       const yaw = Math.abs(l.x) < Math.abs(l.z) ? (l.x < 0 ? 0 : Math.PI) : (l.z < 0 ? -1 : 1) * Math.PI / 2;
       matrix.makeRotationY(yaw).setPosition(l.x, 0, l.z);
       lamps.setMatrixAt(i, matrix);
-      source.set(0.9, 3.78, 0).applyMatrix4(matrix);
+      source.set(0.9, 3.79, 0).applyMatrix4(matrix);
       addEmitter({ id: `lamp_${l.id}`, x: source.x, y: source.y, z: source.z, color: 0xffa54d, intensity: 2.6, distance: 10,
         flicker: l.id === 'l7' ? 0.12 : 0.012, priority: 2 });
     }
@@ -907,10 +937,10 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     // 围栏沿线的灌木树篱（远景层次，不占可行走区）
     for (let i = 0; i < 16; i++) {
       const z = -26 + ((i + 0.5) / 16) * 54;
-      hedge(statics, -27.7, z, 0.5 + dr() * 0.35, i);
-      hedge(statics, 27.7, z, 0.5 + dr() * 0.35, i + 40);
+      hedge(statics, -40.45, z, 0.5 + dr() * 0.35, i);
+      hedge(statics, 40.45, z, 0.5 + dr() * 0.35, i + 40);
     }
-    for (let i = 0; i < 12; i++) hedge(statics, -27 + ((i + 0.5) / 12) * 54, 27.7, 0.5 + dr() * 0.4, i + 80);
+    for (let i = 0; i < 12; i++) hedge(statics, -39 + ((i + 0.5) / 12) * 78, 29.24, 0.5 + dr() * 0.4, i + 80);
     // 装卸巷：双蒸汽管 + 立管 + 阀门站 + 井盖 + 托盘 + 苫布货堆
     pipeRun(statics, -12.75, 1.0, -17.4, -12.75, -7.5);
     pipeRun(statics, -12.75, 1.35, -17.4, -12.75, -7.3);   // 略长一点：两层管的法兰错开，不共面
@@ -943,7 +973,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   const consoles = new Map<string, ConsoleHandle>();
   TASKS.forEach((t, i) => {
     const slab = slabs.find(s => s.x0 <= t.x && s.x1 >= t.x && s.z0 <= t.z && s.z1 >= t.z);
-    const g = new THREE.Group(); g.position.set(t.x, slab?.h ?? 0, t.z); g.rotation.y = t.rot ?? 0;
+    const g = new THREE.Group(); g.position.set(t.x, slab?.h ?? elevation(t.x,t.z), t.z); g.rotation.y = t.rot ?? 0;
     const body = box(g, 1.25, 1.0, 0.62, MP.panel(1, 1), 0, 0.5, 0); worldUV(body, 0.6);
     box(g, 1.32, 0.08, 0.7, MP.woodDark(), 0, 1.04, 0.02);
     const back = box(g, 1.25, 0.75, 0.2, MP.panel(1, 1), 0, 1.45, -0.22); back.rotation.x = -0.18;
@@ -1021,7 +1051,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     // 每处设施的地方特色
     if (i === 2) { cyl(g, 0.08, 0.08, 2.6, 6, MP.iron(), -0.9, 1.3, 0); box(g, 0.5, 0.5, 0.1, MP.color(0x8a3a2a, 0.6), -0.9, 2.5, 0); }     // 信号臂
     if (i === 5) { box(g, 0.5, 0.6, 0.4, MP.panel(1, 1), 0.95, 0.3, 0); }
-    if (i === 1) { box(g, 1.2, 0.7, 0.8, MP.crate(), -1.3, 0.35, 0); }   // 放在装卸台之间，不与装卸台顶面（y=0.7）共面
     batch.pack(g, [needle, paper, lamp, lockBars, rotor, keyArm]);
     root.add(g);
     const em = addEmitter({ id: t.id, x: t.x+.34*Math.sin(g.rotation.y), y: 1.91 + g.position.y, z: t.z+.34*Math.cos(g.rotation.y), color: 0xE1B65B, intensity: 0.9, distance: 4, priority: 1.5 });
@@ -1031,7 +1060,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   // ── 储物柜 ──
   const lockers = new Map<string, LockerHandle>();
   for (const l of LOCKERS) {
-    const g = new THREE.Group(); g.position.set(l.x, 0, l.z); g.rotation.y = l.rot ?? 0;
+    const g = new THREE.Group(); g.position.set(l.x, elevation(l.x,l.z), l.z); g.rotation.y = l.rot ?? 0;
     const body = box(g, 0.72, 2.0, 0.55, MP.panel(1, 1), 0, 1.0, -0.02); worldUV(body, 0.7);
     box(g, 0.76, 0.06, 0.6, MP.iron(), 0, 2.02, -0.02);
     const door = new THREE.Group(); door.position.set(-0.34, 0, 0.27); g.add(door);
@@ -1068,7 +1097,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   for (const e of EXITS) {
     const axis: 'x' | 'z' = e.id === 'exit_b' ? 'z' : 'x';     // 闸门横跨的方向
     const g = new THREE.Group();
-    const gx = axis === 'z' ? 28.7 : e.x, gz = axis === 'z' ? e.z : -27.2;
+    const gx = axis === 'z' ? 39.7 : e.x, gz = axis === 'z' ? e.z : -27.2;
     g.position.set(gx, 0, gz); if (axis === 'z') g.rotation.y = Math.PI / 2;
     for (const s of [-1, 1]) {
       box(g, 0.4, 3.2, 0.4, MP.brick(1, 1), s * 2.6, 1.6, 0);
@@ -1112,7 +1141,12 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   // 车站钟的指针（贴在钟楼南面的钟面上：钟楼中心 z=-16.5+1.2，南面在 +0.9 处）
   const clockHand = new THREE.Group(); clockHand.position.set(15.5, 4.2 + 1.65, -16.5 + 1.2 + 0.92);
   box(clockHand, 0.04, 0.45, 0.02, MP.color(0x1a140e), 0, 0.2, 0);
-  root.add(clockHand);
+  const hourHand=new THREE.Group();
+  hourHand.position.copy(clockHand.position);hourHand.position.z+=.027;
+  box(hourHand,.069,.33,.021,MP.color(0x3e2822),0,.14,0);
+  root.add(clockHand,hourHand);
+  tower?.attachments.push(beacon);
+  station?.attachments.push(clockHand,hourHand);
 
   // 合并全局静态物
   streets(root, batch);
@@ -1120,12 +1154,12 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   root.add(batch.bake(statics), roadside(), grove.mesh);
   const dispose = () => {
     ao.dispose(); batch.dispose();
-    for (const o of occluders) for (const m of o.mats) m.dispose();
+    for(const o of occluders)o.material.dispose();
     wireMat.dispose();
     for (const p of posts.values()) (p.ring.material as THREE.Material).dispose();
   };
   for (const o of occluders) if (o.canopy) covers.push(o);
-  return { root, emitters, occluders, covers, consoles, gates, lockers, posts, windows, beacon, clockHand, animators,
+  return { root, emitters, occluders, covers, consoles, gates, lockers, posts, windows, beacon, clockHand, hourHand, animators,
     vfx: { steam: steamPts, arcs: arcPts, drips }, slabs, dispose,
     updateLOD(x,z,radius) {
       batch.updateLOD(x,z,radius);
@@ -1133,18 +1167,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     } };
 
   // ── 道具函数（闭包内复用 R）──
-  function cloneMats(g: THREE.Mesh): THREE.Material[] {
-    const out: THREE.Material[] = [];
-    g.traverse(o => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      const c = (m.material as THREE.Material).clone();
-      (c as THREE.MeshStandardMaterial).onBeforeCompile = (m.material as THREE.MeshStandardMaterial).onBeforeCompile;
-      (c as THREE.MeshStandardMaterial).customProgramCacheKey = (m.material as THREE.MeshStandardMaterial).customProgramCacheKey;
-      m.material = c; out.push(c);
-    });
-    return out;
-  }
   function bench(p: THREE.Object3D, x: number, y: number, z: number, ry: number) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
     for (const s of [-0.7, 0.7]) box(g, 0.08, 0.45, 0.4, MP.iron(), s, 0.22, 0);
@@ -1194,6 +1216,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     box(g, 0.04, 0.04, 0.4, MP.iron(), 0.45, 0.8, 0);
   }
   function barrel(p: THREE.Object3D, x: number, z: number) {
+    if(stairs.some(a=>inside(a,x,z,.43)))return;
     cyl(p, 0.3, 0.3, 0.85, 10, MP.color(0x4a3426, 0.85), x, 0.43, z);
     for (const y of [0.2, 0.65]) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.02, 4, 12), MP.iron()); b.rotation.x = Math.PI / 2; b.position.set(x, y, z); p.add(b); }
   }

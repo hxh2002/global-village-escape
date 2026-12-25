@@ -7,7 +7,10 @@
  * 坐标：x 东正 / z 南正，单位=世界单位(≈1米)。北侧是铁路。
  */
 
+import { partitions } from './Levels';
+
 export type BlockKind =
+  | 'partition' | 'wagon'
   | 'house' | 'warehouse' | 'station' | 'committee' | 'shedWall'
   | 'lowWall' | 'fence' | 'crates' | 'tower' | 'waterTower' | 'kiosk';
 
@@ -21,7 +24,7 @@ export interface Block {
 
 export interface Spot { id: string; x: number; z: number; rot?: number; label?: string }
 
-export const WORLD = { min: -29, max: 29 } as const;
+export const WORLD = { min: -40, max: 40, north:-29, south:29 } as const;
 
 // ── 实心障碍 ────────────────────────────────────────────────────────
 const B = (kind: BlockKind, x0: number, z0: number, x1: number, z1: number, h: number, blocksSight = true, seed = 0): Block =>
@@ -32,7 +35,20 @@ export const BLOCKS: Block[] = [
   B('station',    11, -20, 20, -13, 4.2, true, 1),
   // 旧仓库 A / B，中间是装卸巷
   B('warehouse', -23, -15, -13, -6, 5.0, true, 2),
-  B('warehouse',  -9, -15,  -2, -6, 5.0, true, 3),
+  // 乙仓改成双向穿堂，东西两区为错层建筑
+  ...partitions.map(p=>B('partition',p.x0,p.z0,p.x1,p.z1,p.style==='wall'?3.2:1.15,true)),
+  B('wagon',-14.5,-26.5,13.5,-24.5,3.2),
+  B('wagon',14.5,-26.5,23.5,-24.5,1,false),
+  B('house',-37,-19,-31,-13,3.4,true,19),
+  B('house',31,-19,37,-14,3.3,true,20),
+  B('house',-36,-9,-31,-4,3,true,22),
+  B('house',30,-8,36,-4,3,true,23),
+  B('crates',-33,4,-31,5.5,1.6,true,37),
+  B('crates',36,21,37.5,22.5,1.6,true,38),
+  B('lowWall',-38,-11,-33,-10.5,1.1,false),
+  B('lowWall',27,-17,27.5,-12,1.1,false),
+  B('lowWall',-31,21,-26,21.5,1.1,false),
+  B('lowWall',31,23,35,23.5,1.1,false),
   // 村委会（后院在其南侧）
   B('committee',   6,   3,  14,  8, 4.0, true, 4),
   // 维修车间：只有北墙与西墙，南侧敞开
@@ -72,22 +88,22 @@ export const BLOCKS: Block[] = [
 
 // 外圈围栏（仅视觉，碰撞用世界边界夹紧）
 export const FENCE_SEGMENTS: [number, number, number, number][] = [
-  [-29, -27, -28.5, 29], [28.5, -27, 29, 29], [-29, 28.5, 29, 29],
+  [-40,-27,-39.5,29], [39.5,-27,40,-2.5], [39.5,2.5,40,29], [-40,28.5,40,29],
 ];
 
 // ── 可交互点 ────────────────────────────────────────────────────────
 export const TASKS: Spot[] = [
   { id: 'task_0', x:  15.5, z: -11.6, rot: 0,          label: '站内电报机' },
-  { id: 'task_1', x: -11,   z: -12,   rot: Math.PI / 2, label: '装卸调度台' },
+  { id: 'task_1', x:-4, z:-13, rot:0, label:'乙仓交接台' },
   { id: 'task_2', x: -10,   z: -21,   rot: 0,          label: '信号控制箱' },
-  { id: 'task_3', x: -15.5, z:  6,    rot: 0,          label: '线路控制设施' },
-  { id: 'task_4', x:  10,   z: 10.5,  rot: Math.PI,    label: '设备登记处' },
+  { id: 'task_3', x:-34.5,z:11,rot:0,label:'泵房 B1 总闸' },
+  { id: 'task_4', x:31,z:11.5,rot:0,label:'东楼 2F 档案室' },
   { id: 'task_5', x:  21,   z:  24.5, rot: Math.PI,    label: '广播站计时器' },
 ];
 
 export const EXITS: Spot[] = [
   { id: 'exit_a', x: -26, z: -24.5, label: '货运便门' },
-  { id: 'exit_b', x:  27.6, z: 0,   label: '东镇公路闸口' },
+  { id: 'exit_b', x:  38.6, z: 0,   label: '东镇公路闸口' },
 ];
 
 export const LOCKERS: Spot[] = [
@@ -97,6 +113,9 @@ export const LOCKERS: Spot[] = [
   { id: 'locker_3', x:  24.6, z: -4.5, rot: -Math.PI / 2 },
   { id: 'locker_4', x:  -1.4, z: 13.4, rot: Math.PI },
   { id: 'locker_5', x: -12.4, z: -16, rot: 0 },
+  { id:'locker_6', x:34.8,z:14,rot:Math.PI },
+  { id:'locker_7', x:-28.2,z:16.7,rot:Math.PI },
+  { id:'locker_8', x:-7.75,z:-8,rot:Math.PI/2 },
 ];
 
 /** 拘束站：临时登记与等待转运设施（设定集 §8.4） */
@@ -107,6 +126,9 @@ export const RESTRAINTS: Spot[] = [
 ];
 
 export const LAMPS: Spot[] = [
+  { id:'l10',x:-35,z:3.4 }, { id:'l11',x:35,z:3.4 },
+  { id:'l12',x:30.5,z:24.6 }, { id:'l13',x:-32,z:24.6 },
+  { id:'l14',x:29,z:-11 }, { id:'l15',x:-29,z:-10 },
   { id: 'l0', x:  3.4, z: -3.4 }, { id: 'l1', x: -3.4, z: 3.4 },
   { id: 'l2', x:  3.4, z: -15 },  { id: 'l3', x: -11, z: -4.6 },
   { id: 'l4', x:  12,  z:  0.4 }, { id: 'l5', x: -3.4, z: 11 },
@@ -120,7 +142,7 @@ export const CUSTODIAN_SPAWN: [number, number] = [4, -17];
 // 道路（视觉）
 export const ROADS: { x0: number; z0: number; x1: number; z1: number; kind: 'cobble' | 'gravel' }[] = [
   { x0: -2.6, z0: -18, x1: 2.6, z1: 29, kind: 'cobble' },
-  { x0: -29, z0: -2.6, x1: 29, z1: 2.6, kind: 'cobble' },
+  { x0: -40, z0: -2.6, x1: 40, z1: 2.6, kind: 'cobble' },
   { x0: -13, z0: -18, x1: -9, z1: -6, kind: 'gravel' },  // 装卸巷
   { x0: 2.6, z0: -12.6, x1: 22, z1: -9.4, kind: 'gravel' },
   { x0: -24, z0: -27, x1: -22, z1: -18, kind: 'gravel' },
@@ -153,13 +175,13 @@ export function resolveCollision(x: number, z: number, r = UNIT_RADIUS): [number
     }
   }
   x = Math.max(WORLD.min + r, Math.min(WORLD.max - r, x));
-  z = Math.max(WORLD.min + 1.6 + r, Math.min(WORLD.max - r, z));
+  z = Math.max(WORLD.north + 1.6 + r, Math.min(WORLD.south - r, z));
   return [x, z];
 }
 
 // ── 导航网格（0.5单位格）+ 视线 ───────────────────────────────────────
 const CELL = 0.5;
-const N = Math.round((WORLD.max - WORLD.min) / CELL); // 116
+const N = Math.round((WORLD.max - WORLD.min) / CELL); // square atlas, clipped to the station bounds
 const walk = new Uint8Array(N * N);   // 1 = 可走
 const sight = new Uint8Array(N * N);  // 1 = 挡视线
 
@@ -167,7 +189,7 @@ const sight = new Uint8Array(N * N);  // 1 = 挡视线
   const pad = UNIT_RADIUS + 0.05;
   for (let gz = 0; gz < N; gz++) for (let gx = 0; gx < N; gx++) {
     const x = WORLD.min + (gx + 0.5) * CELL, z = WORLD.min + (gz + 0.5) * CELL;
-    let ok = z > WORLD.min + 1.6 + pad && x > WORLD.min + pad && x < WORLD.max - pad && z < WORLD.max - pad;
+    let ok = z > WORLD.north + 1.6 + pad && x > WORLD.min + pad && x < WORLD.max - pad && z < WORLD.south - pad;
     let blk = false;
     for (const b of BLOCKS) {
       if (x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) ok = false;
@@ -289,7 +311,7 @@ export function findPath(ax: number, az: number, bx: number, bz: number): [numbe
   stamp[start] = curStamp; gScore[start] = 0; came[start] = -1;
   push(start, h(start));
   let found = false, iter = 0;
-  while (heap.length && iter++ < 9000) {
+  while (heap.length && iter++ < N*N*2) {
     const cur = pop();
     if (cur === goal) { found = true; break; }
     if (closedStamp[cur] === curStamp) continue;
@@ -312,7 +334,9 @@ export function findPath(ax: number, az: number, bx: number, bz: number): [numbe
   const raw: [number, number][] = [];
   for (let n = goal; n !== -1 && n !== start; n = came[n]) raw.push([fromG(n % N), fromG((n / N) | 0)]);
   raw.reverse();
-  raw[raw.length - 1] = [bx, bz];
+  // Keep the safe entry cell when approaching a corner or a snapped target.
+  if (isWalkable(bx,bz)) raw.push([bx,bz]);
+  if (!raw.length) return [[fromG(tx),fromG(tz)]];
   // 视线平滑
   const out: [number, number][] = [];
   let ox = ax, oz = az, i = 0;

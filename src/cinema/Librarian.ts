@@ -1,8 +1,15 @@
+import { equipped, dye } from '../art/Costumes';
 import * as T from 'three';
-import { box, brass, cherry, cyl, group, hoop, ink, orb, stroke, flat } from './Workshop';
+import { box, brass, cherry, cyl, group, ink, orb, stroke } from './Workshop';
 import { ease } from './Direction';
 
-const hair=0x291d25, skin=0xffbd8d, shade=0xb66552, blue=0x255071, red=0xc2281b;
+import { CharacterSkin, Kit, type Part } from '../art/CharacterSkin';
+import { OUTFITS, type Outfit } from '../art/Characters';
+import { portrait, eyeHeight } from '../art/Portrait';
+import { hairKnot } from '../art/Coiffure';
+import { upperCoat, pennant } from '../art/Atelier';
+
+const skin=OUTFITS[0].skin;
 const up=new T.Vector3(0,1,0);
 function link(g:T.Group,a:T.Vector3,b:T.Vector3){
   g.position.lerpVectors(a,b,.5);
@@ -10,134 +17,43 @@ function link(g:T.Group,a:T.Vector3,b:T.Vector3){
   g.quaternion.setFromUnitVectors(up,dir.normalize());
 }
 
-function face(parent:T.Group){
-  const head=group(parent,0,.39,0);
-  // Chin, cheekbones and temples have distinct profiles.
-  const profile=[[.001,.006],[.03,.012],[.061,.041],[.078,.083],[.078,.129],[.068,.171],[.03,.195],[0,.2]];
-  const geo=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),48,Math.PI);
-  const pos=geo.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const y=pos.getY(i),z=pos.getZ(i);
-    pos.setZ(i,z*(z>0?1:1.21)+.049*(1-ease(y/.102)));
+// Use the wardrobe sculpt, but keep the two hand IK chains specific to the desk.
+function portraitRig(parent:T.Group,o:Outfit,style:number){
+  const model=new T.Group(),parts:Part[]=[];
+  function joint(parent:T.Object3D,x:number,y:number,z:number){
+    const b=new T.Bone();b.position.set(x,y,z);parent.add(b);return b;
   }
-  geo.computeVertexNormals();
-  // Hand-painted blush is baked into the cheek vertices. Keep the forehead
-  // seam out of the glancing highlight at the centre of the face.
-  const tones:number[]=[];
-  const cheeks=new T.Color(0xe57c64);
-  for(let i=0;i<pos.count;i++){
-    const x=Math.abs(pos.getX(i)),y=pos.getY(i),z=pos.getZ(i);
-    const w=Math.exp(-((x-.049)**2+(y-.061)**2)/.00082)*ease(z/.052);
-    new T.Color(skin).lerp(cheeks,.7*w).toArray(tones,i*3);
-  }
-  geo.setAttribute('color',new T.Float32BufferAttribute(tones,3));
-  // Rotating the lathe start to the nape keeps duplicate normals behind the bun.
-  const skull=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true}));
-  skull.castShadow=skull.receiveShadow=true;head.add(skull);
-  orb(head,skin,.009,.017,.012,0,.068,.091).rotation.x=-.32;
-  orb(head,shade,.01,.002,.005,0,.057,.094);
-  stroke(head,0x923d39,.0023,[[-.014,.039,.091],[0,.037,.094],[.014,.039,.091]]);
-  orb(head,0xf29375,.01,.002,.004,0,.034,.093);
-  orb(head,hair, .095,.108,.108,0,.131,-.037);
-  orb(head,hair,.081,.072,.069,.018,.157,-.122);
-  for(let i=0;i<6;i++){
-    const ring=hoop(head,i%3?0x4f2d27:0x673a2a,.06+i*.001,.003,.018,.157,-.122);
-    ring.rotation.set(.2*i,.5,.3*i);ring.scale.x=1.2;
-  }
-  cyl(head,brass,.003,.19,.01,.195,-.12).rotation.z=1.25;
-  orb(head,brass,.009,.009,.009,.10,.165,-.12);
-  const eyes:T.Group[]=[],irises:T.Group[]=[],brows:T.Group[]=[];
-  for(const side of [-1,1]){
-    const ear=orb(head,skin,.014,.024,.014,side*.077,.078,-.002);
-    ear.rotation.z=-side*.17;
-    orb(head,brass,.005,.005,.006,side*.082,.059,.007);
-    const eye=group(head,side*.034,.088,.074);
-    eye.rotation.y=side*.42;eyes.push(eye);
-    orb(eye,0xffefcf,.017,.0086,.004,0,0,0);
-    const iris=group(eye);irises.push(iris);
-    orb(iris,0x633827,.007,.008,.003,0,.001,.002);
-    orb(iris,ink,.005,.006,.003,0,.002,.003);
-    orb(iris,flat(0xfff5da),.0017,.0017,.001,-.002,.004,.006);
-    stroke(eye,hair,.002,[[-.016,0,.001],[0,.007,.003],[.017,.002,.001]]);
-    const brow=group(head,side*.036,.113,.07);
-    brows.push(brow);
-    stroke(brow,hair,.0027,[[-side*.019,-.002,.007],[side*.004,.002+(side===1?.003:0),0],[side*.02,-.002,-.016]]);
-    stroke(eye,0x984c3e,.0009,[[-.012,-.004,.002],[0,-.008,.001],[.014,-.004,.001]]);
-    for(let i=0;i<3;i++)orb(head,0xbd7157,.0013,.0011,.001,side*(.043+i*.004),.06+i%2*.003,.066-i*.004);
-    stroke(head,0x402226,.003,[[side*.064,.149,.062],[side*.078,.113,.048],[side*.074,.061,.04],[side*.07,.049,.035]]);
-    const glass=new T.MeshBasicMaterial({color:0x95daff,transparent:true,opacity:.035,depthWrite:false});
-    const pane=orb(head,glass,.027,.024,.001,side*.035,.086,.087);pane.rotation.y=.17*side;
-    const lens=hoop(head,0x3e2822,.028,.0023,.035*side,.086,.087);
-    lens.rotation.y=.17*side;lens.scale.y=.91;
-    stroke(head,brass,.0015,[[side*.061,.095,.082],[side*.077,.096,.05],[side*.085,.09,-.01]]);
-    stroke(head,0x392327,.004,[[.021,.189,.047],[.059*side,.139,.07],[side*.078,.102,.028],[side*.073,.043,.038]]);
-    for(let i=0;i<8;i++){
-      const offset=i*.004;
-      stroke(head,[hair,0x3d2222,0x522c26,0x321d21][i%4],.011,
-        [[.02,.199+offset,.032-offset*2],[side*.053,.147+offset,.072-offset],
-          [side*(.077+offset*.35),.123,.038-offset],[side*.076,.112,-.049]]);
-    }
-  }
-  stroke(head,brass,.002,[[.009,.087,.091],[0,.091,.094],[-.009,.087,.091]]);
-  stroke(head,flat(0xffcd8d),.0009,[[-.062,.091,.084],[-.057,.099,.086],[-.05,.104,.088]]);
-  const glint=orb(head,flat(0xffe1a1),.004,.0019,.0007,-.055,.103,.088);
-  return (t:number,look:number,taking:boolean)=>{
-    glint.position.x=-.055+.013*ease((t-1.66)/1.46);
+  const coat=joint(model,0,.014,0);coat.scale.set(.66,.573,.75);
+  upperCoat(new Kit(coat,parts),o,style);
+  const tail=joint(coat,.13,.57,-.16);
+  pennant(new Kit(tail,parts),o,false);
+  const head=joint(model,0,.391,0);
+  const skull=joint(head,0,-.022,.012);skull.scale.set(.566,.497,.56);
+  const eye=joint(skull,0,eyeHeight,0);
+  portrait(new Kit(skull,parts),new Kit(eye,parts),o);
+  hairKnot(new Kit(joint(skull,0,.3,-.15),parts),o);
+  const mesh=new CharacterSkin(model,parts);
+  parent.add(model);
+  return (t:number,look:number,taking:boolean,lag:number)=>{
+    tail.rotation.set(.022*Math.sin(t*1.8)+.11*lag,lag*.63,-.17*lag);
     const gaze=ease((t-2.18)/1.21)*look;
     const turn=taking?ease((t-2.08)/1.54):0;
     const breath=Math.sin(t*2.3);
     head.rotation.set(.34-gaze*.26+.012*breath-turn*.36+(taking?.068*Math.sin(t*4.8)*Math.sin(turn*Math.PI):0),
       taking?.32-turn*.92:-.27+gaze*.44,-.04-gaze*.054+turn*.047);
     head.position.y=.391+.002*breath;
-    brows.forEach((b,i)=>{
-      const f=ease((t-1.62)/.32)*look;
-      b.position.y=.113+f*(i?.004:.001)-turn*.002;
-      b.rotation.z=(i?1:-1)*(-f*.18+turn*.12);
-    });
-    const blink=1-.96*Math.max(0,1-Math.abs(t%4.1-1.4)*9);
-    for(const e of eyes)e.scale.y=blink;
-    for(const i of irises)i.position.set(taking?.003-.007*ease((t-1.89)/.6):-.004+.007*ease((t-1.85)/.48)*look,-.002+(gaze+turn)*.003,0);
+    eye.scale.y=1-.96*Math.max(0,1-Math.abs(t%4.1-1.4)*9);
+    const focus=ease((t-1.85)/.48)*look;
+    mesh.aim(taking?.16-.34*focus:-.18+.31*focus,-.23+(gaze+turn)*.21);
   };
 }
 
 export function librarian(parent:T.Group,medicine:T.Group){
+  const style=equipped(0),suit=dye(OUTFITS[0],style),blue=suit.top;
   const body=group(parent,.035,0,-.316);
-  const pose=face(body);
+  const pose=portraitRig(body,suit,style);
   body.visible=false;
-  cyl(body,skin,.039,.133,0,.359,0,.052);
-  orb(body,blue,.208,.129,.107,0,.266,0);
-  cyl(body,blue,.137,.33,0,.102,0,.11);
-  for(let i=0;i<4;i++){
-    const fold=hoop(body,i%2?red:0xa01e1e,.097,.024,0,.306+i*.013,.001);
-    fold.rotation.x=Math.PI/2;fold.rotation.y=i*.08-.09;fold.scale.x=1.14;
-    cyl(body,brass,.009,.015,-.054,.106+.049*i,.128).rotation.x=Math.PI/2;
-  }
-  box(body,0x693822,.031,.367,.016,-.006,.172,.151,0,0,.62);
-  box(body,brass,.039,.029,.02,-.019,.196,.157,0,0,.62);
-  // The scarf wraps over the collar then folds back onto the coat.
-  const fall=new T.BoxGeometry(.073,.234,.026,6,12,1);
-  const seam=fall.attributes.position;
-  for(let i=0;i<seam.count;i++){
-    const y=seam.getY(i),x=seam.getX(i);
-    seam.setXYZ(i,x+.091+.018*Math.cos(y*25),y+.222-x*.27,
-      seam.getZ(i)+.167+.012*Math.sin(92*x)-.092*ease((y-.039)/.076));
-  }
-  fall.computeVertexNormals();
-  const tail=group(body,0,.31,.1),fabric=group(tail,0,-.31,-.1);
-  fabric.add(new T.Mesh(fall,new T.MeshLambertMaterial({color:red})));
-  for(const s of [-1,1]){
-    stroke(body,0x386787,.004,[[s*.184,.306,.024],[s*.149,.285,.083],[s*.134,.189,.09]]);
-    stroke(body,ink,.006,[[s*.127,.334,.044],[s*.105,.286,.107],[s*.043,.203,.133]]);
-    stroke(body,0x497791,.002,[[s*.147,.299,.064],[s*.11,.267,.094],[s*.06,.202,.125]]);
-  }
-  for(let i=0;i<16;i++){
-    const a=.25*i-1.5;
-    box(body,i%2?0xd84d2a:0x932118,.0018,.006,.002,.117*Math.sin(a),.348+.006*Math.cos(a*7),.114*Math.cos(a),0,a,.47);
-  }
-  for(let i=0;i<9;i++)box(fabric,0xe54323,.003,.026,.005,.06+i*.007,.096-.002*i,.168+.011*Math.sin((i-4)*.65));
-  for(let j=0;j<6;j++)box(fabric,0xe98048,.004,.008,.003,.068+.009*j,.14-.0024*j,.181+.012*Math.sin((j-3)*.828),.02,.16,.18);
-  for(let j=0;j<11;j++)box(body,brass,.002,.009,.002,-.085+.016*j,.304-.0226*j,.160,0,0,.62);
-  const receive=leftHand(parent,body,medicine);
+  const receive=leftHand(parent,body,medicine,blue);
   // The right hand and handle move together. Solve the two sleeve segments
   // from shoulder, elbow and wrist, so the cuff follows the grip.
   const arm=group(parent),sleeve=group(parent);
@@ -180,8 +96,7 @@ export function librarian(parent:T.Group,medicine:T.Group){
     body.position.x=.035-.073*turn;
     body.position.z=-.316-.084*turn;
     body.position.y=.003*Math.sin(t*2.3);
-    tail.rotation.set(.022*Math.sin(t*1.8)+.11*lag,lag*.63,-.17*lag);
-    pose(t,look,taking);
+    pose(t,look,taking,lag);
     receive(t,taking,turn,showHand);
     thumb.rotation.z=-.54-.25*ease(t/.73);
     arm.visible=sleeve.visible=fingers.visible=showHand&&!taking;
@@ -196,7 +111,7 @@ export function librarian(parent:T.Group,medicine:T.Group){
 
 // A parcel picked up by its string. The package and the closed fingers
 // share one transform, while the elbow stays on the outer side of the arm.
-function leftHand(parent:T.Group,body:T.Group,medicine:T.Group){
+function leftHand(parent:T.Group,body:T.Group,medicine:T.Group,blue:number){
   const upper=group(parent),lower=group(parent),hand=group(parent);
   cyl(upper,blue,.057,1,0,0,0,.046);
   cyl(lower,blue,.039,1,0,0,0,.048);

@@ -3,7 +3,7 @@ import { type FieldRun, routes } from '../core/FieldRun';
 import { Overlay } from './Overlay';
 import { C, FONT, alpha, enamelPlaque, paperCard, smallLabel, stamp } from './theme';
 
-const stopNames = ['电报机','调度台','信号箱','线路台','登记处','广播塔'];
+const stopNames = ['电报机','乙仓','信号箱','地下室','东楼 2F','广播塔'];
 
 type Actions = { onStart:(line:0|1)=>void; onClose:()=>void };
 

@@ -1,6 +1,7 @@
 import { review } from '../core/Playtest';
 import { useState } from 'react';
-import { documents, ending, finales, finds } from '../core/NightShift';
+import { friends, outcomeNote } from '../core/CaseNotes';
+import { ending, finales, finds } from '../core/NightShift';
 
 import { crew, type Investigator, paperLabel } from '../core/Inquiry';
 import type { MatchState } from '../core/GameLogic';
@@ -13,7 +14,7 @@ export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;clos
   const [actor,select]=useState<Investigator>(0);
   return <Overlay title="夜班车" close={close}>
     <section className="ns-party eev-anim-slide">
-      <header><small>夜班车</small><h2>选择同行者</h2>
+      <header><small>夜班车</small><h2>选择你的视角</h2>
         <button className="eev-btn" onClick={close}>返回<Mark name="close" size={15}/></button>
       </header>
       <div className="ns-party-body eev-scroll">
@@ -32,8 +33,8 @@ export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;clos
           <div className="ns-ability" aria-live="polite">
             <b>{crew[actor].skill}</b><p>{crew[actor].detail}</p>
           </div>
-          <p>{documents[0].body}</p>
-          <small>入夜后，先去设备登记处核对客运名册。</small>
+          <p>“{friends[actor]}”</p>
+          <small>序幕从林秋的图书室开始。到车站后，你将操控{crew[actor].name}。</small>
         </section>
       </div>
       <footer>
@@ -51,16 +52,18 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
   const story=finales[ending(c,s.stats.escaped)];
   const notes=finds.filter((_,i)=>c.finds&(1<<i));
   const kept=c.sent||c.paper==='safe';
+  const missing=s.units.filter(u=>u.role==='civilian'&&u.state!=='escaped').map(u=>u.name);
   return <Overlay title="结算" close={onMenu}>
     <article className="ns-report eev-scroll eev-anim-slide">
       <header>
         <Platform dawn empty={s.units[0].state!=='escaped'}/>
-        <div><small>第一章　/　夜班车　 ·　 {kept?'去向有据':'去向待核'}</small>
+        <div><small>第一章　/　夜班车　 ·　 {kept?'消息已送到学校':'未能送回证据'}</small>
           <h1>{story.title}</h1></div>
       </header>
       <section>
         <p>{story.line}</p>
-        {s.stats.escaped>0&&s.stats.escaped<4&&<p>刘老师请回来的人留下同伴的名字，天亮后去站里问。</p>}
+        <div className="nc-consequence">{s.timeLeft<=0&&'十点封站，没能出站的人都被带走了。'}{outcomeNote(s)}</div>
+        {s.stats.escaped>0&&s.stats.escaped<4&&<p>{missing.join('、')}没回来。刘老师把名字写在寻人单背面。</p>}
         <div className="ns-list">{s.units.filter(u=>u.role==='civilian').map(u=>
           <div key={u.id}><Portrait index={u.charIndex}/><b>{u.name}</b><br/><span style={{color:u.state==='escaped'?C.cyan:'#f4a881'}}>{u.state==='escaped'?'已撤离':'未归队'}</span></div>)}</div>
         <div>{paperLabel(c,s.units)}　{c.sent?'副本已送达':'未发报'}　交接 {c.handoffs} 次</div>
@@ -69,7 +72,7 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
         {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
         <footer>
           <button className="eev-btn" onClick={onMenu}>返回菜单</button>
-          <button className="eev-btn" onClick={onRetry}>再走一次　→</button>
+          <button className="eev-btn" onClick={onRetry}>重新分工<span aria-hidden>　→</span></button>
         </footer>
       </section>
     </article>

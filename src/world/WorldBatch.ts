@@ -6,7 +6,7 @@ import { BLOCKS, LAMPS, LOCKERS, TASKS, RESTRAINTS, PLATFORM } from './MapData';
 
 /** 地面遮蔽图每格 12.5 cm。沿轮廓分别积累近处接触和较宽的天空遮蔽。 */
 export function bakeOcclusion() {
-  const N = 512, pixels = new Uint8Array(N * N).fill(255);
+  const N = 640, pixels = new Uint8Array(N * N).fill(255);
   function stamp(x0: number, z0: number, x1: number, z1: number, h: number) {
     const span = Math.min(2.5, h * 0.54 + 0.28);
     const xMin = Math.max(0, Math.floor((x0 - span) * 8 + N / 2));
@@ -153,7 +153,7 @@ export class WorldBatch {
 
   /** 以大块草丛和有方向的短笔打散泥地重复，不在草缘额外重叠一个平面。 */
   terrain() {
-    const m = MP.dirt();
+    const m = matInstance({map:'dirt',normal:.62,rough:.8,rim:0,ao:0,wet:.8});
     const grass = MP.grass().map;
     const patch = m.onBeforeCompile, key = m.customProgramCacheKey();
     m.customProgramCacheKey = () => key + '|meadow';
@@ -180,7 +180,7 @@ export class WorldBatch {
             * (1. + dot(pigment, vec3(0.36,0.44,0.28)));
         `);
     };
-    return m;
+    m.userData.own=true;return m;
   }
 
   /** 输入为独立的组。静态件在世界坐标中合并，转轴下的部件在局部坐标中合并。 */

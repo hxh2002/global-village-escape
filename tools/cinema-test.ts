@@ -24,7 +24,7 @@ clock.tick(60050);
 assert.ok(Math.abs(clock.seconds-.15)<.0001);
 clock.seconds=200;
 assert.equal(clock.advance(opening[0],false),true);
-assert.equal(clock.advance(opening[2],false),false);
+assert.equal(clock.advance(opening.find(s=>s.cut==="lift")!,false),false);
 assert.equal(clock.advance(wire[0],false),false);
 assert.equal(clock.advance(wire[1],true),false);
 for (const [w,h] of [[320,568],[568,320],[1280,720]]){
@@ -36,7 +36,7 @@ for (const [w,h] of [[320,568],[568,320],[1280,720]]){
 
 const clips=new Set<string>();
 function expectVoices(shots:ReturnType<typeof direct>){
-  for(const shot of shots)clips.add((shot.voice??shot.cut)+'.mp3');
+  for(const shot of shots)if(!shot.written)clips.add((shot.voice??shot.cut)+'.mp3');
 }
 for(const actor of [0,1,2,3] as const)expectVoices(direct('opening',actor));
 expectVoices(wire);
@@ -53,15 +53,15 @@ for(const escaped of [0,1,2,3,4])for(const sent of [false,true])for(const safe o
   expectVoices(shots);
   reached.add(facts.id);
   assert.equal(shots[0].who,'刘老师');
-  assert.equal(shots[1].who.includes('留言'),escaped<4);
+  assert.equal(shots.at(-1)!.who.includes('留言'),escaped<4);
   assert.equal(facts.original,safe);
   if(sent&&safe)assert.equal(facts.id,'home','both copies reached the school, regardless of the head count');
   assert.equal(JSON.stringify(s),before);
   const duration=[...opening,...wire,...shots].reduce((sum,shot)=>sum+shot.seconds,0);
-  assert.ok(duration>=60&&duration<=120);
+  assert.ok(duration>=60&&duration<=140);
 }
 assert.equal(reached.size,6);
-assert.deepEqual([...clips].sort(),readdirSync('public/voice').filter(n=>n.endsWith('.mp3')).sort());
+assert.deepEqual([...clips].sort(),readdirSync('public/voice').filter(n=>n.endsWith('.mp3')&&!/^station-[0-3]/.test(n)).sort());
 
 for(let i=0;i<3;i++){
   const hi=steamBank(i,false),low=steamBank(i,true);

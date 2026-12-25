@@ -52,7 +52,7 @@ export function canopy() {
       crown(x+Math.sin(a)*t,2.6-t*.63,z+Math.cos(a)*t,.76+rand()*.66,j<6?palette:0);
     }
     for(const side of [-1,1])for(let j=0;j<3;j++){
-      crown(side*(31+rand()),1+rand(),x+rand()-.5,.85+rand()*.72,i%6===0?1:i%2*2);
+      crown(side*(42+rand()),1+rand(),x+rand()-.5,.85+rand()*.72,i%6===0?1:i%2*2);
     }
   }
   for(const b of BLOCKS){

@@ -46,7 +46,7 @@ export function stage(renderer:T.WebGLRenderer,kind:Film,dawn:Dawn|undefined,set
   }
   return {
     render(cut:Cut,time:number,drag:number,dt:number){
-      const t=reduced?(cut==='proof'?1:cut==='parcel'?2.44:7):time;
+      const t=reduced?(cut==='proof'?1:cut==='parcel'?2.44:cut==='station'?time>=15.5?18:time>=6.5?9:6:7):time;
       const dolly=ease(t/6);
       station.visible=cut==='station';desk.visible=!station.visible;
       key.castShadow=!station.visible&&!low&&settings.lights;
@@ -54,7 +54,12 @@ export function stage(renderer:T.WebGLRenderer,kind:Film,dawn:Dawn|undefined,set
       if(station.visible){
         const portrait=renderer.domElement.width<renderer.domElement.height;
         actors?.frame(reduced?0:dt,portrait,t);animateTrain?.(t);
-        pose(portrait?-.52+.35*dolly:-1.35+1.98*dolly,1.34+.58*dolly,9.6,.06,2.36,0,7.42,5.85,.055);
+        if(t>=6.5&&t<15.5){
+          const pan=ease((t-6.5)/9);
+          pose(-2.21+pan*.9,1.75,8.19,portrait?-.35:-.91,1.2,4.6,3.1,2.84,.1);
+        }else if(t>=15.5){
+          pose(1.3,2.05,8.7,0,1.52,2.82,5.4,5.15,.095);
+        }else pose(portrait?-.52+.35*dolly:-1.35+1.98*dolly,1.34+.58*dolly,9.6,.06,2.36,0,7.42,5.85,.055);
       }else if(animateTape){
         animateTape(t,drag,cut==='address');
         pose(.01,.97,.45,0,.04,.016,.65,.678,.079);

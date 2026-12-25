@@ -47,7 +47,7 @@ function stationClock(root:T.Group){
   cyl(clock,new T.MeshBasicMaterial({map:dial}),.72,.018,0,0,.092).rotation.set(Math.PI/2,Math.PI/2,0);
   hoop(clock,brass,.746,.034,0,0,.115);
   hoop(clock,ink,.695,.011,0,0,.117);
-  for(const [angle,length] of [[8.2/6,.38],[.4,.53]]){
+  for(const [angle,length] of [[(9+52/60)/6,.38],[52/30,.53]]){
     const hand=group(clock,0,0,.126);hand.rotation.z=-angle*Math.PI;
     box(hand,ink,.04,length,.014,0,length*.39,0);
   }
@@ -97,7 +97,8 @@ export function platform(root:T.Group,low:boolean,particles:boolean){
     cyl(root,ink,.024,1.5,x,4.91,-.63);
     cyl(root,ink,.084,.17,x,4.16,-.63,.292);
     orb(root,flat(0xffedad),.143,.12,.143,x,4.08,-.63);
-    glow(root,x,4.03,-.61,2.9,0xff9632,.91);
+    cyl(root,brass,.292,.022,x,4.075,-.63,.294);
+    glow(root,x,3.875,-.63,.39,0xffb965,.57);
   }
   stationClock(root);
   for(const s of [-1,1]){
@@ -155,9 +156,9 @@ export function platform(root:T.Group,low:boolean,particles:boolean){
   glow(post,0,2.33,.21,.83,0xff6a27,.68);
   steam.position.set(1.16,0,-2.62);
   steam.scale.setScalar(.92);
-  glow(root,1.16,1,-1.64,5.5,0xfb862d,.91);
-  const lamp=new T.PointLight(0xffb445,33,11);
-  lamp.position.set(1.6,3,-1.23);root.add(lamp);
+  const lamp=new T.SpotLight(0xffb445,44,11,1.14,.58,2);
+  lamp.position.set(1.61,4.015,-.63);lamp.target.position.set(1.61,0,-.63);
+  root.add(lamp,lamp.target);
   const rainPoints:number[]=[];
   for(let i=0;i<(low?220:520);i++){
     const x=r()*15-7.5,y=r()*10,z=r()*6+1;
@@ -189,7 +190,9 @@ export function platform(root:T.Group,low:boolean,particles:boolean){
 // Keep gameplay skeletons out of the scenery merge and dispose them separately.
 export function cast(root:T.Group){
   const lin=new CharacterRig('civilian',0),warden=new CharacterRig('custodian');
-  root.add(lin.root,warden.root);
+  const operator=new CharacterRig('civilian',1);
+  root.add(lin.root,warden.root,operator.root);
+  let prev=0;
   lin.root.position.set(-1.43,0,4.86);
   warden.root.position.set(-.23,0,-.29);
   warden.setFaceAlert(1);
@@ -197,13 +200,26 @@ export function cast(root:T.Group){
     frame(dt:number,narrow:boolean,t:number){
       lin.root.position.x=narrow?-.91:-1.43;
       lin.root.position.z=narrow?4.36:4.86;
+      const handoff=ease((t-6.5)/1.55);
+      const leave=ease((t-15.5)/2.3);
+      operator.root.visible=t>=6.5;
+      if(operator.root.visible){
+        operator.root.position.set(lin.root.position.x+1.06+2.1*(1-handoff)+leave*1.4,0,lin.root.position.z-.37-leave*2.6);
+        const walking=(t>6.5&&t<8.05)||(t>15.5&&t<17.8);
+        if(t>=8.09&&prev<8.09){operator.exchange(-1.28);lin.exchange(1.86)}
+        if(t>=8.53&&prev<8.53)lin.readSlip();
+        operator.setDocument(t<8.53);
+        lin.setDocument(t>=8.53&&t<15.5);
+        operator.update(dt,walking?2.1:0,-1.28-2.22*leave,walking?'walk':'idle','healthy',0,false,false);
+      }
+      prev=t;
       const notice=ease((t-1.38)/1.13);
-      lin.update(dt,0,Math.PI-.61+.39*notice,'idle','healthy',0,false,false);
+      lin.update(dt,0,Math.PI-.61+.39*notice-1.06*handoff*(1-leave),'idle','healthy',0,false,false);
       warden.setFaceAlert(ease((t-1.17)/.43));
       warden.update(dt,0,.63-.78*notice,'idle','healthy',0,false,false);
     },
     dispose(){
-      root.remove(lin.root,warden.root);lin.dispose();warden.dispose();
+      root.remove(lin.root,warden.root,operator.root);lin.dispose();warden.dispose();operator.dispose();
     }
   };
 }

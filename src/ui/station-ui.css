@@ -212,12 +212,6 @@
 .ns-file-tabs {position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);margin:0 -24px 12px;padding:0 18px;background:#e7d5b6;box-shadow:0 1px #9678557a}
 .ns-file-tabs button {font-weight:600;padding:2px;letter-spacing:.07em}
 .ns-file-tabs button[aria-pressed=true] {box-shadow:inset 0 -3px #963c22;color:#872e1b;background:linear-gradient(transparent,#b868322b)}
-.ns-record {width:min(772px,100%);padding:22px 26px;display:grid;grid-template-columns:42% minmax(0,1fr);column-gap:26px}
-.ns-record header,.ns-record footer {grid-column:1/-1}
-.ns-record header {padding-bottom:12px;border-bottom:1px solid #75453569}
-.ns-record section,.ns-record aside {padding-top:16px}
-.ns-record aside {transform:rotate(-1.5deg);padding-inline:4px}
-.ns-record footer {justify-self:end;width:min(100%,406px)}
 .ns-party {width:min(826px,100%)}
 .ns-party-body {display:grid;grid-template-columns:42% minmax(0,1fr);overflow:auto;align-items:center}
 .ns-party-portrait {position:relative;align-self:stretch;background:#05121e}
@@ -245,9 +239,6 @@
   .ns-paper {padding:15px}
   .ns-file-tabs {margin-inline:-15px;padding:0 5px}
   .ns-file-tabs button {font-size:13px;letter-spacing:0}
-  .ns-record {display:block;padding:16px}
-  .ns-record section,.ns-record aside {padding-top:6px}
-  .ns-record aside {transform:none}
   .ns-party-body {display:block}
   .ns-party-portrait {display:flex;align-items:center;background:linear-gradient(135deg,#04111e8a,#061422f5),center 68% / cover url('../art/plates/valley.webp')}
   .ns-party-portrait>.ns-face {width:min(43%,21vh);mask-image:none}
@@ -276,6 +267,4 @@
   .ns-roll .ns-face {max-width:64px;margin-inline:auto}
   .ns-party footer span {display:block}
   .ns-party .ns-choose {width:auto}
-  .ns-record {display:grid;grid-template-columns:38% minmax(0,1fr);column-gap:14px;padding:12px 16px}
-  .ns-record section,.ns-record aside {padding-top:4px}
 }

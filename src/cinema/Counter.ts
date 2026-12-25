@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { box, brass, canvas, card, cherry, cyl, flat, glow, grain, group, hoop, ink, orb, plane, rng, stroke } from './Workshop';
+import { box, brass, canvas, card, cherry, cyl, flat, grain, group, hoop, ink, orb, plane, rng, stroke } from './Workshop';
 import maple from '../art/plates/maple.webp';
 import { librarian } from './Librarian';
 import { ease, type Cut, type Dawn } from './Direction';
@@ -113,8 +113,12 @@ function room(parent:T.Group,dawn:boolean){
   cyl(lamp,0x0c5146,.064,.092,.145,.295,0,.124);
   cyl(lamp,flat(0xffc458),.124,.006,.145,.249,0);
   orb(lamp,flat(0xffefb8),.041,.041,.041,.145,.235,0);
-  glow(lamp,.145,.2,.021,.59,0xffb455,.74);
-  const bulb=new T.PointLight(0xffb261,.145,1.45);bulb.position.set(.175,.199,.062);lamp.add(bulb);
+  // The aperture is below the brass lip. The shade stays opaque when
+  // the camera tilts past it, including the shot over the desk.
+  cyl(lamp,brass,.125,.007,.145,.25,0,.125);
+  const bulb=new T.SpotLight(0xffb261,.205,1.43,1.16,.48,2);
+  bulb.position.set(.145,.225,0);bulb.target.position.set(.145,0,0);
+  lamp.add(bulb,bulb.target);
   const stack=group(parent,.447,0,.125);
   for(let i=0;i<5;i++){
     const book=group(stack,0,.041*i,0);book.rotation.y=i*.127-.34;
@@ -152,14 +156,14 @@ export function counter(root:T.Group,dawn?:Dawn){
   const book=binding(root),medicine=parcel(root);
   const lin=dawn?null:librarian(root,medicine);
   const opening=group(root);
-  const request=card(opening,'借书证注销申请','周 三',['离村　10 月 17 日','事由　外地培训','待图书室签章']);
+  const request=card(opening,'借书证注销申请','周 三',['刘建平　外地培训','离村　10 月 17 日','待图书室签章']);
   request.position.x=-.097;
-  const loan=card(opening,'借阅卡','周 五',['10 月 19 日','归还　刘先生','经手　林秋'],'#125568','#f2ebcc');
+  const loan=card(opening,'借阅卡','周 五',['10 月 19 日','归还　刘建平','经手　林秋'],'#125568','#f2ebcc');
   const close=group(root);
   const deliver=dawn?morning(close,dawn):null;
   const last=group(root);
   const entry=card(last,dawn?.returned?'借阅卡':'出发前留言','留 书',
-    ['刘先生','家用电机维修','请留到周一']);
+    ['刘建平','家用电机维修','请留到周一']);
   const tab=group(opening);
   for(const side of [-1,1])box(tab,flat(0xffcd62),.008,.001,.05,side*.191,.004,-.014);
   return (cut:Cut,t:number,drag:number)=>{
@@ -205,7 +209,7 @@ function soakedSeal(g:CanvasRenderingContext2D){
 
 function morning(parent:T.Group,dawn:Dawn){
   const {id,original,count}=dawn;
-  const wet=card(parent,'临运单',telegram.number,['随车一人　刘','南岸转运处',telegram.address],'#1e5268','#d9d4b2',soakedSeal);
+  const wet=card(parent,'交接单',telegram.number,['随车　刘建平','南岸转运处',telegram.address],'#1e5268','#d9d4b2',soakedSeal);
   wet.visible=original;
   const wire=card(parent,id==='echo'?'电报抄件':'学校收报联',telegram.number,['南岸转运处',telegram.address,'转交　刘老师']);
   wire.visible=['home','wire','echo'].includes(id);

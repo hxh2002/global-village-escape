@@ -9,13 +9,14 @@ import type { Investigator } from '../core/Inquiry';
 import { canPlayInfinite, chapters, readJournal } from '../core/NightShift';
 import { FieldDesk } from './FieldDesk';
 import { StationPlan } from './StationPlan';
+import { Wardrobe } from './Wardrobe';
 import { TrainArt } from './TrainArt';
 import { Mark, Crest, Portrait } from './Marks';
 import { updateSettings } from '../core/Settings';
 import './night.css';
 import './station-ui.css';
 
-type Tab = 'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
+type Tab = 'wardrobe'|'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
 
 // ── 浮层：规则 / 名册 ─────────────────────────────────────────────────
 function Sheet({ title, code, onClose, children }: { title: string; code: string; onClose: () => void; children: ReactNode }) {
@@ -43,8 +44,10 @@ const CONTROLS: [string, string, string][] = [
   ['离场快进', 'F', '「快进至结算」'],
   ['职业能力', 'X', '所选角色技能'],
   ['召集、交接原件', 'G', '召集 / 交接'],
-  ['发报', 'T', '发副本'],
-  ['切换中继', 'B', '点任务名'],
+  ['发副本或请持有人发报', 'T', '发报按钮'],
+  ['切换目标', 'B', '点任务名'],
+  ['寻人手记','J','点手记，看经过、人物和拾记'],
+  ['地图与分工','M','点地图'],
   ['暂停', 'Esc', '左上角暂停按钮'],
 ];
 
@@ -74,19 +77,19 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="行动规则" code="附 · 甲" onClose={onClose}>
       <div style={{fontSize:15,lineHeight:1.8}}>
-        你是图书管理员林秋。跟随右上角罗盘去村委后院，停下操作登记处，再到仓库和电报所查证。按 X 校订可自动通过两次校验。<br/>
-        <b>把调度单带回学校，或把核对过的地址发给刘老师。</b>持有人离站时会带出原件。若同伴持有，先招呼，再靠近交接。持原件站在电报机旁可以抄发，移动会中断。学校收到副本后，原件即使被扣也还留有记录。
+        刘师傅去车站修电机，一夜没回家。你有八分钟查清他的去向。上东楼二层看名单，进乙仓找交接单。两份齐了，去电报所查签收。队友会分头调查、接电、救人。点地图可选自己要做的事。<br/>
+        <b>把交接单带回学校，或把核对过的地址发给刘老师。</b>持有人离站时会带出原件。同伴拿着原件时，按 T 请他去发报，或按 G 召集，再靠近交接。持原件站在电报机旁可以抄发，移动会中断。学校收到副本后，原件即使被扣也还留有记录。
       </div>
       <h3 style={sectionTitle}>行动要点</h3>
       <ol style={{ margin: 0, paddingLeft: 22, fontSize: 14, lineHeight: 1.8 }}>
         <li>朝面向的空地投响片。校长若没有刚看到目标，会追查声音。靠近矮墙可消耗四分之一体力翻越，落地会发声。</li>
         <li>有人倒地或被拘束时可指派队友救援，再按一次改为自己前往。失去行动能力时可呼救。被目击入柜后立即离开可以骗校长搜空柜。</li>
-        <li>查完电报后任选一处中继。信号箱预开两闸，线路台暂时切断点名，广播塔会放铃。停电时可原地等候。</li>
+        <li>三处电源任选一处，开局就能接。信号箱预开两闸，西泵房地下室暂时切断点名，广播塔会放铃。停电时可原地等候。</li>
         <li>操作设施时会出现节奏校验，指针进入黄区时再按交互。失误会发出声响。</li>
         <li>在通电的出口拉闸约12秒，闸门开启后即可撤离。</li>
         <li>校长靠近时，静电增强，画面边缘出现预警。</li>
         <li>倒地的队友可以扶起。被拘束的队友须在倒计时结束前解救，否则将被转运。</li>
-        <li>同时保住原件、副本和至少三名同伴（含自己），可以看到最完整的结局。</li>
+        <li>把原件和副本都送到学校，刘老师才能让对方当面核对签名。谁能回来，也会改变清晨的对话。</li>
       </ol>
 
       <h3 style={sectionTitle}>操作</h3>
@@ -217,6 +220,7 @@ export function MainMenu(props:Props) {
       <header className="term-top">
         <div className="term-brand"><Crest/><span>第七示范村<small>转运站　/　07</small></span></div>
         <div className="term-quick">
+          <button className="eev-btn" aria-label="衣装" onClick={()=>setTab('wardrobe')}><Mark name="coat"/><span>衣装</span></button>
           <button className="eev-btn" aria-label={prefs.muted?'打开声音':'静音'} title={prefs.muted?'打开声音':'静音'}
             onClick={()=>updateSettings({muted:!prefs.muted})}><Mark name={prefs.muted?'mute':'sound'}/></button>
           <button className="eev-btn" onClick={props.onSettings} aria-label="设置"><Mark name="settings"/><span>设置</span></button>
@@ -228,6 +232,7 @@ export function MainMenu(props:Props) {
         <div className="term-chapter"><i/>第一章 <span/> 夜班车<i/></div>
       </section>
       <section className="term-deck">
+        <p className="term-hook">村委说，刘师傅周三就走了。<br/>可周五，他还来找我还过书。</p>
         <button className="term-ticket eev-btn" onClick={()=>props.onCase(0)} aria-label={book.runs?'重返站台':'开始故事'}>
           <span aria-hidden="true">01</span>
           <b>{book.runs?'重返站台':'开始故事'}<small>林秋　·　图书管理员</small></b>
@@ -242,9 +247,10 @@ export function MainMenu(props:Props) {
       </section>
       <footer className="term-bottom">
         <span>村历 87 年　·　十月二十日</span>
-        <i aria-hidden="true"/><span className="ns-version">试玩版　/　2.9.0</span>
+        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.2.0</span>
       </footer>
     </nav>
+    {tab==='wardrobe'&&<Wardrobe close={back}/>}
     {tab==='case'&&book.runs>0&&<InquiryDesk enter={props.onCase} close={back}/>}
     {tab==='rules'&&<RulesSheet onClose={back}/>}
     {tab==='archive'&&<Archive onClose={back}/>}

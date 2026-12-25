@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { type MatchState } from '../core/GameLogic';
 import { mobile } from '../core/Pursuit';
-import { exchangePartner, relays, sendPossible, paperLabel } from '../core/Inquiry';
-import { borrowing, documents, finales, finds, readJournal, remarks, telegram } from '../core/NightShift';
+import { sendPossible, paperLabel } from '../core/Inquiry';
+import { borrowing, documents, finales, finds, readJournal, telegram } from '../core/NightShift';
+import { replyAddress } from '../core/CaseNotes';
+import { Mark } from './Marks';
 import { Overlay } from './Overlay';
-import { C, enamelPlaque, FONT, paperCard, ruledPaper, smallLabel, stamp } from './theme';
+import { C, FONT, smallLabel, stamp } from './theme';
 
 // 用每份原件的票孔、签章和手写改动表现线索，保留文字抄录供小屏阅读。
 function Slip({page}:{page:number}){
@@ -29,44 +31,55 @@ function Slip({page}:{page:number}){
   </svg>
 }
 
-export type Decision='send'|'exchange';
+export type Decision='send';
 export function ChapterPage({state:s,page,resume}:{state:MatchState;page:number;resume:(choice?:Decision)=>void}){
   const [retry,hint]=useState(false);
   const c=s.inquiry!, me=s.units.find(u=>u.isLocal)!;
-  const d=documents[page];
-  const ready=mobile(me)&&me.action==='idle';
-  const send=ready&&sendPossible(c,me,s.tasks[0]);
-  const call=ready&&c.holder!==me.id&&!!exchangePartner(c,me,s.units);
+  const carrier=s.units.find(u=>u.id===c.holder);
+  const ready=mobile(me)&&!['work','heal','rescue','send','lever','vault'].includes(me.action);
+  const send=sendPossible(c,me,s.tasks[0]);
+  const canOrder=ready&&carrier&&mobile(carrier);
   const close=()=>resume();
-  const choice=(label:string,action:()=>void,main=false)=>
-    <button className="eev-btn" style={{...(main?enamelPlaque():{border:'1px solid '+C.coal}),fontWeight:800,fontSize:15,flex:'1 1 120px',padding:'10px 5px'}} onClick={action}>{label}</button>;
-  const [who,line]=remarks[c.actor];
-  return <Overlay title="夜班车 · 现场记录" close={page===2?undefined:close}>
-    <article className="ns-record eev-anim-slide eev-scroll" style={paperCard({maxHeight:'100%',overflowY:'auto'})}>
-      <header style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-        <span style={smallLabel(C.rustDark)}>现场记录</span>
-        <small>行动暂停</small>
-      </header>
-      <aside><Slip page={page}/>
-      <span style={smallLabel(C.inkSoft)}>{d.source}</span>
-      <h2 style={{fontFamily:FONT.title,fontSize:'clamp(20px,5vw,26px)',margin:'5px 0'}}>{d.title}</h2>
-      </aside><section>
-      <div style={{...ruledPaper(26,7),fontSize:15,padding:'0 4px 0 14px',lineHeight:'26px'}}>{d.body}</div>
-      <div style={{marginBlock:14,lineHeight:1.7,fontSize:14}}>
-        {page===1&&<><b>{who}</b>　{line}</>}
-        {page===2&&<><b>{paperLabel(c,s.units)}</b>　原件跟持有人一起离站。<br/>
-          <span role="status">{retry?'19:40 是周三的客车。装卸记录上写的是周五 20:12。':'调度单只写了车往哪儿开。去电报所查签收，要查哪一班？'}</span></>}
-        {page===3&&<><b>{paperLabel(c,s.units)}</b>　{c.paper==='lost'?'回执上只有人数，写着名字的调度单被扣了。先带人出去，把地址记下来再核实。':
-          send?'刘老师在学校等。现在可以抄发副本，但电键声会引来校长，发完前不能移动。也可以先带原件走。':'刘老师在学校等。拿到调度单的同伴可以带着原件离站。想发副本，可按 G 招呼他，靠近交接后在电报机旁按 T。'}<br/>货场闸门断电，先到任一处中继恢复供电。</>}
-        {page===4&&c.relay&&<><b>{relays[c.relay]}。</b><br/>{c.sent?'学校已收到副本。':c.paper==='held'?'带着调度单离站，还可回电报所另发副本。':'先带还在站区的人出去。'}到任一处出口拉闸，再穿过去。</>}
+  const compare=page===2;
+  const risk=!carrier?'交接单被扣了，没法照着原件发报。先带同伴出去，把记得的事写下来。':
+    !ready?'你暂时腾不出手。恢复行动后，可在下方选择发报，或护送交接单离站。':
+    carrier.hidden?carrier.name+'带着交接单躲在柜子里。等同伴出来，就能请对方发报。':
+    !mobile(carrier)?carrier.name+'带着交接单，正处在危险中。先去救人，脱险后再发报。':
+    '照交接单发报，学校就能留底，但电键声会引来巡查。也可以直接带单离站，途中被抓走，单子就保不住了。';
+  return <Overlay title="夜班车 · 现场记录" close={compare?undefined:close}>
+    <article className="nc-case nc-decision eev-anim-slide eev-scroll">
+      <header className="nc-caption"><Mark name={compare?'ledger':'T'}/>现场记录　/　{compare?'核对车次':'查明去向'}<i/>行动暂停</header>
+      <div className="nc-letter">
+        {compare?<><h2>他签的是哪一张单？</h2>
+          <p>玛拉把昨晚的纸带藏在电报所。回电按车次存放，选一班去查。</p>
+          <div className="nc-tickets">
+            {[1,2].map(i=><button key={i} className="eev-btn" onClick={i===1?()=>hint(true):close}>
+              <small>{documents[i].source}</small>
+              <Slip page={i}/>
+              <h3>{documents[i].title}</h3>
+              <p>{documents[i].body}</p>
+              <b>查这班{ i===1?'客车':'货车' }<Mark name="arrow" size={18}/></b>
+            </button>)}
+          </div>
+          <div role="status" className="nc-retry">{retry?'这班车上的二十八个人都签了名。再看看，哪张单子上有“刘建平”？':paperLabel(c,s.units)}</div>
+        </>:<>
+          <h2>{replyAddress}</h2>
+          <p>周五，刘建平搭上了 {telegram.number} 次货车。按南岸的回电，他当晚就到了。</p>
+          <div className="nc-tape">{documents[3].body}</div>
+          <p><strong>难怪窗口查不到这趟车。</strong> 站长让玛拉划掉这封电报。可他为什么要这么做？</p>
+        </>}
       </div>
-      </section>
-      <footer style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {page===2?<>{choice('19:40　客运',()=>hint(true))}{choice(telegram.departure+'　临运',close)}</>:
-          <>{page===3&&send&&choice('立即发报',()=>resume('send'),true)}
-            {page===3&&call&&choice('联络持有人',()=>resume('exchange'),true)}
-            {choice(page===1?'前往仓库':page===4?'准备离站':'先去中继站',close,page!==3||(!send&&!call))}</>}
-      </footer>
+      {!compare&&<section>
+        <div className="nc-caption">{paperLabel(c,s.units)}<i/>学校值班室等回信</div>
+        <p>{risk}</p>
+        <div className="nc-buttons">
+          {canOrder&&<button className="eev-btn nc-gold" onClick={()=>resume('send')}>
+            {send?'立即发报':carrier===me?'带交接单去发报':'请'+carrier.name+'发报'}<Mark name="T"/>
+          </button>}
+          <button className="eev-btn" onClick={close}>{!carrier?'带同伴离开':!canOrder?'继续行动':'先不发报'}</button>
+        </div>
+        <small>电报所已放行。{c.relay?'出口有电，拉闸就能走。':'信号箱、泵房、广播塔，接通一处电源就能拉闸。'}</small>
+      </section>}
     </article>
   </Overlay>
 }
@@ -79,15 +92,15 @@ export function Casebook(){
       <b style={{fontFamily:FONT.title,fontSize:20}}>夜班车 · 证据册</b>
       <span style={stamp(C.rustDark,-5,{fontSize:12})}>{j.runs?'归档 '+j.runs+' 次':'调查中'}</span>
     </div>
-    {(j.pages>0||j.runs>0)&&<section style={{borderBottom:'1px solid '+C.rule,paddingBlock:8}}>
+    {(j.pages>0||!!j.documents||j.runs>0)&&<section style={{borderBottom:'1px solid '+C.rule,paddingBlock:8}}>
       <span style={smallLabel(C.rustDark)}>原始材料 · 图书室</span>
-      <div><b>两张卡，两天日期</b></div>
+      <div><b>同一个人，两个日期</b></div>
       <div>注销申请写着{borrowing.noticeDate}离村，事由为外地培训。图书室未盖章。</div>
       <div>借阅卡记着{borrowing.returnedDate}归还{borrowing.item}。经手人林秋，另代留{borrowing.reserved}。</div>
     </section>}
-    {documents.slice(0,j.pages+1).map(d=><section key={d.title} style={{borderBottom:'1px solid '+C.rule,paddingBlock:8}}>
+    {documents.filter((_,i)=>i===0||((j.documents??((1<<j.pages)-1))&(1<<(i-1)))).map(d=><section key={d.title} style={{borderBottom:'1px solid '+C.rule,paddingBlock:8}}>
       <span style={smallLabel(C.rustDark)}>{d.source}</span>
-      <div><b>{d.title}</b></div>{d.body}
+      <div><b>{d.title}</b></div><span style={{whiteSpace:'pre-line'}}>{d.body}</span>
     </section>)}
     <h3>站区拾记　{count} / {finds.length}</h3>
     {finds.map((p,i)=><div key={p.name} style={{paddingBlock:6,borderBottom:'1px dashed '+C.rule}}>

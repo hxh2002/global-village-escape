@@ -15,6 +15,19 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   }
 }});
 assert.equal(readJournal().runs,0);
+{
+  const s=new GameLogic('civilian',3,false,0).getState();
+  s.tasks[1].done=true;
+  payload=JSON.stringify({pages:0,runs:0,finds:0,endings:[]});
+  assert.ok(saveJournal(s));
+  assert.equal(readJournal().documents,2,'a freight slip cannot unlock the passenger list');
+  assert.equal(readJournal().pages,0);
+  payload=JSON.stringify({pages:1,runs:0,finds:0,endings:[]});
+  assert.ok(saveJournal(s));
+  assert.equal(readJournal().documents,3,'merge an older list with a new freight slip');
+  assert.equal(readJournal().pages,2);
+  payload='{bad JSON';
+}
 for(const [i,p] of finds.entries()){
   // A reachable reading position and a clear line to every prop.
   const g=new GameLogic('civilian',3,false,0);

@@ -1,4 +1,20 @@
 import * as THREE from 'three';
+import {rooms,stairs,inside} from '../world/Levels';
+
+const gradeBreaks=[...rooms,...stairs];
+// Projected window light lives on the street plane. Truncate the whole
+// trapezoid before it reaches an open stairwell, basement or raised floor.
+export function projectionLength(x:number,z:number,dx:number,dz:number,width:number,length:number){
+  const steps=Math.ceil(length/.09);
+  for(let i=0;i<=steps;i++){
+    const t=i/steps,reach=t*length,half=width*(.5+.55*t);
+    for(const a of [-1,-.5,0,.5,1]){
+      const px=x+dx*reach+dz*a*half,pz=z+dz*reach-dx*a*half;
+      if(gradeBreaks.some(r=>inside(r,px,pz,.07)))return Math.max(0,(i-1)*length/steps);
+    }
+  }
+  return length;
+}
 
 // ── 共用：径向渐变贴图 ───────────────────────────────────────────────
 let radialTex: THREE.Texture | null = null;
@@ -42,9 +58,10 @@ export class WindowLight {
       const g = pane.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const w = (g.boundingBox!.max.x - g.boundingBox!.min.x) * 1.2;
-      const len = Math.min(3.4, Math.max(1.0, p.y * 1.15));   // 窗越高，光斑甩得越远
+      const reach = Math.min(3.4, Math.max(1.0, p.y * 1.15));   // 窗越高，光斑甩得越远
       const tx = d.z, tz = -d.x;
       const x0 = p.x + d.x * 0.05, z0 = p.z + d.z * 0.05;
+      const len=projectionLength(x0,z0,d.x,d.z,w,reach);
       const c: [number, number, number, number][] = [
         [x0 - tx * w * 0.5, z0 - tz * w * 0.5, 0, 0],
         [x0 + tx * w * 0.5, z0 + tz * w * 0.5, 1, 0],
@@ -98,10 +115,11 @@ export class WindowLight {
     this.mat.uniforms.uGain.value = gain;
     let dirty = false;
     for (let i = 0; i < this.panes.length; i++) {
-      const tgt = this.panes[i].visible ? 1 : 0;
+      const pane=this.panes[i];
+      const tgt=pane.visible&&(!pane.userData.slice||pane.userData.slice.x>=pane.userData.level)?1:0;
       const cur = this.k[i];
       if (cur === tgt) continue;
-      const next = cur + (tgt - cur) * Math.min(1, dt * 3);
+      const next = dt===0?tgt:cur + (tgt - cur) * Math.min(1, dt * 14);
       this.k[i] = Math.abs(tgt - next) < 0.004 ? tgt : next;
       for (let j = 0; j < 4; j++) this.on.setX(i * 4 + j, this.k[i]);
       dirty = true;

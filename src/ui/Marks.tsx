@@ -1,5 +1,6 @@
 // Etched signs used on the ticket, the film controls and the action strip.
 const marks={
+  coat:'M8 3 3 6 1 13l4 2 2-4-1 10h12l-1-10 2 4 4-2-2-7-5-3-4 6zM8 3l-1 5 5 3 5-3-1-5M12 9v12',
   ledger:'M5 3h15v18H5z M8 3v18M3 7h3m-3 5h3m-3 5h3m6-10h5m-5 4h4M14 3v3l2-1 2 1V3',
   compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3m-2-8h4',

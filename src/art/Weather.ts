@@ -21,12 +21,12 @@ export class Rain {
   private clock = 0;
 
   readonly shelter: THREE.DataTexture;
-  constructor(ground:(x:number,z:number)=>number, lamps:THREE.Vector4[], covers:Cover[]) {
+  constructor(ground:(x:number,z:number)=>number, lamps:THREE.Vector4[], covers:Cover[], cones:THREE.Vector2[]) {
     // Common footprint for fog density, reflected sky and rain impacts. A
     // raised roof remains a shelter even when faded to show the player.
-    const n=256, mask=new Uint8Array(n*n);
+    const n=320, mask=new Uint8Array(n*n);
     for (let j=0;j<n;j++) for(let i=0;i<n;i++) {
-      const x=(i+.5)/4-32,z=(j+.5)/4-32;
+      const x=(i+.5)/4-40,z=(j+.5)/4-40;
       for (const b of covers) {
         const inside=Math.min(x-b.x0,b.x1-x,z-b.z0,b.z1-z);
         mask[j*n+i]=Math.max(mask[j*n+i],255*THREE.MathUtils.smoothstep(inside,-.38,.72));
@@ -39,7 +39,7 @@ export class Rain {
     const random=()=> ((state=Math.imul(1664525,state)+1013904223|0)>>>0)/4294967296;
     const pos=new Float32Array(N*6), landing=new Float32Array(N*8);
     for(let i=0;i<N;i++) {
-      const x=random()*74-37,z=random()*74-37;
+      const x=random()*84-42,z=random()*84-42;
       let y=ground(x,z);
       for(const b of BLOCKS) if(x>b.x0 && x<b.x1 && z>b.z0 && z<b.z1)y=Math.max(y,b.h);
       for(const b of covers) if(x>b.x0 && x<b.x1 && z>b.z0 && z<b.z1)y=Math.max(y,b.h);
@@ -63,10 +63,11 @@ export class Rain {
     geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
     geo.setAttribute('landing',new THREE.BufferAttribute(landing,4));
     this.mat=new THREE.ShaderMaterial({
-      uniforms:{phase:{value:0},lamps:{value:lamps}},
+      uniforms:{phase:{value:0},lamps:{value:lamps},cones:{value:cones}},
       vertexShader:`
         uniform float phase;
         uniform vec4 lamps[5];
+        uniform vec2 cones[5];
         attribute vec4 landing;
         varying float a, light;
         void main(){
@@ -80,7 +81,7 @@ export class Rain {
           float lit=0.;
           for(int i=0;i<5;i++) {
             vec3 d=lamps[i].xyz-p;
-            lit+=lamps[i].w/(1.+dot(d,d));
+            lit+=lamps[i].w*smoothstep(cones[i].x,cones[i].y,d.y/max(.001,length(d)))/(1.+dot(d,d));
           }
           light=min(lit,1.);
           a=(.086+.31*light+.069*heavy)*(.95-.78*position.y)*(1.-smoothstep(6.,12.,h));

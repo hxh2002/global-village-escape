@@ -1,6 +1,6 @@
 import { GameLogic, type GameEvent, type Input } from './GameLogic';
 import { createSkillCheck } from './SkillCheck';
-import { findPath, resolveCollision } from '../world/MapData';
+import { findPath, hasLineOfSight, resolveCollision } from '../world/MapData';
 
 export const routes = [
   { name:'西线 · 货运交班', tasks:[3,1,2], start:[-16,12], gate:0, staff:0 },
@@ -90,7 +90,7 @@ export class FieldRun {
       }
     } else if(u.action==='walk'||u.action==='run')u.action='idle';
 
-    const near=Math.hypot(t.x-u.x,t.z-u.z)<('workers' in t?1.5:2);
+    const near=hasLineOfSight(u.x,u.z,t.x,t.z)&&Math.hypot(t.x-u.x,t.z-u.z)<('workers' in t?1.5:2);
     s.prompt=null;
     if(!walk && u.action==='idle' && near) {
       s.prompt='workers' in t?'开始校验':'拉闸 · 实习 3 秒';

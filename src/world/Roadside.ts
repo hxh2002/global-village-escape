@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rooms, stairs, inside } from './Levels';
 import { mat } from '../art/Mat';
 import { BLOCKS, LAMPS, ROADS } from './MapData';
 
@@ -13,6 +14,7 @@ export function roadside() {
   const gold = [0xcb8531, 0xbb5223, 0xedd074, 0xe77a2e, 0x943126];
 
   function dab(x: number,y: number,z: number,angle: number,w: number,length: number,h: number,tint: number,root: number,flutter: number) {
+    if(rooms.some(r=>inside(r,x,z,.06))||stairs.some(r=>inside(r,x,z,.06)))return;
     const nx=Math.sin(angle), nz=Math.cos(angle);
     const i=vertices.length/3, dx=nx*length,dz=nz*length;
     vertices.push(x,y,z, x+dx*.46+w*nz,y+h*.66,z+dz*.46-w*nx,
@@ -49,7 +51,7 @@ export function roadside() {
     }
   }
   for(const b of BLOCKS) {
-    if(b.h<1.2)continue;
+    if(b.h<1.2||b.kind==='partition'||b.kind==='wagon')continue;
     for(let i=0;i<10;i++) {
       const x=i<5?b.x0-.19:b.x1+.19;
       tuft(x+rand()*.18-.09,b.z0+rand()*(b.z1-b.z0),.66+rand()*.7);

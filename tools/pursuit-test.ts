@@ -20,7 +20,7 @@ const actors=(g:GameLogic)=>(g as unknown as {units:Unit[]}).units;
     const {bearing}=waypoint(me,target.site);
     s=tick(g,{mx:Math.sin(bearing),mz:-Math.cos(bearing)},6);
   }
-  ok(frame<60);ok(tick(g).prompt?.includes('设备登记处'));
+  ok(frame<60);ok(tick(g).prompt?.includes(guideTarget(s.units[0],s)!.label));
   const u=actors(g)[0];
   Object.assign(u,{x:5.5,z:10.5});
   const end=landing(u)!;ok(end.x>6.4);

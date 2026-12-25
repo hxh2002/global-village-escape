@@ -84,3 +84,17 @@ body[data-still] .ns-ember {display:none}
   .ns-next button {font-size:14px;padding-inline:8px}
   .ns-next small {font-size:12px}
 }
+
+.ns-film[data-written] .ns-dialogue {
+  max-width:30em;padding:.7em 1.1em .85em 1.35em;
+  background:linear-gradient(98deg,#ffdf9c24,#ffedc810),repeating-linear-gradient(0deg,#f9e8c9,#fae6bd 3px);
+  border-inline-start:4px solid #ac4930;box-shadow:0 12px 45px #03081075;
+  font-size:clamp(16px,1.52vw,22px);text-shadow:none;
+}
+.ns-film[data-written] .ns-dialogue b {color:#8c3921}
+.ns-film[data-written] .ns-dialogue b:before {background:#ae442f;outline-color:#a7422a88}
+.ns-film[data-written] .ns-dialogue p {color:#231e1d;line-height:1.75;text-align:left;min-height:0;
+  background:repeating-linear-gradient(transparent,transparent calc(1.75em - 1px),#54240d3b calc(1.75em - 1px),#54240d3b 1.75em)}
+@media(max-height:480px){
+  .ns-film[data-written] .ns-dialogue{font-size:14px;padding:.45em .8em}
+}

@@ -7,13 +7,13 @@
  * 贴图两个通道：
  *   r = 当前可见（按视线，30Hz 刷新 + 时间平滑）
  *   g = 记忆（曾经看到过的范围，取 r 的历史最大值）
- * 规则与 GameLogic 一致：near 以内无条件可见；near..far 之间被"挡视线"的障碍挡住。
+ * 规则与 GameLogic 一致：所有距离都被"挡视线"的障碍挡住。
  * 射线撞到障碍后会把它整块点亮（否则屋顶会黑掉），穿出障碍即停。
  */
 import * as THREE from 'three';
 import { WORLD, sightBlocked } from '../world/MapData';
 
-const N = 232;                                   // 0.25 世界单位 / 格
+const N = 320;                                   // 0.25 世界单位 / 格
 const CELL = (WORLD.max - WORLD.min) / N;
 const RAYS = 720;                                // 远端相邻射线间距 < 0.25，栅格不会漏格
 const STEP = 0.2;
@@ -37,8 +37,8 @@ export class Vision {
   /** 世界坐标 → 遮罩 uv 的换算参数（PostFX 用） */
   readonly rect = { minX: WORLD.min, minZ: WORLD.min, sizeX: WORLD.max - WORLD.min, sizeZ: WORLD.max - WORLD.min };
 
-  /** 每帧调用；观察者位置 (px, pz)，near 内无条件可见，far 内按视线可见 */
-  update(dt: number, px: number, pz: number, near: number, far: number) {
+  /** 每帧调用；观察者位置 (px, pz)，到达第一个障碍的背面即停止 */
+  update(dt: number, px: number, pz: number, far: number) {
     this.acc += dt;
     if (this.acc < 1 / 30) return;                // 视野 30Hz 刷新足够，射线不必每帧都跑
     this.acc = 0;
@@ -52,12 +52,11 @@ export class Vision {
         const x = px + dx * r, z = pz + dz * r;
         const gx = Math.floor((x - WORLD.min) / CELL), gz = Math.floor((z - WORLD.min) / CELL);
         if (gx < 0 || gz < 0 || gx >= N || gz >= N) break;
-        next[gz * N + gx] = 1;
-        // 撞上障碍：继续把整块障碍点亮；穿出障碍后停下。
-        // near 以内不做遮挡（与 GameLogic 的"近身无条件可见"一致），但仍要记录"已经穿过障碍"，
-        // 否则射线会从墙里穿出去把墙后的整片区域都点亮
-        if (sightBlocked(x, z)) inBlock = true;
-        else if (inBlock && r > near) break;
+        // Keep the facing wall lit without revealing the room beyond.
+        const blocked=sightBlocked(x,z);
+        if(inBlock&&!blocked)break;
+        next[gz*N+gx]=1;
+        inBlock=blocked;
       }
     }
     // 时间平滑 + 记忆

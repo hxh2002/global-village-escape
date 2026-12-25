@@ -13,6 +13,11 @@
  * 上身转动略迟于头部；走路与停步过于平稳（无起伏、急停）。
  */
 import * as THREE from 'three';
+import { dye, equipped } from './Costumes';
+import {gauntlet,greaves,greatcoat,helmet,tails} from './Prefect';
+import { hairKnot } from './Coiffure';
+import { tailor, boots, sleeve, pennant } from './Atelier';
+import { portrait, eyeHeight } from './Portrait';
 import { CharacterSkin, Kit, type Part } from './CharacterSkin';
 import type { Action, CivState } from '../core/GameLogic';
 
@@ -34,10 +39,10 @@ export interface Outfit {
 }
 
 export const OUTFITS: Outfit[] = [
-  { kind: 'librarian',  skin: 0xD9AE88, hair: 0x2A1E14, top: 0x255871, topDark: 0x14203c, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xe5311a },
-  { kind: 'telegraph',  skin: 0xB88462, hair: 0x6E3324, top: 0x809477, topDark: 0x425C54, pants: 0x3E3226, shoes: 0x241A12, accent: 0xE1B65B },
-  { kind: 'watchmaker', skin: 0xD4A27A, hair: 0x9A968E, top: 0xC69867, topDark: 0x67473A, pants: 0x4A4032, shoes: 0x2A1E12, accent: 0xA45D48 },
-  { kind: 'medic',      skin: 0x9C6A4C, hair: 0x18120E, top: 0xD8DFCE, topDark: 0x678D89, pants: 0x2C2F36, shoes: 0x16181C, accent: 0x78B8B5 },
+  { kind: 'librarian',  skin: 0xffc4a0, hair: 0x302032, top: 0x235980, topDark: 0x14203c, pants: 0x2C3650, shoes: 0x1E1A14, accent: 0xd92e27 },
+  { kind: 'telegraph',  skin: 0xe9a379, hair: 0x8e3826, top: 0x397367, topDark: 0x213548, pants: 0x3E3226, shoes: 0x241A12, accent: 0xE1B65B },
+  { kind: 'watchmaker', skin: 0xe5a579, hair: 0x9A968E, top: 0xC69867, topDark: 0x67473A, pants: 0x4A4032, shoes: 0x2A1E12, accent: 0x96432c },
+  { kind: 'medic',      skin: 0xb77955, hair: 0x201c31, top: 0xD8DFCE, topDark: 0x678D89, pants: 0x2C2F36, shoes: 0x16181C, accent: 0x2f9893 },
 ];
 
 /** 一帧的目标姿势（复用同一个对象，避免逐帧垃圾） */
@@ -164,7 +169,7 @@ export class CharacterRig {
   /** 外部设定：被扛起时朝向/位置由渲染器处理，这里只摆姿势 */
   time = 0;
 
-  constructor(kind: 'civilian' | 'custodian', outfitIndex = 0) {
+  constructor(kind: 'civilian' | 'custodian', outfitIndex = 0, style = equipped(outfitIndex)) {
     this.isCustodian = kind === 'custodian';
     this.trade = this.isCustodian ? null : OUTFITS[outfitIndex % 4].kind;
     const S = this.isCustodian ? 1.16 : 1.0;      // 整体比例
@@ -174,7 +179,7 @@ export class CharacterRig {
     this.hips = pivot(this.body, [0, 0, 0]);
     this.torso = pivot(this.hips, [0, 0.02, 0]);
     if (this.isCustodian) this.buildCustodian(S);
-    else this.buildCivilian(OUTFITS[outfitIndex % 4]);
+    else this.buildCivilian(dye(OUTFITS[outfitIndex % 4],style),style);
     this.skin = new CharacterSkin(this.root, this.parts);
     this.height = this.skin.height;
     this.setDocument(false);
@@ -197,16 +202,16 @@ export class CharacterRig {
     return s;
   }
 
-  private buildCivilian(o: Outfit): void {
+  private buildCivilian(o: Outfit,style:number): void {
     const isLib = o.kind === 'librarian', isTel = o.kind === 'telegraph';
     const isWatch = o.kind === 'watchmaker', isMed = o.kind === 'medic';
     const skin = { color: o.skin, rough: 0.75 };
-    const hair = { color: o.hair, rough: 0.85 };
+
     const top = { color: o.top, rough: 0.86 };
     const topD = { color: o.topDark, rough: 0.86 };
     const pants = { color: o.pants, rough: 0.9 };
-    const dark = { color: o.shoes, rough: 0.6 };   // 鞋 / 腰带 / 眼睛 / 镜框共用一个深色
-    const acc = { color: o.accent, light: isLib ? .66 : 0, rough: 0.6, metal: isTel ? 0.6 : 0 };
+    const dark = { color: o.shoes, rough: 0.6 };
+    const acc = { color: o.accent, light: isLib ? .22 : 0, rough: 0.6, metal: isTel ? 0.6 : 0 };
     const book = isLib ? { color: 0x6a2e28, rough: 0.8 } : null;
     const paper = isLib || isTel ? { color: 0xE8DFC8, rough: 0.9 } : null;
     const leather = isLib ? { color: 0x713a24, rough: .74 } : isWatch ? { color: 0x5a3e26, rough: 0.7 }
@@ -214,28 +219,21 @@ export class CharacterRig {
     const steel = isWatch ? { color: 0x2a2e33, rough: 0.25, metal: 0.8 } : null;
     const brass = { color: 0xdbad62, rough: 0.43, metal: 0.36 };
     // 俯视下主要读肩宽、衣帽截面和肩线以下的亮色块。
-    const width = isWatch ? 1.17 : isLib ? 0.96 : isMed ? 1.07 : 1;
+    const width = isWatch ? 1.07 : isLib ? .85 : isMed ? .99 : .88;
     this.torso.scale.set(width, isWatch ? 0.94 : isMed ? 1.04 : 1, isWatch ? 1.15 : 1.04);
-    const buckle = isTel ? acc : topD;
 
     // ── 腿：大腿 / 膝 / 小腿 / 脚踝 / 鞋（鞋头与鞋跟分开）──
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
-      const leg = pivot(this.hips, [side * 0.11, 0, 0]);
+      const leg = pivot(this.hips, [side * .101, 0, 0]);
       const lk = new Kit(leg, this.parts);
-      lk.taper(pants, 0.17, 0.15, 0.44, 0.2, 0.17, 0, -0.22, 0);          // 大腿：上粗下细
-      lk.box(pants, 0.158, 0.045, 0.182, 0, -0.405, 0.004);              // 膝上裤褶
-      lk.box(topD, 0.012, 0.42, 0.014, side * 0.083, -0.22, 0.02);       // 外侧裤缝
-      lk.box(pants, 0.11, 0.14, 0.014, -side * 0.016, -0.26, 0.088);     // 斜插袋
+      lk.cutCloth(pants,[[-.443,.074,.082],[-.404,.08,.089],[-.396,.078,.086],[-.378,.083,.09],[-.349,.079,.093],[-.16,.086,.093],[-.101,.081,.089],[-.044,.075,.087],[0,.072,.083]]);
+      lk.line(topD,.0035,[side*.093,-.105,.007],[side*.088,-.27,.01],[side*.078,-.37,.011]);
+      lk.line(topD,.003,[side*.081,-.185,.053],[side*.066,-.223,.078],[side*.017,-.25,.1]);
       const knee = pivot(leg, [0, -0.44, 0]);
       const kk = new Kit(knee, this.parts);
-      kk.taper(pants, 0.15, 0.13, 0.36, 0.17, 0.15, 0, -0.18, 0);         // 小腿
-      kk.box(pants, 0.15, 0.035, 0.165, 0, -0.352, 0);                   // 裤脚卷边
-      kk.box(dark, 0.13, 0.05, 0.14, 0, -0.39, 0);                       // 脚踝
-      kk.taper(dark,.158,.173,.105,.168,.222,0,-.365,.004,0,0,0,.2);
-      kk.taper({color:0x624333,rough:.67},.164,.161,.025,.181,.184,0,-.327,0,0,0,0,.17);
-      kk.box(dark, 0.14, 0.07, 0.11, 0, -0.428, -0.05);                  // 鞋跟
-      kk.slope(dark, 0.136, 0.065, 0.17, 0, -0.43, 0.075, 0.03);        // 鞋头：前端下压（比鞋跟窄 2mm，侧面不共面）
-      kk.box(dark, 0.15, 0.02, 0.28, 0, -0.462, 0.025);                  // 鞋底
+      kk.cutCloth(pants,[[-.37,.068,.08],[-.31,.066,.073],[-.29,.072,.078],[-.277,.066,.074],[-.14,.084,.088,-.012],[-.046,.076,.081],[0,.074,.083]]);
+      boots(kk,o,side);
+      kk.orb(pants,0,0,0,.077,.068,.085,0,true);
       return [leg, knee];
     };
     [this.legL, this.kneeL] = mkLeg(-1);
@@ -243,49 +241,27 @@ export class CharacterRig {
 
     // ── 骨盆 + 腰带 ──
     const hk = new Kit(this.hips, this.parts);
-    hk.taper(pants, 0.35, 0.37, 0.17, 0.21, 0.225, 0, 0, 0);
-    hk.box(dark, 0.375, 0.045, 0.235, 0, 0.085, 0);
-    hk.box(buckle, 0.06, 0.05, 0.02, 0, 0.085, 0.12);
-
-    // ── 躯干：腰收、胸腔略宽、肩线 ──
+    hk.cutCloth(pants,[[-.097,.1,.066],[-.06,.185,.096],[.021,.197,.113],[.089,.173,.104]]);
     const tk = new Kit(this.torso, this.parts);
-    tk.taper(top, 0.37, 0.36, 0.2, 0.21, 0.2, 0, 0.18, 0);
-    tk.taper(top, 0.47, 0.38, 0.31, 0.255, 0.215, 0, 0.43, 0, 0, 0, 0, 0.14);
-    tk.box(top, 0.47, 0.05, 0.24, 0, 0.575, 0);
-    tk.box(topD, 0.11, 0.014, 0.012, -0.1, 0.25, 0.108, 0, 0, 0.35);    // 腰侧褶皱暗示
-    tk.box(topD, 0.09, 0.014, 0.012, 0.11, 0.31, 0.112, 0, 0, -0.3);
-    // 衣料缝线与肩线：把纯色上衣读成"有版型的衣服"，并让俯视下的肩宽更清晰
-    tk.box(topD, 0.42, 0.014, 0.014, 0, 0.5, 0.114);                    // 前胸分割线
-    tk.box(topD, 0.014, 0.28, 0.014, 0.158, 0.34, 0.104);               // 右侧缝
-    tk.box(topD, 0.014, 0.28, 0.014, -0.158, 0.34, 0.104);              // 左侧缝
-    tk.box(topD, 0.014, 0.22, 0.014, 0.15, 0.32, -0.1);                 // 背缝
-    tk.box(topD, 0.014, 0.22, 0.014, -0.15, 0.32, -0.1);
-    tk.box(topD, 0.5, 0.02, 0.276, 0, 0.586, 0);                        // 肩线压条（比斜挎带浅 2mm，正面不共面）
-
     // ── 手臂：肩头 / 上臂 / 肘 / 前臂 / 袖口 / 掌 + 并拢四指 + 拇指 ──
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
-      const arm = pivot(this.torso, [side * 0.26, 0.56, 0]);
+      const arm = pivot(this.torso, [side * .239, .524, 0]);
       const ak = new Kit(arm, this.parts);
-      ak.taper(top, 0.13, 0.16, 0.1, 0.15, 0.19, 0, 0.006, 0, 0, 0, -side * 0.17, 0.18);
-      if (isMed) ak.taper(acc, 0.151, 0.14, 0.085, 0.158, 0.148, 0, -0.095, 0, 0, 0, 0, 0.12);
-      ak.taper(top, 0.13, 0.115, 0.3, 0.145, 0.13, 0, -0.15, 0);
-      ak.box(topD, 0.014, 0.26, 0.012, side * 0.062, -0.14, 0.055);     // 上臂外侧缝
+      ak.cutCloth(top,[[-.317,.061,.064],[-.274,.063,.068],[-.253,.068,.072],[-.243,.063,.066],[-.182,.069,.069],[-.061,.078,.084],[-.025,.084,.097],[.022,.081,.091],[.054,.057,.074],[.066,.019,.039],[.068,0,0]],.014,-.009*side);
+
+      ak.line(topD,.003,[side*.061,-.265,.024],[side*.066,-.139,.035],[side*.079,-.034,.042]);
       const elbow = pivot(arm, [0, -0.31, 0]);
       const ek = new Kit(elbow, this.parts);
       if (isWatch) {
-        ek.taper(skin, 0.115, 0.095, 0.25, 0.125, 0.105, 0, -0.125, 0);  // 钟表匠卷着袖子
-        if (side < 0) {
-          ek.box(leather!, 0.113, 0.052, 0.119, 0, -0.217, 0);
-          ek.box(brass, 0.068, 0.075, 0.025, 0, -0.219, 0.058);
-        }
-        ek.box(top, 0.128, 0.05, 0.138, 0, -0.012, 0);                   // 卷起的袖口
+        ek.cutCloth(skin,[[-.302,.035,.03],[-.285,.039,.035],[-.23,.045,.046],[-.113,.057,.059],[0,.06,.061]]);
+        ek.cutCloth(top,[[-.043,.06,.067],[-.037,.072,.073],[-.011,.074,.075],[.007,.066,.066]]);
+        ek.cutCloth(leather!,[[-.238,.05,.052],[-.222,.054,.057],[-.188,.054,.057]]);
       } else {
-        ek.taper(top, 0.115, 0.095, 0.25, 0.125, 0.105, 0, -0.125, 0);
-        ek.box(topD, 0.118, 0.035, 0.128, 0, -0.255, 0);                 // 袖口
+        ek.cutCloth(top,[[-.278,.049,.055],[-.238,.052,.058],[-.212,.048,.057],[-.196,.057,.064],[-.175,.054,.062],[-.072,.062,.064],[0,.062,.066]]);
+        ek.cutCloth(topD,[[-.28,.053,.059],[-.252,.055,.061],[-.244,.054,.058]]);
       }
-      ek.box(skin, 0.085, 0.1, 0.05, 0, -0.33, 0.008);                   // 手掌
-      ek.box(skin, 0.08, 0.06, 0.04, 0, -0.4, 0.014);                    // 并拢四指
-      ek.box(skin, 0.026, 0.055, 0.032, -side * 0.05, -0.335, 0.028);    // 拇指朝内
+      sleeve(ak,ek,o,side,style);
+      ek.orb(top,0,0,0,.063,.052,.067,0,true);
       return [arm, elbow];
     };
     [this.armL, this.elbowL] = mkArm(-1);
@@ -301,136 +277,30 @@ export class CharacterRig {
 
     // ── 头：颈 / 下颌（略窄）/ 颅 / 鼻梁 / 耳 / 嘴 ──
     this.head = pivot(this.torso, [0, 0.6, 0.018]);
-    this.head.scale.set(1.07 / width, 0.91, 1.08);
+    this.head.scale.set(1.01 / width, .895, 1.035);
     const hd = new Kit(this.head, this.parts);
-    hd.box(skin, 0.1, 0.09, 0.1, 0, 0.025, 0);
-    hd.taper(skin, 0.25, 0.175, 0.102, 0.25, 0.2, 0, 0.115, 0, 0, 0, 0, 0.18);
-    hd.taper(skin, 0.25, 0.25, 0.20, 0.25, 0.25, 0, 0.26, 0, 0, 0, 0, 0.16);
-    hd.box(skin, 0.035, 0.065, 0.04, 0, 0.2, 0.135);
-    hd.box(skin, 0.025, 0.06, 0.05, 0.135, 0.21, -0.005);
-    hd.box(skin, 0.025, 0.06, 0.05, -0.135, 0.21, -0.005);
-    hd.box(dark, 0.055, 0.012, 0.012, 0, 0.135, 0.112);
-    // 眉毛与发色保持一致
-    hd.box(hair, 0.06, 0.014, 0.012, 0.062, 0.278, 0.127);
-    hd.box(hair, 0.06, 0.014, 0.012, -0.062, 0.278, 0.127);
-    // 眼睛单独一个枢轴：眨眼时整体压扁，不会把眼缝挪到下巴上
-    const eyePivot = pivot(this.head, [0, 0.235, 0]);
-    const ek = new Kit(eyePivot, this.parts);
-    ek.box(dark, 0.05, 0.024, 0.012, 0.062, 0, 0.127);
-    ek.box(dark, 0.05, 0.024, 0.012, -0.062, 0, 0.127);
+    const eyePivot = pivot(this.head, [0, eyeHeight, 0]);
+    portrait(hd,new Kit(eyePivot,this.parts),o);
     this.eyes = eyePivot;
-
-    // ── 发型（按角色区分体积）──
-    if (isLib) {
-      hd.taper(hair, 0.205, 0.303, 0.112, 0.24, 0.31, 0, 0.382, -0.014, 0, 0, 0.04, 0.2);                  // 发顶
-      hd.box(hair, 0.275, 0.2, 0.07, 0, 0.27, -0.115);                   // 后脑
-      hd.slope(hair, 0.26, 0.07, 0.05, 0, 0.345, 0.125, 0.045);          // 刘海
-      hd.box(hair, 0.03, 0.13, 0.16, 0.135, 0.28, -0.02);                // 鬓角
-      hd.box(hair, 0.03, 0.13, 0.16, -0.135, 0.28, -0.02);
+    if(isLib){
       const bun = this.addSway(pivot(this.head, [0, 0.3, -0.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
-      new Kit(bun.obj, this.parts)
-        .taper(hair,.172,.195,.122,.166,.191,0,.043,-.072,.05,0,-.14,.29)
-        .taper(hair,.094,.173,.061,.079,.166,.012,.128,-.076,0,0,-.14,.32)
-        .taper(hair,.195,.122,.052,.191,.109,-.007,-.041,-.073,0,0,-.14,.3)
-        .box({color:0xd98c43,rough:.5,light:.14},.054,.044,.047,.141,.141,-.042,0,.18,.24)                       // 发髻
-        .box(brass, 0.28, 0.023, 0.036, 0, 0.117, -0.066, 0, -0.2, 0.2); // 发簪
-      // Combed locks define the edge of the bun from the overhead camera.
-      for(const side of [-1,1]){
-        hd.taper({color:0x402725,rough:.76},.077,.056,.126,.248,.237,side*.097,.359,-.012,.07,side*.18,side*.34,.22);
-        hd.box(brass,.017,.024,.017,side*.14,.173,.019);
-      }
-      hd.taper(hair,.085,.218,.041,.11,.22,0,.443,-.023,0,0,.05,.29);
-      hd.box({color:0x875039,rough:.75},.012,.013,.166,-.045,.445,-.035,0,-.1,.1);
-      // 眼镜：两圈镜框 + 鼻梁架 + 镜腿
-      for (const sd of [-1, 1]) {
-        hd.box(dark, 0.075, 0.012, 0.012, sd * 0.062, 0.262, 0.137);
-        hd.box(dark, 0.075, 0.012, 0.012, sd * 0.062, 0.212, 0.137);
-        hd.box(dark, 0.012, 0.05, 0.01, sd * 0.0255, 0.237, 0.137);       // 竖框比横框薄 2mm：转角处正面不共面
-        hd.box(dark, 0.012, 0.05, 0.01, sd * 0.0985, 0.237, 0.137);
-        hd.box(dark, 0.012, 0.012, 0.11, sd * 0.1, 0.24, 0.085);
-      }
-      hd.box(dark, 0.03, 0.012, 0.012, 0, 0.24, 0.137);
-    } else if (isTel) {
-      hd.box(hair, 0.262, 0.07, 0.265, 0, 0.375, -0.005);
-      hd.box(hair, 0.27, 0.16, 0.06, 0, 0.25, -0.115);
-      hd.box(hair, 0.03, 0.1, 0.12, 0.133, 0.26, -0.03);
-      hd.box(hair, 0.03, 0.1, 0.12, -0.133, 0.26, -0.03);
-      hd.taper(topD, 0.36, 0.305, 0.105, 0.354, 0.30, -0.01, 0.433, 0.012, -0.1, 0, 0.07, 0.193);
-      hd.box(brass, 0.28, 0.018, 0.024, 0, 0.391, 0.157);           // 制服帽顶
-      hd.box(dark, 0.305, 0.035, 0.295, 0, 0.375, 0);                    // 帽箍
-      hd.slope(topD, 0.28, 0.025, 0.13, 0, 0.355, 0.185, 0.02);         // 帽檐
-      hd.box(acc, 0.055, 0.05, 0.015, 0, 0.41, 0.152);                   // 帽徽
-      hd.box(dark, 0.031, 0.168, 0.061, -0.148, 0.292, -0.015);
-      hd.taper(dark, 0.066, 0.066, 0.125, 0.125, 0.125, -0.158, 0.215, 0, 0, 0, 0, 0.22);
-      hd.box(brass, 0.012, 0.068, 0.068, -0.193, 0.215, 0, 0.785);
-    } else if (isWatch) {
-      hd.box(hair, 0.04, 0.11, 0.2, 0.128, 0.25, -0.03);                 // 秃顶：只剩两鬓
-      hd.box(hair, 0.04, 0.11, 0.2, -0.128, 0.25, -0.03);
-      hd.box(hair, 0.262, 0.12, 0.05, 0, 0.25, -0.118);                // 后脑残发（比颅骨宽 6mm，侧面不共面）
-      hd.box(hair, 0.09, 0.03, 0.06, 0, 0.365, -0.06);                  // 头顶残发
-      hd.box(dark, 0.27, 0.022, 0.27, 0, 0.245, -0.005);                // 头带（比颅骨略深，正面不与脸共面）
-      hd.box(steel!, 0.085, 0.085, 0.03, 0.062, 0.24, 0.145);           // 放大镜框
-      hd.box(steel!, 0.03, 0.03, 0.07, 0.125, 0.245, 0.11);             // 镜臂
-    } else {
-      hd.taper(hair, 0.215, 0.292, 0.108, 0.21, 0.29, 0, 0.383, -0.005, 0.04, 0, -0.08, 0.18);
-      hd.box(hair, 0.27, 0.19, 0.065, 0, 0.27, -0.115);                 // 后脑（比颅顶高 5mm，顶面不共面）
-      hd.slope(hair, 0.13, 0.06, 0.05, -0.065, 0.35, 0.125, 0.04);      // 侧分刘海
-      hd.box(hair, 0.03, 0.11, 0.13, 0.133, 0.28, -0.02);
-      hd.box(hair, 0.03, 0.11, 0.13, -0.133, 0.28, -0.02);
+      hairKnot(new Kit(bun.obj,this.parts),o);
     }
 
-    // ── 职业辨识物（设定集 §4.1）──
+    const coat=this.addSway(pivot(this.hips,[0,.085,0]),{k:82,c:9,back:.18,gait:.13,idle:.003});
+    tailor(tk,hk,new Kit(coat.obj,this.parts,[this.legL,this.legR]),o,style);
+
     if (isLib) {
-      // 围巾斜结与翻卷的亮边。从高机位能读出两层织物。
-      tk.taper({color:0xae201b,rough:.86},.42,.52,.091,.35,.39,0,.584,.009,0,0,.12,.23)
-        .taper(acc,.16,.125,.134,.14,.102,-.142,.601,.162,-.22,.26,.52,.23)
-        .taper({color:0xff6140,rough:.79,light:.23},.32,.38,.028,.31,.348,0,.659,.01,0,0,-.068,.22);
-      // 图书馆员：长围巾（围脖 + 两节可摆动的垂尾，末端分叉）+ 夹着的书 + 开衫下摆
-      tk.taper(top, 0.29, 0.673, 0.163, 0.24, 0.388, 0, 0.54, 0, 0, 0, 0, 0.145);
-      tk.taper(acc, 0.31, 0.424, 0.106, 0.275, 0.36, 0, 0.603, 0.005, 0, 0, -0.068, 0.21);
-      tk.box(acc, 0.13, 0.06, 0.05, 0.075, 0.565, 0.125);
       const t1 = this.addSway(pivot(this.torso, [0.13, 0.57, -0.16]), { k: 55, c: 6, back: 0.59, gait: 0.1, idle: 0.03, wind: 2.1 });
-      new Kit(t1.obj, this.parts).box(acc, 0.17, 0.38, 0.045, 0, -0.185, -0.025);
+      pennant(new Kit(t1.obj,this.parts),o,false);
       const t2 = this.addSway(pivot(t1.obj, [0, -0.36, 0]), { k: 38, c: 5, back: 0.25, gait: 0.14, idle: 0.04, wind: 2.6, parent: t1, chain: 0.6 });
-      new Kit(t2.obj, this.parts)
-        .box(acc, 0.15, 0.32, 0.04, 0, -0.16, -0.025)
-        .box(acc, 0.05, 0.09, 0.028, -0.04, -0.33, -0.025)                   // 末端分叉
-        .box(acc, 0.05, 0.09, 0.028, 0.04, -0.33, -0.025);
-      const hem = this.addSway(pivot(this.hips, [0, 0.06, 0]), { k: 70, c: 9, back: 0.06, gait: 0.06, idle: 0.012 });
-      new Kit(hem.obj, this.parts)
-        .box(top, 0.4, 0.18, 0.03, 0, -0.09, -0.115)                     // 开衫下摆：前面敞开
-        .box(top, 0.03, 0.176, 0.24, -0.2, -0.09, 0)                   // 侧片比后片矮 2mm：转角处顶面不共面
-        .box(top, 0.03, 0.176, 0.24, 0.2, -0.09, 0)
-        .box(top, 0.14, 0.18, 0.03, -0.13, -0.09, 0.115)
-        .box(top, 0.14, 0.18, 0.03, 0.13, -0.09, 0.115);
-      for(const side of [-1,1]){
-        const facing={color:0x4c8090,rough:.84};
-        tk.taper(facing,.196,.073,.115,.321,.262,side*.176,.549,0,0,0,-side*.19,.25);
-        tk.box(topD,.028,.168,.013,side*.158,.43,-.134,.08,0,-side*.35);
-      }
-      // The brass clasp and single repaired seam have the same silhouette
-      // in the station shot and in the playable street.
-      const seam={color:0xd7925a,rough:.8};
-      tk.box(leather!, .056,.676,.022,0,.322,.134,0,0,-.62)
-        .box(leather!,.056,.676,.022,0,.322,-.136,0,0,-.62)
-        .box(brass,.072,.05,.03,-.085,.207,.135,0,0,-.62)
-        .box(acc,.103,.245,.027,.115,.46,.153,-.04,0,.12);
-      for(let i=0;i<4;i++)tk.box(brass,.023,.023,.024,0,.17+.093*i,.128);
+      pennant(new Kit(t2.obj,this.parts),o,true);
       const satchel=this.addSway(pivot(this.hips,[-.193,.09,-.135]),{k:72,c:8,back:.28,gait:.075,idle:.015});
       new Kit(satchel.obj,this.parts)
         .taper(leather!,.266,.285,.237,.109,.13,0,-.116,0,0,0,.045,.1)
         .box({color:0x994a24,rough:.76},.268,.118,.034,0,-.066,-.065)
         .box(brass,.063,.048,.023,0,-.123,-.094)
         .box(dark,.026,.014,.024,0,-.123,-.096);
-      for(let i=0;i<5;i++)new Kit(t2.obj,this.parts).box(seam,.016,.02,.008,-.058+i*.028,-.253+i*.004,-.047);
-      new Kit(t1.obj,this.parts).box({color:0x9e221c,rough:.86},.025,.366,.018,.063,-.187,-.045);
-      new Kit(t2.obj,this.parts).box({color:0x922a1f,rough:.85},.149,.031,.048,0,-.207,-.025);
-      for(let i=0;i<7;i++)new Kit(t2.obj,this.parts).box(acc,.011,.052+(i%3)*.015,.019,-.058+i*.019,-.379,-.025);
-      for(const elbow of [this.elbowL,this.elbowR]){
-        const cuff=new Kit(elbow,this.parts);
-        cuff.box(seam,.121,.011,.129,0,-.238,0);
-        for(let i=0;i<4;i++)cuff.box(skin,.016,.054-i*.004,.039,-.029+i*.019,-.414,.018);
-      }
       // 旧纸书贴着前臂内侧，书脊从袖口露出。
       const bk = new Kit(this.elbowL, this.parts);
       bk.box(book!, 0.014, 0.274, 0.203, 0.096, -0.178, 0.028);              // 封面
@@ -438,20 +308,8 @@ export class CharacterRig {
       bk.box(book!, 0.063, 0.27, 0.016, 0.069, -0.178, -0.071);          // 书脊（比封面窄 4mm、矮 4mm，侧面与顶面都不共面）
       bk.box(paper!, 0.04, 0.261, 0.189, 0.069, -0.178, 0.03);          // 书页（比封面浅 2mm）
       bk.box(acc, 0.012, 0.054, 0.02, 0.069, -0.292, 0.125);                // 书签带
+      for(const y of [-.29,-.267,-.085,-.066])bk.box(brass,.067,.005,.019,.069,y,-.071);
     } else if (isTel) {
-      hd.taper(top,.32,.382,.05,.31,.368,-.014,.492,.008,-.1,0,.07,.21);
-      for(const side of [-1,1])
-        hd.taper(brass,.083,.083,.118,.133,.133,side*.151,.215,0,0,0,0,.24);
-      // 电报员：制服翻领 + 双排铜扣 + 肩章 + 斜挎带 + 电报夹
-      tk.box(topD, 0.09, 0.05, 0.03, 0.055, 0.6, 0.108, 0, 0, -0.5);     // 翻领比肩板略靠前：正面不共面
-      tk.box(topD, 0.09, 0.05, 0.03, -0.055, 0.6, 0.108, 0, 0, 0.5);
-      tk.box(topD, 0.035, 0.42, 0.02, 0, 0.35, 0.118);
-      for (let i = 0; i < 4; i++) tk.box(acc, 0.03, 0.03, 0.02, 0.03, 0.2 + i * 0.1, 0.125);
-      tk.box(acc, 0.13, 0.03, 0.15, 0.21, 0.6, 0);
-      tk.box(acc, 0.13, 0.03, 0.15, -0.21, 0.6, 0);
-      tk.box(topD, 0.055, 0.5, 0.03, 0.03, 0.34, 0.13, 0, 0, 0.72);     // 斜挎带：从左肩到右胯
-      tk.box(topD, 0.055, 0.5, 0.03, 0.03, 0.34, -0.13, 0, 0, 0.72);
-      tk.box(acc, 0.06, 0.06, 0.02, -0.12, 0.47, 0.128);                 // 胸徽
       const bag = this.addSway(pivot(this.hips, [0.215, 0.07, 0.02]), { k: 60, c: 6, back: 0.08, gait: 0.16, idle: 0.015 });
       new Kit(bag.obj, this.parts)
         .box(topD, 0.15, 0.19, 0.09, 0, -0.15, 0)
@@ -459,58 +317,16 @@ export class CharacterRig {
         .box(acc, 0.035, 0.035, 0.02, 0, -0.125, 0.055)
         .box(paper!, 0.1, 0.06, 0.02, 0, -0.04, -0.012); // 露出的电报纸
     } else if (isWatch) {
-      // 黄铜怀表与弧形短链，嵌在围裙的胸片上。
-      tk.box(brass,.097,.097,.024,-.058,.403,.156,0,0,.785)
-        .box({color:0xe8dfc8,rough:.69},.074,.074,.02,-.058,.403,.169,0,0,.785)
-        .box(dark,.011,.045,.01,-.048,.417,.181,0,0,-.5);
-      for(let i=0;i<6;i++)
-        tk.box(brass,.026,.018,.022,.012+i*.023,.409-.048*Math.sin(i*.63),.155,0,0,.5);
-      // 钟表匠：衬衫领 + 背心 + 皮围裙（胸片 / 颈带 / 可摆动的下摆）+ 腰后工具包 + 放大镜
-      tk.box(top, 0.09, 0.05, 0.03, 0.05, 0.6, 0.1, 0, 0, -0.45);
-      tk.box(top, 0.09, 0.05, 0.03, -0.05, 0.6, 0.1, 0, 0, 0.45);
-      tk.box(topD, 0.14, 0.36, 0.03, -0.125, 0.36, 0.112);
-      tk.box(topD, 0.14, 0.36, 0.03, 0.125, 0.36, 0.112);
-      tk.box(topD, 0.43, 0.38, 0.03, 0, 0.36, -0.118);
-      for (const side of [-1, 1]) {
-        tk.box(acc, 0.061, 0.52, 0.027, side * 0.007, 0.36, -0.143 + side * 0.004, 0, 0, side * 0.62);
-        tk.box(brass, 0.066, 0.065, 0.018, side * 0.115, 0.51, -0.156);
-      }
-      tk.box(acc, 0.25, 0.24, 0.028, 0, 0.4, 0.132);
-      tk.box(leather!, 0.03, 0.2, 0.02, -0.1, 0.52, 0.13, 0, 0, 0.25);
-      tk.box(leather!, 0.03, 0.2, 0.02, 0.1, 0.52, 0.13, 0, 0, -0.25);
-      hk.box(leather!, 0.4, 0.035, 0.25, 0, 0.085, 0);                   // 围裙腰带（皮；比带扣浅 5mm，正面不共面）
-      const apron = this.addSway(pivot(this.hips, [0, 0.07, 0.12]), { k: 65, c: 8, back: 0.07, gait: 0.07, idle: 0.012 });
-      new Kit(apron.obj, this.parts)
-        .taper(acc, 0.3, 0.36, 0.36, 0.03, 0.03, 0, -0.18, 0)
-        .box(leather!, 0.11, 0.09, 0.02, 0.07, -0.14, 0.022)             // 围裙口袋
-        .box(steel!, 0.02, 0.06, 0.02, 0.05, -0.09, 0.03); // 插着的镊子
       hk.box(leather!, 0.17, 0.13, 0.08, -0.1, -0.05, -0.14);            // 腰后工具包
       hk.box(leather!, 0.18, 0.045, 0.09, -0.1, 0.0, -0.14);
       hk.box(steel!, 0.025, 0.07, 0.025, -0.14, 0.04, -0.14);            // 工具柄
       hk.box(steel!, 0.025, 0.06, 0.025, -0.07, 0.035, -0.14);
     } else {
-      // 医护：白大褂（翻领 / 门襟 / 纽扣 / 胸袋）+ 听诊器 + 长下摆 + 药箱
-      tk.box(topD, 0.1, 0.26, 0.03, -0.075, 0.47, 0.13, 0, 0, -0.25);
-      tk.box(topD, 0.1, 0.26, 0.028, 0.075, 0.47, 0.13, 0, 0, 0.25);     // 左襟比右襟薄 2mm：两襟在胸前交叠处不共面
-      tk.box(topD, 0.03, 0.4, 0.02, 0, 0.3, 0.125);
-      for (let i = 0; i < 3; i++) tk.box(topD, 0.03, 0.03, 0.02, 0.035, 0.2 + i * 0.12, 0.13);
-      tk.box(topD, 0.1, 0.08, 0.02, 0.13, 0.43, 0.128);
-      tk.taper(acc, 0.265, 0.361, 0.078, 0.224, 0.276, 0, 0.603, 0, 0, 0, 0, 0.14);
-      tk.box(acc, 0.2, 0.03, 0.03, 0, 0.588, 0.07);                     // 听诊器：颈后横管（略高于肩板，顶面不共面）
-      tk.box(acc, 0.03, 0.22, 0.03, -0.075, 0.47, 0.145);
-      tk.box(acc, 0.03, 0.22, 0.03, 0.075, 0.47, 0.145);
-      tk.box(acc, 0.07, 0.07, 0.035, 0, 0.33, 0.155);                   // 听诊头
-      const skirt = this.addSway(pivot(this.hips, [0, 0.08, 0]), { k: 55, c: 8, back: 0.08, gait: 0.06, idle: 0.012 });
-      new Kit(skirt.obj, this.parts)
-        .taper(top, 0.4, 0.46, 0.44, 0.235, 0.28, 0, -0.22, 0)          // 白大褂下摆
-        .box(topD, 0.1, 0.09, 0.02, -0.14, -0.3, 0.14)                   // 口袋
-        .box(topD, 0.1, 0.09, 0.02, 0.14, -0.3, 0.14);
       const med = this.addSway(pivot(this.elbowR, [0.01, -0.4, 0.02]), { k: 45, c: 5, back: 0.1, gait: 0.22, idle: 0.02 });
       for(const side of [-1,1]) {
         new Kit(med.obj,this.parts)
           .box(acc,.029,.16,.116,.081*side,-.143,0)
           .box(brass,.034,.037,.026,.081*side,-.095,.059);
-        tk.taper(top,.185,.087,.134,.331,.29,side*.166,.55,0,0,0,-side*.26,.23);
       }
       new Kit(med.obj, this.parts)
         .box(leather!, 0.24, 0.16, 0.1, 0, -0.14, 0)
@@ -529,22 +345,13 @@ export class CharacterRig {
     const plate = { color: 0x59646d, rough: 0.35, metal: 0.65 };
     const trim = { color: 0xbc9661, rough: 0.4, metal: 0.6 };
     const light = { color: 0x76b9b5, rough: 0.48, light: 0.44 };
-    const eye = { color: 0xb6ded8, rough: 0.4, light: 0.66 };
 
     // ── 腿：长、直、细，膝盖与脚踝是金属关节 ──
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
       const leg = pivot(this.hips, [side * 0.13 * S, 0, 0]);
       const lk = new Kit(leg, this.parts);
-      lk.taper(suit, 0.16, 0.14, 0.48, 0.19, 0.165, 0, -0.24, 0);
-      lk.box(plate, 0.014, 0.44, 0.014, side * 0.077, -0.23, 0.02);     // 外侧硬质压线
       const knee = pivot(leg, [0, -0.48, 0]);
-      const kk = new Kit(knee, this.parts);
-      kk.box(plate, 0.175, 0.11, 0.2, 0, 0, 0.012);                      // 膝关节
-      kk.box(plate, 0.1, 0.06, 0.05, 0, 0, 0.11);                        // 膝盖护片
-      kk.taper(suit, 0.14, 0.125, 0.44, 0.165, 0.15, 0, -0.24, 0);
-      kk.box(plate, 0.165, 0.07, 0.19, 0, -0.45, 0);                     // 踝关节
-      kk.box(plate, 0.16, 0.09, 0.3, 0, -0.52, 0.045);                   // 靴（比膝关节窄 5mm，侧面不共面）
-      kk.box(suit, 0.17, 0.03, 0.32, 0, -0.575, 0.05);                   // 靴底
+      greaves(lk,new Kit(knee,this.parts),side);
       return [leg, knee];
     };
     [this.legL, this.kneeL] = mkLeg(-1);
@@ -558,19 +365,15 @@ export class CharacterRig {
 
     // ── 长外套下摆：三节链式，越往下越沉（甩尾滞后）──
     const t1 = this.addSway(pivot(this.hips, [0, 0.05, -0.01]), { k: 60, c: 9, back: 0.07, gait: 0.05, idle: 0.005 });
-    new Kit(t1.obj, this.parts).taper(coat, 0.44, 0.5, 0.22, 0.26, 0.3, 0, -0.11, 0);
+    tails(new Kit(t1.obj,this.parts),0);
     const t2 = this.addSway(pivot(t1.obj, [0, -0.22, 0]), { k: 42, c: 7, back: 0.06, gait: 0.06, idle: 0.006, parent: t1, chain: 0.5 });
-    new Kit(t2.obj, this.parts).taper(coat, 0.5, 0.56, 0.2, 0.3, 0.33, 0, -0.1, 0);
+    tails(new Kit(t2.obj,this.parts),1);
     const t3 = this.addSway(pivot(t2.obj, [0, -0.2, 0]), { k: 30, c: 5, back: 0.05, gait: 0.07, idle: 0.008, parent: t2, chain: 0.6 });
-    new Kit(t3.obj, this.parts)
-      .taper(coat, 0.19, 0.22, 0.2, 0.33, 0.35, -0.125, -0.1, 0)        // 后摆左片
-      .taper(coat, 0.19, 0.22, 0.2, 0.33, 0.35, 0.125, -0.1, 0); // 后摆右片（中间开衩）
+    tails(new Kit(t3.obj,this.parts),2);
 
     // ── 躯干：收腰制服 + 肩 + 门襟扣条 + 肩章 / 领章 + 胸前身份编号冷光灯 ──
     const tk = new Kit(this.torso, this.parts);
-    tk.taper(suit, 0.5, 0.4, 0.62, 0.28, 0.24, 0, 0.33, 0);
-    tk.taper(coat, 0.63, 0.50, 0.18, 0.34, 0.3, 0, 0.67, 0, 0, 0, 0, 0.12);
-    tk.taper(plate, 0.356, 0.41, 0.095, 0.26, 0.32, 0, 0.786, 0, 0, 0, 0, 0.18);
+    greatcoat(tk);
     // 章纹向后延续，背对镜头仍能读出设备状态。两片铰接护盖从肩胛向外打开。
     tk.box(plate, 0.165, 0.39, 0.082, 0, 0.53, -0.15);
     tk.box(light, 0.073, 0.225, 0.016, 0, 0.535, -0.2);
@@ -585,46 +388,13 @@ export class CharacterRig {
         .box(light,.143,.033,.129,0,-.344,0)
         .box(light, 0.021, 0.287, 0.107, -side * 0.082, -0.193, 0);
     }
-    tk.box(trim, 0.06, 0.5, 0.04, 0, 0.36, 0.14);                       // 门襟扣条
-    for (let i = 0; i < 4; i++) tk.box(trim, 0.05, 0.05, 0.03, 0.06, 0.18 + i * 0.12, 0.15);
-    tk.box(coat, 0.12, 0.36, 0.03, 0.16, 0.5, 0.14, 0, 0, 0.2);         // 外套前襟
-    tk.box(coat, 0.12, 0.36, 0.03, -0.16, 0.5, 0.14, 0, 0, -0.2);
-    tk.box(coat, 0.2, 0.05, 0.02, 0, 0.2, -0.135);                      // 后腰装饰
-    tk.box(plate, 0.18, 0.1, 0.06, 0, 0.78, 0.12);                      // 领章
-    tk.box(trim, 0.05, 0.02, 0.02, 0.04, 0.79, 0.155);
-    tk.box(trim, 0.05, 0.02, 0.02, -0.04, 0.79, 0.155);
-    tk.box(trim, 0.13, 0.03, 0.17, 0.25, 0.755, 0);                     // 肩章
-    tk.box(trim, 0.13, 0.03, 0.17, -0.25, 0.755, 0);
-    tk.box(plate, 0.045, 0.02, 0.045, 0.27, 0.775, 0);
-    tk.box(plate, 0.045, 0.02, 0.045, -0.27, 0.775, 0);
-    tk.box(light, 0.12, 0.025, 0.02, -0.13, 0.52, 0.148);        // 身份编号冷光灯（比前襟靠前 3mm，不共面）
-    tk.box(plate, 0.014, 0.5, 0.014, 0.236, 0.35, 0.128);               // 右侧缝压线
-    tk.box(plate, 0.014, 0.5, 0.014, -0.236, 0.35, 0.128);              // 左侧缝压线
-    tk.box(plate, 0.014, 0.44, 0.014, 0.2, 0.34, -0.128);               // 背面侧缝
-    tk.box(plate, 0.014, 0.44, 0.014, -0.2, 0.34, -0.128);
 
     // ── 手臂：长、细、直，金属手 ──
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
       const arm = pivot(this.torso, [side * 0.31, 0.66, 0]);
       const ak = new Kit(arm, this.parts);
-      // 肩甲向两侧压低，三层搭接，侧边嵌站钟同款黄铜刻度。
-      for (let k=0;k<3;k++) {
-        ak.taper(k===0 ? plate : coat,.175,.232,.093,.243,.265,
-          side*(.035-.008*k),.037-.068*k,0,0,0,-side*.31,.2);
-        ak.box(k===0 ? light : trim,.034,.029,.179,side*(.145-.008*k),-.03-.068*k,0,0,0,-side*.31);
-      }
-      ak.box(coat, 0.16, 0.08, 0.18, 0, 0, 0);
-      ak.taper(coat, 0.14, 0.12, 0.42, 0.16, 0.14, 0, -0.21, 0);
-      ak.box(trim, 0.125, 0.03, 0.145, 0, -0.3, 0);                     // 臂章
-      ak.box(plate, 0.014, 0.36, 0.012, side * 0.068, -0.2, 0.06);      // 上臂外侧压线
       const elbow = pivot(arm, [0, -0.42, 0]);
-      const ek = new Kit(elbow, this.parts);
-      ek.box(plate, 0.14, 0.07, 0.16, 0, 0, 0);                         // 肘关节
-      ek.taper(suit, 0.12, 0.105, 0.34, 0.135, 0.12, 0, -0.2, 0);
-      ek.box(plate, 0.13, 0.05, 0.14, 0, -0.38, 0);                     // 腕环
-      ek.box(plate, 0.12, 0.15, 0.11, 0, -0.47, 0.01);                  // 手掌
-      ek.box(plate, 0.11, 0.1, 0.05, 0, -0.585, 0.03);                  // 并拢四指
-      ek.box(plate, 0.035, 0.1, 0.035, -side * 0.065, -0.5, 0.04);      // 拇指
+      gauntlet(ak,new Kit(elbow,this.parts),side);
       return [arm, elbow];
     };
     [this.armL, this.elbowL] = mkArm(-1);
@@ -633,35 +403,8 @@ export class CharacterRig {
     // ── 头：窄长头壳 + 简洁覆盖结构（面板 + 呼吸阀格栅 + 两条发光眼缝）+ 制服帽 ──
     this.head = pivot(this.torso, [0, 0.8, 0]);
     const hd = new Kit(this.head, this.parts);
-    hd.box(plate, 0.11, 0.12, 0.11, 0, 0.04, 0);                        // 颈
-    hd.taper(plate, 0.287, 0.218, 0.32, 0.27, 0.23, 0, 0.27, 0, 0, 0, 0, 0.21);          // 头壳
-    hd.box(plate, 0.03, 0.1, 0.1, 0.145, 0.27, -0.01);                  // 耳侧圆盘
-    hd.box(plate, 0.03, 0.1, 0.1, -0.145, 0.27, -0.01);
-    hd.box(plate, 0.2, 0.05, 0.2, 0, 0.445, -0.02);                     // 后脑棱
-    hd.box(light, 0.24, 0.13, 0.03, 0, 0.29, 0.14);              // 面部覆盖面板
-    // 下护盖平时遮住灯板下半部。追击时下一节滑入下颌罩，露出完整灯板。
     this.visor = pivot(this.head, [0, 0.259, 0.17]);
-    new Kit(this.visor, this.parts).taper(plate, 0.25, 0.21, 0.069, 0.048, 0.046, 0, 0, 0, 0, 0, 0, 0.14);
-    hd.box(plate, 0.26, 0.1, 0.07, 0, 0.165, 0.115);                    // 下颌护板
-    hd.box(plate, 0.11, 0.08, 0.06, 0, 0.19, 0.155);                    // 呼吸阀
-    hd.box(coat, 0.09, 0.012, 0.02, 0, 0.205, 0.19);                    // 格栅条
-    hd.box(coat, 0.09, 0.012, 0.02, 0, 0.178, 0.19);
-    hd.taper(coat,.454,.37,.114,.396,.334,0,.577,.016,-.114,0,0,.19);
-    hd.taper(plate,.447,.464,.027,.393,.405,0,.638,.01,-.114,0,0,.19);
-    hd.box(trim,.112,.016,.112,0,.657,.015,-.114,.785);
-    for(const s of [-1,1]){
-      hd.box(trim,.124,.023,.036,s*.099,.535,.201,0,0,s*.27);
-      hd.taper(coat,.077,.053,.19,.168,.125,s*.152,.267,-.025,.14,0,0,.22);
-      hd.box(light,.018,.079,.028,s*.188,.278,.004);
-    }
-    hd.taper(coat, 0.408, 0.321, 0.104, 0.37, 0.314, 0, 0.502, 0.018, -0.114, 0, 0, 0.17);              // 帽顶
-    hd.taper(trim, 0.333, 0.325, 0.024, 0.326, 0.312, 0, 0.436, 0, 0, 0, 0, 0.16);                        // 帽箍
-    hd.slope(coat, 0.33, 0.03, 0.2, 0, 0.425, 0.2, 0.03);               // 帽檐
-    hd.box(trim, 0.069, 0.069, 0.02, 0, 0.503, 0.198, 0, 0, 0.785);                      // 帽徽
-    const eyePivot = pivot(this.head, [0, 0.31, 0]);
-    const ek = new Kit(eyePivot, this.parts);
-    ek.box(eye, 0.07, 0.024, 0.02, 0.06, 0, 0.157);
-    ek.box(eye, 0.07, 0.024, 0.02, -0.06, 0, 0.157);
+    helmet(hd,new Kit(this.visor,this.parts));
   }
 
   // ── 行为 ────────────────────────────────────────────────────────────
@@ -757,7 +500,7 @@ export class CharacterRig {
     this.lookT -= dt;
     if (this.lookT <= 0) {
       this.lookT = rand(1.4, 4.2);
-      this.lookYaw = cust ? Math.round(rand(-2, 2)) * 0.22 : rand(-0.5, 0.5);
+      this.lookYaw = cust ? Math.round(rand(-2, 2)) * 0.22 : rand(-.29, .29);
       this.lookPitch = rand(-0.1, 0.16);
     }
     const lookW = watch ? 0 : moving ? (run ? 0 : 0.45) : 1;
@@ -872,7 +615,15 @@ export class CharacterRig {
         p.hipsRZ = sway * 0.04; p.torsoRZ = -sway * 0.03; p.bodyRZ = -sway * 0.015;
         p.headRZ = -sway * 0.02;                                          // 头跟着重心微微歪
         p.bodyY = -Math.abs(sway) * 0.006;
-        p.kneeL = Math.max(0, sway) * 0.1; p.kneeR = Math.max(0, -sway) * 0.1;   // 悬空的那条腿略屈
+        p.kneeL = Math.max(0, sway) * 0.1; p.kneeR = Math.max(0, -sway) * 0.1;
+        if(!injured){
+          const sign=this.trade==='medic'||this.trade==='telegraph'?-1:1;
+          p.hipsRY+=.12*sign; p.torsoRY-=.18*sign;
+          p.legL-=.085*sign; p.legR+=.085*sign;
+          p.armLZ+=.049;p.armRZ-=.05;
+          p.elbL-=.092+.05*br;p.elbR-=.15-.035*br;
+          p.headRZ+=.032*sign;p.torsoRZ+=.023*sign;
+        }
       }
     }
 
@@ -883,17 +634,17 @@ export class CharacterRig {
       if (this.trade === 'librarian') {
         p.armLX = -0.32 + p.armLX * 0.2;
         p.elbL = -1.47 - 0.25 * gesture;
-        p.armLZ = 0.11;
+        p.armLZ = 0.114;
         leftYaw = 0.46;
       } else if (this.trade === 'telegraph' && !moving) {
         // 侧耳按住左侧接收器。
         p.armLX -= 1.32 * gesture; p.elbL -= 2.30 * gesture;
-        p.armLZ = 0.19 * gesture; p.headRZ += 0.22 * gesture; leftYaw = 0.57 * gesture;
+        p.armLZ = .072+.119 * gesture; p.headRZ += 0.22 * gesture; leftYaw = 0.57 * gesture;
       } else if (this.trade === 'watchmaker' && !moving) {
         p.armLX -= 0.46 * gesture; p.elbL -= 1.91 * gesture;
         p.headRX += 0.43 * gesture; leftYaw = 0.59 * gesture;
       } else if (this.trade === 'medic') {
-        p.armRZ = -0.18; p.elbR = -0.15;
+        p.armRZ = -0.19; p.elbR = -0.15;
         p.armRX = p.armRX * 0.34 - gesture * 0.17;
         p.torsoRZ -= 0.035;
       } else if (cust && this.scanGesture) {
@@ -984,6 +735,7 @@ export class CharacterRig {
     }
 
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt / 0.25);
+    this.skin.aim(this.lookYaw*lookW*.38,-this.lookPitch*lookW*.58);
     this.skin.update(distance, flashes ? this.hurtFlash : 0);
     const jitter = shake && dt > 0 ? this.hurtFlash * 0.035 : 0;
     this.body.position.x = jitter ? (Math.random() - 0.5) * jitter : 0;

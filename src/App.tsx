@@ -17,12 +17,15 @@ import { AudioEngine } from './audio/AudioEngine';
 import { MainMenu } from './ui/MainMenu';
 import type { Investigator } from './core/Inquiry';
 import { StoryFilm, type Film } from './ui/StoryFilm';
-import { canPlayInfinite, readJournal, saveJournal } from './core/NightShift';
+import { evidence, canPlayInfinite, readJournal, saveJournal } from './core/NightShift';
 import { review } from './core/Playtest';
 import { departed } from './core/Pursuit';
 import { ChapterPage, type Decision } from './ui/Chapter';
 import { FieldRun } from './core/FieldRun';
 import { FieldReceipt } from './ui/FieldDesk';
+import { Notes, Rendezvous } from './ui/NightBook';
+import type { FirstJob } from './core/CaseNotes';
+import { RouteMap } from './ui/StationPlan';
 import { GameHUD } from './ui/GameHUD';
 import { LoadingScreen, Briefing, PauseMenu, SettingsPanel, ResultScreen } from './ui/Screens';
 import { PerfOverlay } from './ui/PerfOverlay';
@@ -49,6 +52,11 @@ export default function App() {
   const pausedRef = useRef(false);
 
   const awaitingAction=useRef(false);
+  const [desk,setDesk]=useState<'plan'|'notes'|null>(null);
+  const [meeting,setMeeting]=useState(false);
+  const deskRef=useRef(desk);
+  deskRef.current=desk;
+  const route=useRef<string>();
   const [page,setPage]=useState(0);
   const chapter=useRef({seen:0,finds:0});
   const decision=useRef<Decision|undefined>(undefined);
@@ -66,7 +74,7 @@ export default function App() {
   injectGlobalUIStyles();
   screenRef.current = screen;
   filmRef.current=film;
-  pausedRef.current = paused || showSettings || !!page || !!film;
+  pausedRef.current = paused || !!desk || meeting || showSettings || !!page || !!film;
 
   // ── 初始化渲染器 + 主循环（只执行一次）──────────────────────────────
   useEffect(() => {
@@ -136,6 +144,15 @@ export default function App() {
       attract();
 
       const detachKb = attachKeyboard();
+      const mapKey=(e:KeyboardEvent)=>{
+        if(!['KeyJ','KeyM'].includes(e.code)||e.repeat||e.altKey||e.metaKey||e.ctrlKey||screenRef.current!=='game')return;
+        if(logicRef.current instanceof FieldRun||!logicRef.current?.getState().inquiry)return;
+        if(!pausedRef.current||deskRef.current){
+          const target=e.code==='KeyJ'?'notes':'plan';
+          setDesk(v=>v===target?null:target);
+        }
+      };
+      window.addEventListener('keydown',mapKey);
       const onResize = () => view.resize();
       window.addEventListener('resize', onResize);
       window.visualViewport?.addEventListener('resize', onResize);
@@ -167,13 +184,14 @@ export default function App() {
           if (g.getState().phase === 'ended') attract();
         } else if (playing) {
           const raw = consumeInput();
+          raw.point=route.current;route.current=undefined;
           if(decision.current){
             raw[decision.current]=true;
             raw.mx=raw.mz=0;
             decision.current=undefined;
           }
           GameView.orientInput(raw);
-          if(awaitingAction.current&&(raw.mx||raw.mz||raw.interact||raw.ability||raw.skill1||raw.vault))
+          if(awaitingAction.current&&(raw.mx||raw.mz||raw.interact||raw.ability||raw.skill1||raw.vault||raw.point||raw.route))
             awaitingAction.current=false;
           if(!awaitingAction.current)g.update(dt, raw);
         } else consumeInput();
@@ -195,16 +213,22 @@ export default function App() {
           hudAcc += dt;
           if (hudAcc > 1 / 15 || st.skillCheck) { hudAcc = 0; setHud(g instanceof FieldRun ? {...st} : st); }
           const record=chapter.current;
-          if(playing && st.inquiry && (record.finds!==st.inquiry.finds||st.tasksDone>record.seen||st.phase==='ended')){
-            const next=st.tasksDone>record.seen;
-            record.finds=st.inquiry.finds;
-            record.seen=st.tasksDone;
-            setSaved(saveJournal(st));
-            if(next&&st.phase==='playing'&&!departed(st.units.find(u=>u.isLocal)!)){
-              input.mx=input.mz=0; input.sprint=false;
-              pausedRef.current=true;
-              setHud(st);setPage(st.tasksDone);
-              if(st.tasksDone===3){a?.setThreat(0);setFilm('wire')}
+          if(st.inquiry){
+            const found=evidence(st);
+            if(record.finds!==st.inquiry.finds||found!==record.seen||st.phase==='ended'){
+              const last=record.seen;
+              record.finds=st.inquiry.finds;
+              record.seen=found;
+              setSaved(saveJournal(st));
+              // A relay never reveals a document. Show one joint deduction
+              // when both independent searches succeed, in either order.
+              const next=(found&4)&&!(last&4)?3:found===3&&last!==3?2:0;
+              if(next&&st.phase==='playing'&&!departed(st.units.find(u=>u.isLocal)!)){
+                input.mx=input.mz=0; input.sprint=false;
+                pausedRef.current=true;
+                setHud(st);setPage(next);
+                if(next===3){a?.setThreat(0);setFilm('wire')}
+              }
             }
           }
           if (st.phase === 'ended') {
@@ -256,11 +280,11 @@ export default function App() {
     screenRef.current='game';
   }, []);
 
-  const startMatch = useCallback((r: Role, actor?:Investigator,afterOpening=false) => {
+  const startMatch = useCallback((r: Role, actor?:Investigator,afterOpening=false,first?:FirstJob) => {
     if(actor===undefined&&!canPlayInfinite())return;
     if(actor!==undefined&&(r!=='civilian'||actor!==0&&readJournal().runs===0))return;
     const view = viewRef.current; if (!view) return;
-    setRun(null);
+    setRun(null);setDesk(null);setMeeting(false);route.current=undefined;
     if(actor!==undefined&&!afterOpening)review?.begin();
     awaitingAction.current=actor!==undefined;
     chapter.current={seen:0,finds:0};
@@ -268,6 +292,7 @@ export default function App() {
     setPage(0);setSaved(true);
     setRole(r);
     const g = new GameLogic(r, undefined, false,actor);
+    if(first)g.chooseFirstJob(first);
     logicRef.current = g;
     view.setMode('play'); view.newMatch(g.getState()); view.resize();
     input.mx = 0; input.mz = 0; input.sprint = false; consumeInput();
@@ -297,7 +322,7 @@ export default function App() {
     click();input.pauseQueued=false;input.mx=input.mz=0;input.sprint=false;consumeInput();
     setFilm(null);
     if(film==='morning'&&hud)review?.finish(hud);
-    if(film==='opening')enterWorld(()=>startMatch('civilian',actor,true));
+    if(film==='opening')setMeeting(true);
   };
 
   return (
@@ -309,15 +334,28 @@ export default function App() {
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>
       {film&&<StoryFilm audio={audioRef.current} renderer={ready?glRenderer:null} kind={film} actor={actor} state={hud} done={finishFilm} cue={key=>audioRef.current?.chapter(key)}/>}
-      {!film && screen === 'menu' && <MainMenu onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {meeting&&<Rendezvous actor={actor} back={()=>{click();setMeeting(false)}} begin={first=>{
+        click();setMeeting(false);enterWorld(()=>startMatch('civilian',actor,true,first));
+      }}/>}
+      {!film && !meeting && screen === 'menu' && <MainMenu onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {!film && screen==='game' && !!page && hud?.inquiry && <ChapterPage state={hud} page={page} resume={choice=>{
         click();consumeInput();decision.current=choice;setPage(0);
       }}/>}
-      {screen === 'game' && !page && hud && <GameHUD run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
+      {desk==='notes'&&hud?.inquiry&&<Notes state={hud} close={()=>{
+        input.pauseQueued=false;consumeInput();setDesk(null);
+      }} plan={()=>setDesk('plan')}/>}
+      {desk==='plan'&&hud?.inquiry&&<RouteMap state={hud} close={id=>{
+        input.pauseQueued=false;consumeInput();route.current=id;setDesk(null);
+      }}/>}
+      {screen === 'game' && !page && !film && hud && <GameHUD onPlan={hud.inquiry?()=>setDesk('plan'):undefined} onNotes={hud.inquiry?()=>setDesk('notes'):undefined} run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !page && !showSettings && <PauseMenu state={hud} saved={saved} onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
-      {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => { click(); startMatch(role,hud.inquiry?.actor); }} onMenu={() => { click(); toMenu(); }} />}
+      {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => {
+        click();
+        if(hud.inquiry){setActor(hud.inquiry.actor);setScreen('menu');setMeeting(true);review?.begin()}
+        else startMatch(role);
+      }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel audio={audioRef.current} onClose={() => { click(); setShowSettings(false); }} />}
       </>}
       <PerfOverlay renderer={glRenderer} />

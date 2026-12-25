@@ -45,7 +45,7 @@ export function attachKeyboard(): () => void {
     input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   };
   const down = (e: KeyboardEvent) => {
-    if (e.repeat) return;
+    if (e.repeat||e.metaKey||e.altKey||e.ctrlKey||document.querySelector('dialog[open]')) return;
     keys.add(e.code);
     if(e.code==='KeyB')input.route=true;
     if(e.code==='KeyX')input.ability=true;

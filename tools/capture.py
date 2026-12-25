@@ -48,6 +48,7 @@ with sync_playwright() as pw:
             page.get_by_role('button',name='开始故事').click()
             if playing:
                 page.get_by_text('跳过动画',exact=True).click()
+                page.get_by_role('button',name='我去东楼二层').click()
                 page.get_by_label('暂停',exact=True).wait_for(timeout=90000)
                 page.keyboard.press('q')
                 n=int(os.getenv('FRAMES','22'))

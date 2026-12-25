@@ -5,6 +5,7 @@ import { type Investigator } from '../src/core/Inquiry';
 const lines=new Map<string,Shot>();
 function collect(shots:Shot[]){
   for(const s of shots){
+    if(s.written)continue;
     const key=s.voice??s.cut;
     if(lines.has(key)&&lines.get(key)?.text!==s.text)throw Error(key+' reuses a different line');
     lines.set(key,s);

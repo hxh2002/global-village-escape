@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../world/WorldBuilder';
 import { SharedUniforms } from './Mat';
 
-// 玻璃灯罩朝下，正交镜头只能看到灯帽。用同一盏灯的坐标在帽沿绘制散射，
+// 街灯的薄雾沿世界竖轴向下展开，从灯罩下缘开始，接受正常深度测试。
 // 在窗口与街灯之间加入随风移动的尘光。全部光晕与光点共用一批几何体。
 export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>{
   private readonly baseCount:number;
@@ -18,15 +18,10 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
       indices.push(i,i+1,i+2,i,i+2,i+3);
     }
     for(const e of world.emitters){
-      if(e.id.startsWith('lamp_')||e.id.startsWith('platform_lamp'))add(e.x,e.y+.17,e.z,1.95,1);
+      if(e.id.startsWith('lamp_')||e.id.startsWith('platform_lamp'))add(e.x,e.y,e.z,Math.min(2.95,e.y-.1),1);
     }
-    const normal=new THREE.Vector3(0,0,1), point=new THREE.Vector3();
-    for(const {mesh} of world.windows){
-      mesh.getWorldDirection(normal);
-      if(normal.z-normal.x*.4<.25)continue;
-      mesh.getWorldPosition(point);
-      add(point.x,point.y,point.z,1.22,2);
-    }
+    // Windows are lit by their baked panes and clipped street projections.
+    // A second billboard would remain suspended after the wall was cut.
     let seed=395;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     for(let i=0;i<565;i++)add(rand()*60-30,rand()*3+.14,rand()*60-30,.10+rand()*.19,i%3?3:4);
@@ -36,7 +31,7 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
       if(!e.id.startsWith('lamp_')&&!e.id.startsWith('platform_lamp'))continue;
       for(let i=0;i<22;i++){
         const a=i*2.4, r=.38+rand()**2*2.3;
-        add(e.x+Math.cos(a)*r,.46+rand()*e.y,e.z+Math.sin(a)*r,.09+rand()*.17,r>1.85?6:5);
+        add(e.x+Math.cos(a)*r,.44+rand()*Math.max(0,e.y-.94-.58*r),e.z+Math.sin(a)*r,.09+rand()*.17,r>1.85?6:5);
       }
     }
     const geo=new THREE.BufferGeometry();
@@ -67,10 +62,13 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
               p+=vec3(f*3.-1.5,.26*sin(phase+t*1.2),.42*cos(phase+t*.86));
               amount=particles*smoothstep(0.,.17,min(f,1.-f))*(.54+.42*sin(phase+t*1.35));
             }
-          }else amount=kind<1.5?power:.68;
+          }else amount=power;
           vec4 eye=modelViewMatrix*vec4(p,1.);
-          eye.xy+=local*params.x;
-          if(kind<2.5)eye.z+=.45;
+          if(kind<1.5){
+            // Horizontal camera right, vertical world down. No depth bias.
+            eye.x+=local.x*params.x*.71;
+            eye.xyz-=mat3(viewMatrix)*vec3(0.,(.5-.5*local.y)*params.x,0.);
+          }else eye.xy+=local*params.x;
           gl_Position=projectionMatrix*eye;
         }`,
       fragmentShader:`
@@ -85,11 +83,11 @@ export class Afterglow extends THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMater
             float pixel=1.-smoothstep(.055,.165,abs(local.x)+.8*abs(local.y));
             glow=soft*soft*soft*.38+pixel*2.35;
           }else{
-            glow=soft*soft*soft*.33;
-            if(kind<1.5){
-              glow+=.34*soft*soft*soft+1.7*(1.-smoothstep(.035,.22,d));
-              glow+=.25*(1.-smoothstep(.0,.035,abs(local.y)))*soft*soft;
-            }
+
+            float y=.5-.5*local.y;
+            float r=abs(local.x)/(.105+.88*y);
+            glow=(1.-smoothstep(.06,1.,r))*(1.-smoothstep(.0,1.,y));
+            glow*=smoothstep(.0,.038,y)*(.087+.54*exp(-10.*y));
           }
           gl_FragColor=vec4(tint*glow,amount);
         }`,

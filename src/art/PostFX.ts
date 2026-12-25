@@ -80,6 +80,7 @@ uniform mat4 invVP, vp;
 uniform int steps;
 uniform vec3 ray;
 uniform vec4 rect, lights[5];
+uniform vec2 cones[5];
 uniform vec3 hues[5];
 uniform vec2 texel, subject;
 uniform float time, bloom, flash, distant, threat, dim, saturation, vignette;
@@ -155,7 +156,9 @@ vec3 paint(vec3 c,vec3 p,float cover){
       float dx=dot(d,across)+.57*(breakUp-.5)+.39*(ripple-.5)+.34*(grit-.5);
       float dz=dot(d,along);
       float spec=max(0.,1.-dx*dx*1.14-dz*dz*.091);
-      glint+=hues[i]*lights[i].w*spec*spec;
+      vec3 incident=lights[i].xyz-p;
+      float cone=smoothstep(cones[i].x,cones[i].y,incident.y/max(.001,length(incident)));
+      glint+=hues[i]*lights[i].w*spec*spec*cone;
     }
     float shine=smoothstep(.32,.85,.57*ripple+.18*breakUp+.25*grit);
     float road=mix(.38,1.,smoothstep(.003,.01,p.y));
@@ -185,14 +188,24 @@ vec3 air(vec3 c,vec3 p,float cover){
   float optical=density*(exp(-h*.53)-exp(-3.604))/(.53*ray.y);
   vec3 sky=vec3(.009,.052,.139)+vec3(.19,.28,.44)*distant*(.5+.5*v.y);
   vec3 fog=mix(c,sky+bank*vec3(.052,.112,.145),1.-exp(-max(0.,optical)));
-  if(!cheap && extent>0.){
+  if(lighting && !cheap && extent>0.){
     for(int i=0;i<5;i++){
       vec3 d=lights[i].xyz-p;
       float t=dot(d,ray), b=sqrt(max(.46,dot(d,d)-t*t+.46));
-      float integral=(atan((extent-t)/b)+atan(t/b))/b;
+      // Integrate only up to the opening. Sample three segments of the
+      // visible ray, never the occluded portion behind the depth buffer.
+      float stop=min(extent,max(0.,d.y/ray.y));
+      if(stop<=.001||lights[i].w<.001)continue;
+      float integral=0.;
+      for(int j=0;j<3;j++){
+        float lo=stop*float(j)/3., hi=lo+stop/3.;
+        vec3 at=d-ray*((lo+hi)*.5);
+        float cone=smoothstep(cones[i].x,cones[i].y,at.y/max(.001,length(at)));
+        integral+=cone*(atan((hi-t)/b)-atan((lo-t)/b))/b;
+      }
       float fade=1.-smoothstep(1.,6.,b);
       float alt=exp(-max(0.,h+ray.y*clamp(t,0.,extent))*.31);
-      fog+=hues[i]*(lights[i].w*density*integral*fade*alt*.62);
+      fog+=hues[i]*(lights[i].w*density*integral*fade*alt*1.26);
     }
   }
   return fog;
@@ -214,7 +227,7 @@ void main() {
                 min(texture2D(depthMap,uv-b).r,texture2D(depthMap,uv+b).r));
     c*=1.-.34*smoothstep(.0016,.006,z-s);
   }
-  float cover=texture2D(shelter,p.xz/64.+.5).r*(1.-smoothstep(2.6,3.45,p.y));
+  float cover=texture2D(shelter,p.xz/80.+.5).r*(1.-smoothstep(2.6,3.45,p.y));
   c=wetStreet(c,p,pixelUV,z,cover);
   if(palette)c=paint(c,p,cover);
   c=air(c,p,cover);
@@ -246,6 +259,7 @@ void main() {
 export class PostFX {
   readonly state = { flash: 0, staticI: 0, desat: 0, saturation: 1, vignette: .72, distant: 0 };
   readonly size = { w: 1, h: 1 };
+  readonly cones=Array.from({length:5},()=>new THREE.Vector2(.44,.82));
   readonly lamps = Array.from({ length: 5 }, () => new THREE.Vector4(0,0,0,0));
   readonly subject = new THREE.Vector2(100,100);
   readonly colors = Array.from({ length: 5 }, () => new THREE.Color());
@@ -263,7 +277,7 @@ export class PostFX {
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
-    lights:{value:this.lamps},hues:{value:this.colors},flash:{value:0},distant:{value:0},threat:{value:0},
+    lights:{value:this.lamps},cones:{value:this.cones},hues:{value:this.colors},flash:{value:0},distant:{value:0},threat:{value:0},
     dim:{value:0},saturation:{value:1},vignette:{value:0},hasVision:{value:false},autoEV:{value:true},
     palette:{value:true},outline:{value:true},grain:{value:false},crt:{value:false},dither:{value:true},
     cheap:{value:false},dynamicNoise:{value:true},

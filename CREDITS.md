@@ -1,4 +1,4 @@
-# 《逃离地球村》2.9.0 制作与授权
+# 《逃离地球村》3.2.0 制作与授权
 
 ## 随游戏分发的外部材料
 
@@ -11,6 +11,10 @@
 | React、React DOM、Scheduler | [React](https://github.com/facebook/react) 的界面与调度库。锁定版本随附的三份许可内容一致 | [MIT](public/licenses/React.txt) |
 
 构建时 Vite 将 `public/licenses/` 原样复制至 `dist/licenses/`。保留这些文本。版本依赖见 `package-lock.json`。角色、骨骼、动作、建筑、道具、表面纹理、断笔纹、颜色查找表、雨与事件特效、站台矢量动画、指针表盘、程序配乐、音效与混响脉冲均在项目内生成。对照图来自本项目运行和测试场景。
+
+## 3.2.0 寻人手记
+
+[刘家合照](src/art/plates/liu-family.webp)由 OpenAI 内置 imagegen 生成，用于第一章过场、出发前分工和人物手记。[生成提示词与用途](docs/v320/README.md)。本版沿用原有对白录音，新增书信、日记和现场记录由玩家阅读。
 
 ## 2.9.0 学校值班室
 
@@ -50,3 +54,12 @@
 ## 夜班车 · 站钟与雨巷
 
 本次升级使用既有 Three.js r163（MIT）的 AnimationMixer、AnimationAction 和关键帧轨道。建模、步态、粒子与路面装饰均在项目内制作。阅读了 Effekseer、Godot Voxel、Recast Navigation、ozz-animation、three.quarks、three-pathfinding 和 voxel-engine，未分发这些参考项目的源代码、运行库或资产。[阅读版本、许可证、实现取舍及实机对照](docs/art-upgrade/README.md)。
+
+## 3.0.0　分头行动
+
+站区室内、楼梯、衣装、发束、五官及配饰使用项目内的几何生成与骨骼系统。站台递信和书面插页使用既有场景与原创台词。口述对白沿用已有录音，书面插页不播放对白。
+
+
+## 3.1.0　车站人物与夜间照明
+
+四位平民的头部曲面、发束、眼睛、手和服装，以及「校长」的金属面罩和关节均由项目内的 Three.js 代码生成。衣摆使用多骨骼权重，图书室特写复用角色造型。建筑剖切、灯罩下的光照和雨雾散射在本项目中实现。本次未引入外部人物资产、贴图或新授权依赖。

@@ -47,7 +47,7 @@ with sync_playwright() as pw:
                 people=page.locator('.fg-people').bounding_box()
                 assert people['x']+people['width']<bounds['x']
                 if name=='start':
-                    nav.get_by_text('核对客运名册',exact=True).wait_for()
+                    nav.get_by_text('查周三的客车名单',exact=True).wait_for()
                     assert nav.locator('.fg-help').count()==1
             targets=page.evaluate("""() => Array.from(document.querySelectorAll(
               document.querySelector('dialog[open]')?'dialog[open] button, dialog[open] input':'button, input'
@@ -98,9 +98,10 @@ with sync_playwright() as pw:
         page.get_by_label('暂停动画').click()
         shot('opening')
         click('跳过动画')
+        click('我去东楼二层')
         page.get_by_label('暂停',exact=True).wait_for()
         shot('start')
-        page.get_by_text('核对客运名册', exact=True).wait_for()
+        page.get_by_text('查周三的客车名单', exact=True).wait_for()
         page.get_by_label('剩余时间 08:00').wait_for()
         page.get_by_role('button',name='投响片').click()
         page.get_by_label('任务与方向').get_by_text('响片已投出',exact=False).wait_for()
