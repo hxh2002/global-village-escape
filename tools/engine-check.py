@@ -5,8 +5,10 @@ import os, subprocess
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
 js = root / 'node_modules' / '.bin' / ('esbuild.cmd' if os.name == 'nt' else 'esbuild')
-for filename, namespace, entry in [('depth','DEPTH','engine'),('sfx','SFX','arcade/audio')]:
-    subprocess.run([str(js), 'src/'+entry+'/index.ts','--bundle','--global-name='+namespace,
+for filename, namespace, entry in [('depth','DEPTH','engine/index'),('sfx','SFX','arcade/audio/index'),
+                                    ('sky','SKY','arcade/render/sky'),('rain','RAIN','arcade/render/weather'),
+                                    ('viaduct','WATER','arcade/render/viaduct')]:
+    subprocess.run([str(js), 'src/'+entry+'.ts','--bundle','--global-name='+namespace,
                     '--outfile=.sim/'+filename+'.js'],check=True)
 
 with sync_playwright() as pw:
@@ -14,6 +16,66 @@ with sync_playwright() as pw:
  p=b.new_page()
  p.add_script_tag(path='.sim/depth.js')
  p.add_script_tag(path='.sim/sfx.js')
+ p.add_script_tag(path='.sim/viaduct.js')
+ p.add_script_tag(path='.sim/sky.js')
+ p.add_script_tag(path='.sim/rain.js')
+ print(p.evaluate("""()=>{
+   const sky=new SKY.NightSky(240,276),rain=new RAIN.PlatformRain(240,518,286)
+   const c=DEPTH.layer(480,1036)
+   c.scale(2,2)
+   const draw=t=>{
+     c.clearRect(0,0,240,518)
+     sky.draw(c,t,0)
+     rain.track(c,t,0)
+     rain.river(c,t,0)
+     return new Uint32Array(c.getImageData(0,0,480,1036).data.buffer)
+   }
+   const a=draw(3),b=draw(6),repeat=draw(3)
+   let skyChanges=0,impacts=0
+   for(let i=0;i<a.length;i++){
+     const y=Math.floor(i/960)
+     if(a[i]!==repeat[i])throw Error('weather drifted while paused')
+     if(y>=292&&y<304&&(a[i]||b[i]))throw Error('rain impacts on station wall')
+     if(a[i]===b[i])continue
+     if(y<276)skyChanges++
+     if(y>=304)impacts++
+   }
+   if(skyChanges<4000||impacts<100)throw Error('missing weather animation')
+   return {skyChanges,impacts}
+ }"""))
+ print(p.evaluate("""()=>{
+   const c=DEPTH.layer(320,440),sky=DEPTH.layer(320,180)
+   const water=new WATER.ViaductWater(160,220,100)
+   sky.fillStyle='#203055';sky.fillRect(0,0,320,180)
+   const draw=(lift,shake=0)=>{
+     c.setTransform(2,0,0,2,shake*2,-shake*2)
+     c.fillStyle='#00ff00';c.fillRect(-3,-3,166,226)
+     const g=water.begin(sky.canvas,()=>{})
+     if(lift!==null){
+       g.fillStyle='#ff0000'
+       g.fillRect(66,91-lift,28,8)
+     }
+     water.draw(c,3,15,true,wall=>{
+       wall.fillStyle='#101530'
+       wall.fillRect(0,105,160,13)
+     })
+     return new Uint32Array(c.getImageData(8+shake*2,236-shake*2,304,192).data.buffer)
+   }
+   const blank=draw(null),low=draw(20),high=draw(44)
+   const center=a=>{
+     let n=0,y=0
+     for(let i=0;i<a.length;i++)if(a[i]!==blank[i]){n++;y+=Math.floor(i/304)}
+     if(n<500)throw Error('missing jumper')
+     return y/n/2
+   }
+   const jump=center(high)-center(low)
+   if(Math.abs(jump-24)>1)throw Error('incorrect jump reflection '+jump)
+   if(draw(44,2).some((p,i)=>p!==high[i]))throw Error('camera shake sampled a different surface')
+   if(draw(-4).some((p,i)=>p!==blank[i]))throw Error('feet leak through fascia')
+   if(draw(null).some((p,i)=>p!==blank[i]))throw Error('stale reflection')
+   if(blank.some(p=>(p>>8&255)>220))throw Error('main canvas leaked into mirror')
+   return {jump,shake:true,fascia:true}
+ }"""))
  print(p.evaluate("""()=>{
  const S=new DEPTH.Stage(),c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
  c.canvas.width=160;c.canvas.height=160;c.scale(2,2);c.imageSmoothingEnabled=false
@@ -38,6 +100,26 @@ with sync_playwright() as pw:
  }
  return {air:test('air',33,24,48,49,true),roof:test('roof',16,30,64,44,false),wall:test('wall',34,15,46,63,false),shade:test('shade',0,0,80,18,false),floor:test('floor',25,36,55,51,true)}
 }"""))
+ print(p.evaluate("""()=>{
+   // A lower hull is occluded, including when translated across the crop.
+   const c=DEPTH.layer(120,120),stage=new DEPTH.Stage()
+   const hull={w:20,h:16,left:-10,top:-8,pixels:new Uint32Array(320).fill(0xffffffff),
+     z:new Float32Array(320),faces:new Uint8Array(320).fill(8)}
+   let visible=0
+   for(const [dx,dy] of [[30,30],[5,57],[52,2]]){
+     stage.begin(c,dx,dy)
+     stage.put(hull,0,0,10,1,0,Infinity,(u,v)=>v>u*.25?11:9)
+     const depths=stage.flush(c)
+     for(let j=0;j<60;j++)for(let i=0;i<60;i++){
+       const x=i-dx+.5,y=j-dy+.5
+       const expected=Math.abs(x)<10&&Math.abs(y)<8&&y<=x*.25
+       const painted=depths[i+j*60]===10
+       if(expected!==painted)throw Error('hull clipping at '+x+','+y)
+       if(painted)visible++
+     }
+   }
+   return {visibleHullPixels:visible}
+ }"""))
  print(p.evaluate("""()=>{
  const S=new DEPTH.Stage(),c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
  c.canvas.width=160;c.canvas.height=160;c.scale(2,2);c.imageSmoothingEnabled=false

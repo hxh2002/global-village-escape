@@ -23,6 +23,9 @@ function construct(kind:Prop,state:number){
     // A varnished workboat, wheelhouse and a brass storm lantern.
     for(let i=-18;i<=18;i++){
       const w=7-Math.max(0,Math.floor((Math.abs(i)-9)*.6))
+      // Extend the keel below the maximum heave. The water-plane clip
+      // keeps it immersed throughout a wave, even at the highest crest.
+      s.box(i,-2,-w,1,2,w*2,0x482843)
       s.box(i,0,-w,1,4,w*2,0x813f4f).box(i,4,-w,1,1,w*2,0xc57757)
       for(const z of [-w,w-1])s.box(i,1,z,1,5,1,0x482843).box(i,5,z,1,1,1,0xf9b179)
     }

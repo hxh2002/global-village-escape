@@ -53,6 +53,7 @@ assert.deepEqual(growTree(testSpecies,seedAt(1.2,4.2,57)),original)
 assert.throws(()=>growTree({...testSpecies,tiers:[]},1))
 const a=new Projection(),b=new Projection()
 const roof=new Stack().box(-11,0,-12,21,5,26,0x426a98).finish()
+const deck=new Stack().box(-4,2,-4,8,2,8,0xee2233).box(-4,4,-4,8,2,8,0x3355ee).finish()
 for(let i=0;i<32;i++){
   a.orient(i*Math.PI/16)
   const x=-1.713,z=4.31,y=2.5
@@ -61,6 +62,18 @@ for(let i=0;i<32;i++){
   assert.equal(b.sx(1,0),16)
   assert(project(block,axesFor(a,.25)).faces.some(n=>n===16))
   const axes=axesFor(a,.22)
+  // The red underside and blue roof cannot appear on the same horizontal
+  // face. Both projections must reuse a single immutable stack.
+  for(const mirrorY of [true,false]){
+    const p=project(deck,{...axes,mirrorY},true)
+    let visible=0
+    for(let n=0;n<p.faces.length;n++)if(p.faces[n]===16){
+      const red=p.pixels[n]&255,blue=p.pixels[n]>>16&255
+      assert.equal(red>blue,mirrorY)
+      visible++
+    }
+    assert(visible>100)
+  }
   const full=project(roof,axes),crop=project(roof,axes,false,{x0:-8,y0:-7,x1:10,y1:6})
   for(let v=-7;v<6;v++)for(let u=-8;u<10;u++)
     assert.equal(crop.pixels[(v-crop.top)*crop.w+u-crop.left],full.pixels[(v-full.top)*full.w+u-full.left])

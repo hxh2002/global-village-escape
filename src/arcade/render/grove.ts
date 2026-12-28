@@ -1,3 +1,4 @@
+import {breeze} from './climate'
 import type {Canal} from './water'
 import {dice,seedAt} from '../../engine/random'
 import {project,clipReceiver,type Picture,type Stage} from '../../engine/render'
@@ -83,14 +84,19 @@ export function coversActor(pic:Picture,dx:number,dy:number,dz:number){
 const land=(['grass','cobble','gravel','concrete'] as const).reduce(
   (all,m)=>all.concat(receivers(m)),[] as ReturnType<typeof receivers>)
 export function grove(c:Ctx,stage:Stage,canal:Canal,actors:Point[],t:number,dust:boolean,visible:(u:number,v:number,r:number)=>boolean){
+  const gust=breeze(t)
   const targets=actors.map(p=>({...at(p),depth:basis.depth(p.x,p.z,elevation(p.x,p.z))}))
   for(const p of trees){
     const {x,y}=at(p)
-    if(!visible(x,y-27,54))continue
+    const direct=visible(x,y-27,54)
+    const reflected=canal.active&&p.z>=25&&!p.far&&visible(x,y+62,58)
+    if(!direct&&!reflected)continue
     const tree=crown(p),pic=tree.pic!,depth=basis.depth(p.x,p.z,elevation(p.x,p.z))
     const phase=p.seed%628*.01
     const wind=dust?Math.sin(t*1.39+p.z*.22+p.x*.17)+Math.sin(t*2.9+phase)*.36:0
-    const sway=wind*(p.kind==='willow'?2.25:p.kind==='spruce'?.85:1.52)
+    const sway=wind*gust*(p.kind==='willow'?2.25:p.kind==='spruce'?.85:1.52)
+    if(reflected)canal.stamp(tree.model,p.x,p.z,p.size,0,0,sway)
+    if(!direct)continue
     let opacity=1
     if(!p.far){
       c.save()
@@ -114,7 +120,6 @@ export function grove(c:Ctx,stage:Stage,canal:Canal,actors:Point[],t:number,dust
         rect(c,x+Math.sin(9*q+phase)*8+q*16,y-34+q*32,2,1,'#'+color.toString(16))
       }
     }
-    if(p.z>=25&&!p.far)canal.stamp(tree.model,p.x,p.z,p.size,0,0,sway)
     stage.put(pic,x,y,depth,opacity,sway)
   }
 }

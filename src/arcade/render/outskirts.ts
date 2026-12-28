@@ -6,7 +6,7 @@ import {point,sy,basis} from './projection'
 import {pool} from './lighting'
 import {plane} from './projection'
 import {rgb,fixture,mount} from '../models'
-import type {Canal} from './water'
+import {type Canal,bankDepth} from './water'
 import {waterLevel} from '../surface'
 import {dice} from '../../engine/random'
 
@@ -83,7 +83,7 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
       oval(c,0,0,a,Math.floor(a*.48),'#040f2e8f')
       c.restore()
     }
-    stage.put(img,u,v,depth)
+    stage.put(img,u,v,depth,1,0,Infinity,z>29?bankDepth:undefined)
     if(kind==='shed'){
       pool(c,u,v,51,29,'#ff935b45')
       if(dust)for(let j=0;j<5;j++){
@@ -101,7 +101,6 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
           const lx=x+(a*Math.cos(turn)+b*Math.sin(turn))*size
           const lz=z+(b*Math.cos(turn)-a*Math.sin(turn))*size
           const h=height+mount(kind,size)
-          canal.light(lx,lz,h,0xff9a43,10)
           stage.glint(...point(lx,lz,h),basis.depth(lx,lz,h)+5,11,0xff972f)
           stage.illuminate(...point(lx,lz,h),basis.depth(lx,lz,h),29,0xc36420)
         }
@@ -114,7 +113,6 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
       const color=(kind==='signal'?state:!state)?'#ff525d':'#56ffe2'
       const k=.55+.4*Math.sin(t*3.1+x*.4+z)
       stage.glint(u,v-y,depth+y+9,7+k*5,rgb(color))
-      if(kind==='buoy')canal.light(x,z,height+mount(kind,size),rgb(color),7)
     }
   }
   for(const obj of objects)draw(obj)

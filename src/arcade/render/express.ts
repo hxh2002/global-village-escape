@@ -7,11 +7,11 @@ import {sparks} from './effects'
 import {lit,pool,shade} from './lighting'
 
 const red='#ff4265'
-function attack(c:Ctx,x:number,y:number,kind:Attack,t:number,v:number){
+function attack(c:Ctx,x:number,y:number,kind:Attack,t:number,v:number,below=false){
   const [low,high,half]=hit[kind],r=half*v
   const a=y-high,b=y-low,m=(a+b)/2,h=(b-a)/2
   halo(c,x,m,h+13,'#ff42657e')
-  obstacle(c,x,a,r,b-a,kind,t)
+  obstacle(c,x,a,r,b-a,kind,t,below)
 }
 export function express(c:Ctx,city:City,s:Run,f:number){
   const {width:w,height:h}=viewport(c)
@@ -21,10 +21,13 @@ export function express(c:Ctx,city:City,s:Run,f:number){
   const color=s.pilot.color
   c.save()
   const shakeX=s.shake?Math.round(Math.sin(t*120)*2):0,shakeY=s.shake?Math.round(Math.sin(t*70)*2):0
-  if(s.shake)c.translate(shakeX,shakeY)
-  city.draw(c,t,s.distance,false)
+  if(s.shake){
+    rect(c,0,0,w,h,'#0e1c40')
+    c.translate(shakeX,shakeY)
+  }
+  const reflection=city.draw(c,t,s.distance,false)
   rect(c,0,0,w,f,s.elite?'#4e134564':'#14174445')
-  const reflection=city.water.begin(c,shakeX,shakeY)
+  rect(reflection,0,0,w,f,s.elite?'#4e134564':'#14174445')
   if(s.elite&&city.atmosphere.particles){
     for(let i=0;i<36;i++){
       const u=w-(s.distance*.69+i*71)%w,v=f-(t*(13+i%7)+i*33)%(f*.71)
@@ -46,12 +49,12 @@ export function express(c:Ctx,city:City,s:Run,f:number){
     }
     pool(c,pos,f,21,7,'#ff244790')
     attack(c,pos,f,h.kind,t,span/h.duration)
-    attack(reflection,pos,f,h.kind,t,span/h.duration)
+    attack(reflection,pos,f,h.kind,t,span/h.duration,true)
   }
   for(const ticket of s.loot){
     const u=x(ticket.left/travel),v=f-ticket.height
     token(c,u,v,t+ticket.height*.1)
-    token(reflection,u,v,t+ticket.height*.1)
+    token(reflection,u,v,t+ticket.height*.1,true)
   }
   if(s.bossHP>0){
     const k=1+s.bossFlash*.43
@@ -103,7 +106,7 @@ export function express(c:Ctx,city:City,s:Run,f:number){
   drawCast(c,lit(player,s.power?.9:.35),x0,y,.78)
   drawCast(reflection,lit(underside,s.power?.9:.35),x0,y,.78)
   if(s.armor){c.beginPath();c.arc(x0,y-17,23,0,Math.PI*2);c.strokeStyle=mint;c.lineWidth=2;c.stroke()}
-  city.water.draw(c,t,s.distance,city.atmosphere.particles,shakeX,shakeY)
+  city.finish(c,t,s.distance)
   for(const h of s.hazards)if(h.left>0){
     const a=hit[h.kind],warn=a[0]>25?'贴地':h.kind==='fence'?'连跳':'起跳'
     label(c,Math.max(x0+29,x(h.left/h.duration)),f-a[1]-15,warn,h.left<.52?white:gold)

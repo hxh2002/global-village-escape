@@ -18,7 +18,8 @@ import {SightField} from '../src/arcade/render/fog'
 import {projectionLength} from '../src/world/WindowLight'
 import {cordon} from '../src/core/Quick'
 import {plane,basis} from '../src/arcade/render/projection'
-import {Canal} from '../src/arcade/render/water'
+import {Canal,bankDepth} from '../src/arcade/render/water'
+import {glow} from '../src/engine'
 import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/render'
 import {obstructs} from '../src/world/Occlusion'
 import {key,voxelise} from './voxel-surface'
@@ -141,22 +142,28 @@ for(const kind of Object.keys(fixtures) as Prop[]){
   orient(0)
   canal.begin(w,h,0,0,1)
   assert(!canal.active&&allocations===0,'inland camera does not allocate the canal')
-  for(let k=0;k<32;k++){
-    orient(k*Math.PI/16)
+  const tangent=Math.atan2(16,6)
+  const headings=Array.from({length:32},(_,k)=>k*Math.PI/16)
+  for(const angle of [...headings,tangent-1e-7,tangent,tangent+1e-7]){
+    orient(angle)
     const dx=Math.round(w/2-sx(0,30)),dy=Math.round(h/2-sy(0,30))
     const paint=(t:number,boat=false)=>{
       canal.begin(w,h,dx,dy,t)
       assert(canal.active)
       if(boat)canal.stamp(fixture('skiff'),0,32,.127)
-      canal.light(0,29,.58,0xff9955,9)
       canal.draw(target)
       return pixels
     }
     const water=paint(2)
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const u=i+.5-dx,v=j+.5-dy
-      const near=Math.min(basis.unproject(u,v).z,basis.unproject(u,v+12*waterLevel).z)
+      const land=basis.unproject(u,v).z,river=basis.unproject(u,v+12*waterLevel).z
+      const near=Math.min(land,river)
       if(Math.abs(near-29)>1e-6)assert.equal(!!water[i+w*j],near>29,'both quay lips mask the water')
+      const hit=basis.unproject(u,v,bankDepth(u,v))
+      if(land<=29)assert(Math.abs(hit.y)<1e-6)
+      else if(river>=29)assert(Math.abs(hit.y-waterLevel)<1e-6)
+      else assert(Math.abs(hit.z-29)<1e-6&&hit.y>=waterLevel&&hit.y<=0)
     }
     const hull=paint(2,true)
     assert(hull.some((v,n)=>v!==water[n]),'hull reflects at every heading')
@@ -190,6 +197,40 @@ for(const kind of Object.keys(fixtures) as Prop[]){
   assert(errorX<1.5&&errorY<1.5,'mirror misses the projected waterline')
   assert.equal(allocations,1,'reuse one canvas through a full orbit')
   orient(0)
+  const bulb=new Stack().put(0,0,0,glow+0xffcd69).finish()
+  const render=(stamp:()=>void,dx=0,dy=0)=>{
+    canal.begin(w,h,Math.round(w/2-sx(0,32))+dx,Math.round(h/2-sy(0,32,waterLevel))+dy,3)
+    stamp()
+    canal.draw(target)
+    return pixels
+  }
+  const blank=render(()=>{})
+  const hidden=render(()=>canal.stamp(bulb,0,27.9,.25,0,.25))
+  assert.deepEqual(hidden,blank,'the quay must mask both the lamp and its glints')
+  const lamp=()=>canal.stamp(bulb,-.125,34.875,.25,0,waterLevel+1.675)
+  const cover=()=>canal.stamp(marker,-.82,35.35,1,0,waterLevel+.45)
+  const lit=render(lamp),dark=render(cover)
+  assert(lit.some((v,n)=>v!==blank[n]))
+  assert(dark.some((v,n)=>v!==blank[n]))
+  assert.deepEqual(render(()=>{lamp();cover()}),dark,'near hull masks an emitter submitted first')
+  assert.deepEqual(render(()=>{cover();lamp()}),dark,'near hull masks an emitter submitted last')
+  const pan=render(lamp,7,-4)
+  for(let j=18;j<h-18;j++)for(let i=4;i<w-8;i++)
+    assert.equal(lit[i+w*j],pan[i+7+w*(j-4)],'fixed time, integer pan keeps world samples identical')
+
+  const pose=puppet(0,false,.3,2,'run',false,1,true)
+  const actor=render(()=>canal.figure(pose,0,28.5,0))
+  assert(actor.some((v,n)=>v!==blank[n]),'near actor should reflect')
+  assert.deepEqual(render(()=>canal.figure(pose,0,25,0)),blank,'inland actor concealed by quay')
+  const padded={...pose,w:pose.w+1,h:pose.h+1,top:pose.top-1,left:pose.left-1}
+  const count=padded.w*padded.h
+  padded.pixels=new Uint32Array(count)
+  padded.z=new Float32Array(count)
+  padded.faces=new Uint8Array(count)
+  for(const key of ['pixels','z','faces'] as const)for(let j=0;j<pose.h;j++)
+    padded[key].set(pose[key].subarray(j*pose.w,(j+1)*pose.w),(j+1)*padded.w+1)
+  assert.deepEqual(render(()=>canal.figure(padded,0,28.5,0)),actor,'pose padding must not move a reflection')
+  console.log('Passed shoreline, immersion, occluded lights, pan and portrait parity checks.')
 }
 const under=acoustics({x:-31,z:11}),outside=acoustics({x:1,z:0})
 assert(under.room>outside.room&&under.rain<outside.rain*.1)

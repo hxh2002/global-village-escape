@@ -5,6 +5,7 @@ import {range,departed} from '../../core/Pursuit'
 import {observer} from '../../core/Sight'
 import {bosses,runners} from '../game'
 import {footprint} from './receivers'
+import {wetPortrait} from './reflections'
 import type {Pose} from '../models'
 import {puppet} from './puppets'
 import {texture} from '../../engine/render'
@@ -106,7 +107,7 @@ export class StationView{
         // Same joints and heading, viewed from below the reflecting plane.
         const underside=puppet(id,bad,theta,frame,pose,false,1,true)
         if(river)this.scene.canal.figure(underside,u.x,u.z,elevation(u.x,u.z)*12+rise)
-        if(wet)this.scene.reflect(c,underside,u,t,rise,m)
+        if(wet)wetPortrait(c,underside,u,t,rise,m)
       }
       shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }

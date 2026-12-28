@@ -1,7 +1,9 @@
-import {ViaductWater} from './water'
+import {NightSky} from './sky'
+import {PlatformRain} from './weather'
+import {ViaductWater} from './viaduct'
 import {coach} from './railway'
 import {steam} from './effects'
-import {type Ctx,viewport,drawCast,ink,white,mint,gold,layer,rect,oval,paint,line,halo,star,wordmark} from './pixel'
+import {type Ctx,detail,viewport,drawCast,ink,white,mint,gold,layer,rect,paint,line,halo,star,wordmark} from './pixel'
 import {cast,phasesFor} from './puppets'
 import {Atmosphere,lit,poly,pool,shade,shaft} from './lighting'
 
@@ -36,61 +38,6 @@ function skyline(w:number,h:number,far:boolean){
   }
   return c.canvas
 }
-function night(w:number,h:number){
-  const c=layer(w,h)
-  // Interlocking silhouettes of cloud banks with long, stepped edges.
-  rect(c,0,0,w,h,'#101d4a')
-  const clouds=dice(773)
-  for(const [level,base,edge] of [[.31,'#253d80','#4156a4'],[.56,'#6454a3','#9771c0'],
-    [.72,'#bd6896','#ffad94'],[.85,'#ffac82','#ffdf92']] as const){
-    let y=Math.round(level*h),start=0
-    while(start<w){
-      const n=12+clouds(30)
-      y=Math.round(y*.74+level*h*.26)+2*(clouds(7)-3)
-      rect(c,start,y,n,h-y,base)
-      if(clouds(3)===0)rect(c,start+3,y-3,n-7,1,edge)
-      start+=n
-    }
-  }
-  const rand=dice(351)
-  for(let i=0;i<w*h/360;i++)rect(c,rand(w),rand(h*.82),1,1,['#455197','#7999e4','#a8e6fa'][rand(3)])
-  const x=w*(w<h?.70:.79),y=h*(w<h?.695:.54),s=Math.round(Math.min(h*.16,w*.088))
-  // Distinct bands keep the moon luminous without blurring the clouds.
-  for(let i=6;i>=1;i--)oval(c,x,y,Math.round(s*(1+i*.37)),Math.round(s*(1+i*.31)),'#ff97b015')
-  halo(c,x,y,s*2.7,'#ffacc577');oval(c,x,y,s+1,s+1,'#ffc599')
-  oval(c,x,y,s,s,'#ffebb8');oval(c,x-1,y-2,s-2,s-2,'#ffface')
-  for(let i=0;i<14;i++){
-    const a=rand(6.28),d=rand(s*.76)
-    oval(c,x+d*Math.cos(a),y+d*Math.sin(a),2+rand(3),1+rand(2),'#ffebbb')
-  }
-  // Long, stair-stepped summer clouds.
-  for(let i=0;i<w/17;i++){
-    const u=rand(w),v=h*(.49+rand(39)/100)
-    if(u>x-2*s&&u<x+s&&v<y+s*.56)continue
-    const base=v>h*.68?'#ac5f9c':'#57529d',edge=v>h*.68?'#ffb193':'#ba79bf'
-    for(let j=0;j<5;j++){
-      const m=u+j*8-12,n=rand(7)+2
-      rect(c,m,v-n,14,n,base);rect(c,m+1,v-n,11,1,edge)
-    }
-    rect(c,u-27,v,rand(62)+34,2,base);rect(c,u-7,v+4,21,1,edge)
-  }
-  if(w<h){
-    const tx=Math.round(w*.18),ty=Math.round(h*.68)
-    for(let j=0;j<2;j++){
-      for(let i=0;i<w;i++){
-        const a=h*(.81+.056*j)+Math.round(7*Math.sin(.05*i)+3*Math.sin(i*.19+j*5)+2*Math.cos(.3*i))
-        rect(c,i,a,1,h-a,j?'#614683':'#a7618b')
-      }
-    }
-    for(const d of [-1,1]){
-      line(c,tx,ty,tx+11*d,h-32,'#463566',2)
-      for(let i=0;i<5;i++)line(c,tx+i*d*2,ty+9+13*i,tx-(i+1)*d*2,ty+22+13*i,'#4f3f74')
-    }
-    rect(c,tx-4,ty+10,10,3,'#2f2a59')
-    halo(c,tx,ty,7,'#ff8384cc');star(c,tx,ty,'#ff524f')
-  }
-  return c.canvas
-}
 function pole(c:Ctx,x:number,y:number,h:number,reverse:boolean){
   c.save();c.translate(x,y);if(reverse)c.scale(-1,1)
   rect(c,0,0,4,h,ink);rect(c,3,0,1,h,'#613f76')
@@ -107,50 +54,47 @@ function repeat(c:Ctx,img:HTMLCanvasElement,offset:number,y:number){
   for(let x=-offset%img.width;x<viewport(c).width;x+=img.width)c.drawImage(img,Math.round(x*2)/2,y)
 }
 export class City{
-  readonly water:ViaductWater
-  private sky:HTMLCanvasElement
+  private water:ViaductWater
+  private backdrop:Ctx
+  private sky:NightSky
+  private rain:PlatformRain
   private far:HTMLCanvasElement
   private near:HTMLCanvasElement
-  private train=coach()
+  private train=[coach(),coach(true)]
   private title=wordmark()
   readonly atmosphere=new Atmosphere()
   constructor(private w:number,private h:number,private floor:number){
     this.water=new ViaductWater(w,h,floor)
-    this.sky=night(w,floor-10)
+    this.backdrop=layer(w*detail,(floor-10)*detail)
+    this.backdrop.scale(detail,detail)
+    this.sky=new NightSky(w,floor-10)
+    this.rain=new PlatformRain(w,h,floor)
     this.far=skyline(w,86,true)
     this.near=skyline(w,68,false)
   }
   fits(w:number,h:number,f:number){return this.w===w&&this.h===h&&this.floor===f}
-  draw(c:Ctx,t:number,scroll:number,home:boolean){
-    const {w,h,floor:f}=this
-    paint(c,this.sky,0,0)
-    for(let i=1;i<16;i++){
-      const x=(131*i)%w,y=(i*37)%(f*.52)
-      c.globalAlpha=.5+.49*Math.sin(i*21+t*2)
-      star(c,x,y,i%2?mint:gold,i%3===1?2:1)
-      c.globalAlpha=1
-    }
-    for(let i=0;i<3;i++){
-      const x=w-((t*37+w*.37*i)%(w+120)),y=12+(w-x)*.33
-      line(c,x,y,x+16,y-5,'#7dcaf990')
-      line(c,x,y,x+5,y-2,'#acffff');star(c,x,y,white,1)
-    }
+  private horizon(c:Ctx,t:number,scroll:number,home:boolean){
+    const {w,floor:f}=this
+    this.sky.draw(c,this.atmosphere.reduced?0:t,scroll)
     repeat(c,this.far,scroll*.056,f-105)
     // Dusk haze separates the three depths of the skyline.
     for(let j=0;j<5;j++)rect(c,0,f-88+8*j,w,8,'#ff958a'+['0a','11','18','24','37'][j])
     repeat(c,this.near,scroll*.17,f-85)
     const px=Math.round(w*.09)
     for(let i=0;i<3;i++){
-      const start=f-(home?Math.round(f*.5):103)+i*5
+      const start=f-(home?Math.round(f*.56):103)+i*5
       for(let x=0;x<w;x++){
         const a=(x-px)/(w-2*px)
-        const dy=a*(1-a)*(40+i*26)+a*17
+        const dy=a*(1-a)*(28+i*19)+a*17
         rect(c,x,start+dy,1,1,'#181938')
       }
     }
-    const roof=f-(home?Math.round(f*.5):103)
+    const roof=f-(home?Math.round(f*.56):103)
     for(const x of [px,w-px])pole(c,x,roof+(x===px?-5:12),f,x!==px)
-    repeat(c,this.train,home?t*15:scroll*.62,f-49)
+  }
+  private rail(c:Ctx,t:number,scroll:number,home:boolean,below:boolean){
+    const {w,floor:f}=this
+    repeat(c,this.train[+below],home?t*15:scroll*.62,f-49)
     rect(c,0,f-50,w,50,'#1c1b5344')
     for(let x=-(home?t*15:scroll*.62)%151;x<w;x+=151){
       for(let j=0;j<7;j++){
@@ -164,6 +108,12 @@ export class City{
     }
     for(let i=-Math.round(scroll)%11;i<w;i+=11)rect(c,i,f-21,2,21,'#181633')
     rect(c,0,f-21,w,2,ink);rect(c,0,f-17,w,1,ink)
+  }
+  draw(c:Ctx,t:number,scroll:number,home:boolean){
+    const {w,floor:f}=this,px=Math.round(w*.09),roof=f-(home?Math.round(f*.56):103)
+    this.horizon(this.backdrop,t,scroll,home)
+    c.drawImage(this.backdrop.canvas,0,0,w,f-10)
+    this.rail(c,t,scroll,home,false)
     // The vanishing point stays fixed as the platform passes underfoot.
     rect(c,0,f-10,w,15,'#302a56')
     const perspective=(x:number)=>w*.5+(x-w*.5)*.84
@@ -181,18 +131,6 @@ export class City{
         rect(c,a,f-9,10,3,'#ffc86a74');rect(c,a-1,f-5,6,2,'#ffbc755c')
       }
     }
-    rect(c,0,f+5,w,h-f,'#101c43')
-    rect(c,0,f+5,w,13,'#283872')
-    rect(c,0,f+17,w,2,ink)
-    rect(c,0,f+5,w,6,ink);rect(c,0,f+5,w,3,'#a34845')
-    for(let x=-Math.round(scroll)%10;x<w;x+=10)line(c,x,f+5,x-2,f+7,'#ffda62',2)
-    rect(c,0,f+10,w,2,'#596099')
-    for(let i=-Math.round(scroll)%50;i<w;i+=50){
-      rect(c,i,f+12,2,6,'#1a234f');rect(c,i+2,f+12,47,1,'#393e79')
-      rect(c,i+5,f+14,2,2,'#1b2455');rect(c,i+9,f+14,24,1,'#364475')
-      rect(c,i+37,f+12,9,5,ink);rect(c,i+38,f+13,7,2,'#89e8ff')
-      rect(c,i+36,f+16,11,1,'#459ad2')
-    }
     for(const l of [-1,1]){
       const x=l<0?px+18:w-px-18,y=roof+(l<0?23:40)
       shaft(c,x,y,-l*11,f-y,35,'#ffab51')
@@ -202,11 +140,30 @@ export class City{
         rect(c,x-l*11*a+Math.sin(j*7+t)*a*27,y+(f-y)*a,1,1,'#ffeacaad')
       }
     }
+    if(this.atmosphere.particles)this.rain.track(c,t,scroll)
+    return this.water.begin(this.backdrop.canvas,g=>this.rail(g,t,scroll,home,true))
+  }
+  private wall(c:Ctx,scroll:number){
+    const {w,floor:f}=this
+    rect(c,0,f+5,w,13,'#283872')
+    rect(c,0,f+17,w,1,ink)
+    rect(c,0,f+5,w,6,ink);rect(c,0,f+5,w,3,'#a34845')
+    for(let x=-Math.round(scroll)%10;x<w;x+=10)line(c,x,f+5,x-2,f+7,'#ffda62',2)
+    rect(c,0,f+10,w,2,'#596099')
+    for(let i=-Math.round(scroll)%50;i<w;i+=50){
+      rect(c,i,f+12,2,6,'#1a234f');rect(c,i+2,f+12,47,1,'#393e79')
+      rect(c,i+5,f+14,2,2,'#1b2455');rect(c,i+9,f+14,24,1,'#364475')
+      rect(c,i+37,f+12,9,5,ink);rect(c,i+38,f+13,7,2,'#89e8ff')
+      rect(c,i+36,f+16,11,1,'#459ad2')
+    }
+  }
+  finish(c:Ctx,t:number,scroll:number){
+    this.water.draw(c,t,scroll,this.atmosphere.particles,g=>this.wall(g,scroll))
+    if(this.atmosphere.particles)this.rain.river(c,t,scroll)
   }
   lobby(c:Ctx,t:number,pilot:number,guard:number,top:number,hunter:boolean){
     const {w,h,floor:f}=this
-    this.draw(c,t,0,true)
-    const reflection=this.water.begin(c)
+    const reflection=this.draw(c,t,0,true)
     const k=Math.min(w/241,h/288,1.35)
     if(hunter)pilot=0
     const walk=[0,1,2,3].filter(i=>i!==pilot%4)
@@ -238,7 +195,7 @@ export class City{
     const by=f-6*k+Math.sin(t*4)*3
     drawCast(c,lit(boss,.52),bx,by,k*1.08)
     drawCast(reflection,lit(cast(guard,true,yaw,beat,'idle',true),.52),bx,by,k*1.08)
-    this.water.draw(c,t,0,this.atmosphere.particles)
+    this.finish(c,t,0)
     const markerX=hunter?bx:w/2+19*k
     const markerY=f-(hunter?78:57.12)*k+Math.sin(t*(hunter?4:5))*(hunter?3:2)-1
     for(let j=0;j<=4;j++)rect(c,markerX-4+j,markerY+j,9-2*j,1,gold)

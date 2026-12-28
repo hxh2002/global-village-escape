@@ -77,7 +77,10 @@ export class Stage{
   figure(id:string,p:Picture,x:number,y:number,z:number,rim:number,strength=0,color=0){
     this.figures.push({id,p,x,y,z,rim,strength,color})
   }
-  put(p:Picture,x:number,y:number,z:number,opacity=1,wind=0,roofAt=Infinity){
+  // A painted receiver (e.g. a river below a ledge) may clip only the
+  // submitted object. Its depth must not overwrite unrelated ground layers.
+  put(p:Picture,x:number,y:number,z:number,opacity=1,wind=0,roofAt=Infinity,
+      surfaceDepth?:(u:number,v:number)=>number){
     const w=this.data.width,h=this.data.height
     const x0=Math.round(x+p.left)+this.ox,y0=Math.round(y+p.top)+this.oy
     const end=Math.min(p.h,h-y0)
@@ -96,6 +99,7 @@ export class Stage{
         if(!col)continue
         const dest=screen+i,d=z+p.z[n]
         if(depth[dest]>d)continue
+        if(surfaceDepth&&d<surfaceDepth(offset+i+.5-this.ox,j+y0+.5-this.oy))continue
         if(this.front[dest]<d)this.front[dest]=d
         if(opacity<.98){
           const u=i+offset-this.ox,v=j+y0-this.oy

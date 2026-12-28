@@ -2,7 +2,7 @@ import {layer} from './pixel'
 import type {Projection} from './projection'
 import {glow,type Stack} from '../model'
 
-type Axes={turn?:number;a:number;b:number;d:number;e:number;h:number}
+type Axes={turn?:number;a:number;b:number;d:number;e:number;h:number;mirrorY?:boolean}
 export function axesFor(basis:Projection,step:number,rot=0):Axes{
   const c=Math.cos(rot)*step,s=Math.sin(rot)*step
   return {turn:rot,a:basis.xx*c-basis.xz*s,b:basis.xx*s+basis.xz*c,
@@ -89,7 +89,9 @@ export function project(stack:Stack,ax:Axes,fine=false,clip?:Clip):Picture{
     if(kernels.size>=96)kernels.delete(kernels.keys().next().value!)
     kernels.set(key,k=kernel(ax,fine))
   }
-  const [x0,y0,z0,x1,y1,z1]=stack.limits()
+  const [x0,bottom,z0,x1,topY,z1]=stack.limits()
+  const mirrored=ax.mirrorY===true
+  const y0=mirrored?-topY:bottom,y1=mirrored?-bottom:topY
   // Clip denotes the area the caller needs. Keep a kernel-width apron so
   // no clipped voxel wraps a scanline or punches a hole at the viewport edge.
   const margin=Math.ceil(1.3*Math.max(Math.abs(a)+Math.abs(b),Math.abs(d)+Math.abs(e)+h))+2
@@ -105,11 +107,14 @@ export function project(stack:Stack,ax:Axes,fine=false,clip?:Clip):Picture{
   const minY=clip?(clip.y0-margin)*4:0,maxY=clip?(clip.y1+margin)*4:0
   for(let idx=0;idx<stack.cells.length;idx++){
     const p=stack.cells[idx]
-    if((k.visible&p.mask)===k.visible)continue
-    const q=p.x*d+p.z*e,up=p.y*h
+    // Reflection swaps top and bottom and maps [y,y+1] to [-y-1,-y].
+    // Keep the original material, grain and illumination on each cell.
+    const mask=mirrored?(p.mask&15)|((p.mask&32)>>1):p.mask
+    if((k.visible&mask)===k.visible)continue
+    const q=p.x*d+p.z*e,up=(mirrored?-1-p.y:p.y)*h
     const x=Math.round((p.x*a+p.z*b)*4),y=Math.round((q-up)*4)
     if(clip&&(x<minX||x>=maxX||y<minY||y>=maxY))continue
-    const list=k.samples[(k.visible&p.mask)*16+(x&3)+4*(y&3)]
+    const list=k.samples[(k.visible&mask)*16+(x&3)+4*(y&3)]
     const u=(x>>2)-left,v=(y>>2)-top,offset=u+v*width
     const edge=clip&&(u<margin||v<margin||u>=width-margin||v>=height-margin)
     const hot=p.col&glow,swatch=idx*stride

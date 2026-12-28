@@ -1,4 +1,4 @@
-import {Canal} from './water'
+import {Canal,bankLimit} from './water'
 import {footprint} from './receivers'
 import {worldAxes} from './projection'
 import {BLOCKS,LAMPS,LOCKERS,hasLineOfSight} from '../../world/MapData'
@@ -13,17 +13,17 @@ import {building,Cutaway} from './cutaway'
 import {sheets,lights,lamps,mount,rgb,fixture,fixtures} from '../models'
 import {type Stack,unfold} from '../models'
 import {Stage} from '../../engine/render'
-import {project,texture,type Picture} from '../../engine/render'
+import {project,type Picture} from '../../engine/render'
 import {outskirts,wakes} from './outskirts'
 import {prop} from './fixtures'
 import {prepareGround,terrain} from './terrain'
 import {wells,wellWall,pitch} from '../models'
 import {dice} from '../../engine/random'
 import {rain} from './weather'
-import {waterLevel,surfaces,sheltered,exposedAt,reflective,type Material,lampReaches,acceptsPatch} from '../surface'
+import {waterLevel,sheltered,exposedAt,reflective,lampReaches,acceptsPatch} from '../surface'
 import {sparks} from './effects'
 import {Fog} from './fog'
-import {reflection,upright} from './reflections'
+import {reflection} from './reflections'
 import {grove,prepareTrees} from './grove'
 
 const warm='#ff9438',red='#ff4265'
@@ -175,7 +175,7 @@ export class Landscape{
         if(fade.opacity>.8)this.stage.illuminate(u,v,z+3,35,0x823307)
         if(dust&&fade.opacity>.9&&l.y<2.4&&l.dx*viewRay.x+l.dz*viewRay.z>.54){
           const px=l.x+l.dx*.8,pz=l.z+l.dz*.8
-          reflection(c,px,pz,t,'#ffaf5f',l.x+l.z,5)
+          reflection(c,px,pz,l.y,t,'#ffaf5f',l.x+l.z,5)
         }
         if(fade.opacity>.89)this.stage.glint(u,v,z+5,12+Math.sin(2.7*t+u),0xff892f)
         this.overhead.push(()=>{
@@ -213,7 +213,6 @@ export class Landscape{
       this.stage.put(prop(kind),x,y,sy(i,29))
       if(basis.xx>0)this.canal.stamp(fixture(kind),i,29,fixtures[kind][0],0,0)
       if(!lit)continue
-      if(basis.xx>0)this.canal.light(i,29,mount('bollard'),0xff963e,9)
       this.stage.glint(x,y-7,sy(i,29)+9,9,0xff9955)
     }
     for(const {b,group} of tiles)if(b.roof&&b.z0< -19){
@@ -235,10 +234,9 @@ export class Landscape{
       this.stage.put(prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
       if(p.z>22&&basis.xx>0){
         this.canal.stamp(fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
-        if((29-p.z)*200<basis.xx*height)this.canal.light(p.x,p.z,height/12,rgb(hue),12)
       }
       this.stage.illuminate(x,y,z,74,powered?0x208e85:0xa15d29,'lamp',lampFilters[i])
-      if(!sheltered(p))reflection(c,p.x,p.z,dust?t:0,hue,i,10)
+      if(!sheltered(p))reflection(c,p.x,p.z,height/12,dust?t:0,hue,i,10)
       if(obstructed)return
       this.stage.glint(x,y,z+5,18,powered?0x65efdb:0xffb15e)
       this.stage.shaft(x,y,z,height,powered?0x58fddc:0xff9e42)
@@ -380,7 +378,7 @@ export class Landscape{
         // In reverse views, the upper lip hides part of the lower
         // water plane. Keep impacts and wake fragments off the pavement.
         c.save()
-        const bank=29-Math.min(0,-waterLevel*basis.xx*12/200)
+        const bank=bankLimit()
         c.beginPath()
         c.moveTo(...point(-100,bank,waterLevel))
         c.lineTo(...point(100,bank,waterLevel))
@@ -396,25 +394,6 @@ export class Landscape{
     for(const fx of this.overhead)fx()
     this.fog.draw(c,depth,dx,dy)
     this.stage.drawFigures(c)
-  }
-  reflect(c:Ctx,p:Picture,actor:Point,t:number,rise:number,m:Material){
-    const {x,z}=actor
-    c.save()
-    if(!footprint(c,x,z,48,m)){c.restore();return}
-    upright(c)
-    const img=texture(p),alpha=.48*surfaces[m].glint
-    // Wet stone gives a dark continuous silhouette. Gaps and lateral
-    // offsets grow toward the head, leaving the feet anchored.
-    c.translate(0,rise)
-    c.scale(.5,-.5)
-    for(let j=0;j<p.h;j+=4){
-      const k=Math.max(0,-(p.top+j)/p.h)
-      const ripple=Math.sin(t*3.1+j*3.45+x+z)*k
-      const h=Math.min(ripple>.27?2:4,p.h-j)
-      c.globalAlpha=alpha*(1-k*.52)
-      c.drawImage(img,0,j,p.w,h,p.left+Math.round(ripple*4),p.top+j,p.w,h)
-    }
-    c.restore()
   }
   key(p:Point){
     let d2=9,dx=0,dz=0

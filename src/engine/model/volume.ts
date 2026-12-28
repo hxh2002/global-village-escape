@@ -32,8 +32,10 @@ export class Stack{
     const b=this.bounds,g=this.grid
     g.forEach((p,n)=>{
       const m=+g.has(n-1)+2*+g.has(n+1)+4*+g.has(n-plane)+8*+g.has(n+plane)+16*+g.has(n+row)
-      if(m===31&&g.has(n-row))return
-      p.mask=m
+      // Retain the lower neighbour too. Rebuilding a mirrored stack from
+      // just the outer shell would expose the hollow interior.
+      p.mask=m+32*+g.has(n-row)
+      if(p.mask===63)return
       this.cells.push(p)
       b[0]=Math.min(b[0],p.x);b[1]=Math.min(b[1],p.y);b[2]=Math.min(b[2],p.z)
       b[3]=Math.max(b[3],p.x+1);b[4]=Math.max(b[4],p.y+1);b[5]=Math.max(b[5],p.z+1)

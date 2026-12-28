@@ -1,7 +1,8 @@
+import {drift} from './climate'
 import {detail,project,tint,type Picture} from '../../engine/render'
 import {dice} from '../../engine/random'
 import {WORLD} from '../../world/MapData'
-import {Stack} from '../models'
+import type {Stack} from '../models'
 import {basis,worldAxes,sx,sy} from './projection'
 import {type Ctx,layer} from './pixel'
 import {waterLevel} from '../surface'
@@ -9,7 +10,7 @@ import {actorTilt} from './portrait'
 
 const drop=-12*waterLevel
 const edge=WORLD.south
-const pad=8
+const pad=3
 
 // Periodic value noise. Long swells, broken crests and a slow
 // cloud layer share one small, seamless lattice. No random draws per frame.
@@ -21,48 +22,64 @@ function makeWaves(){
     const a=i+256*j,b=(i+1)%(256/w),c=256*((j+1)%(256/h))
     return (grid[a]*(1-u)+grid[b+256*j]*u)*(1-v)+(grid[i+c]*(1-u)+grid[b+c]*u)*v
   }
+  clouds=new Int8Array(65536)
   for(let v=0;v<256;v++)for(let u=0;u<256;u++){
     map[u+256*v]=noise(u,v,32,8)*.42+noise(u,v,16,2)*.36+noise(u,v,8,1)*.22
+    // Stationary sky at half map density, also periodic across X/Z zero.
+    const x=(u+64)&255,z=(v+192)&255
+    clouds[u+256*v]=noise(x,z,64,16)*.42+noise(x,z,32,4)*.36+noise(x,z,16,2)*.22
   }
   return map
 }
-let waves:Int8Array
+let waves:Int8Array,clouds:Int8Array
 const index=(x:number,y:number)=>(x&255)+((y&255)<<8)
 
-// A reflected voxel extends from -y-1 to -y. Rebuild its exposed faces
-// once, so the underside of a pier, not its deck, faces the observer.
-const mirrors=new WeakMap<Stack,{model:Stack;angle:number;views:Map<string,Picture>}>()
+const mirrors=new WeakMap<Stack,{angle:number;views:Map<string,Picture>}>()
 function underside(source:Stack,size:number,turn:number){
   let entry=mirrors.get(source)
   if(!entry){
-    const model=new Stack()
-    for(const p of source.cells)model.put(p.x,-1-p.y,p.z,p.col)
-    entry={model:model.finish(),angle:NaN,views:new Map()}
+    entry={angle:NaN,views:new Map()}
     mirrors.set(source,entry)
   }
   if(entry.angle!==basis.angle){entry.views.clear();entry.angle=basis.angle}
   const key=size+':'+turn
   let pic=entry.views.get(key)
   if(!pic){
-    pic=project(entry.model,worldAxes(size,turn),true)
+    pic=project(source,{...worldAxes(size,turn),mirrorY:true},true)
     entry.views.set(key,pic)
   }
   return pic
 }
 
+// Depth of the first opaque receiver along the camera ray. Land, masonry
+// and water are distinct even at a grazing angle. Use the same two lips
+// for clipping floating models, the mirror and the rain/wake pass.
+export const bankLimit=()=>edge+drop*Math.max(0,-basis.xx)/200
+export function bankDepth(u:number,v:number){
+  const {xx,yx}=basis
+  const above=xx*v-yx*u-200*edge
+  if(above<=0)return v
+  if(above>=xx*drop)return v-2*drop
+  return v-2*above/xx
+}
+
 const inks=[
-  [tint(13,22,44),tint(17,28,52),tint(23,36,63),tint(29,43,70),tint(39,50,77)],
-  [tint(15,24,49),tint(21,31,57),tint(28,39,68),tint(36,45,75),tint(46,53,84)]
+  [tint(9,20,41),tint(13,26,48),tint(17,34,57),tint(22,44,66),tint(34,57,77)],
+  [tint(13,24,49),tint(18,32,60),tint(24,40,72),tint(33,49,83),tint(44,62,96)]
 ]
 const quayInks=[tint(8,14,31),tint(11,18,37),tint(14,22,43),tint(17,26,48),tint(21,31,52)]
-type Source={x:number;y:number;color:number;radius:number;phase:number}
+// The scratch mirror has no translucent pixels. Reserve one alpha value
+// for actual luminous faces. A bright plank or a foam crest cannot emit.
+const emitted=254,portrait=253
 export class Canal{
   private ctx!:Ctx
   private image!:ImageData
   private pixels=new Uint32Array(1)
   private mirror=new Uint32Array(1)
   private depth=new Float32Array(1)
-  private lights:Source[]=[]
+  private travel=new Uint8Array(1)
+  private crests=new Uint8Array(1)
+  private bulbs:number[]=[]
   private ox=0
   private oy=0
   private first=0
@@ -88,9 +105,10 @@ export class Canal{
       this.pixels=new Uint32Array(this.image.data.buffer)
       this.mirror=new Uint32Array((w+2*pad)*(h+2*pad))
       this.depth=new Float32Array(this.mirror.length)
+      this.travel=new Uint8Array(w*h)
+      this.crests=new Uint8Array(w*h)
     }
     this.ox=dx;this.oy=dy;this.time=t
-    this.lights.length=0
     const stride=w+2*pad
     this.mirror.fill(0,this.first*stride,(this.end+2*pad)*stride)
     this.depth.fill(-1e6,this.first*stride,(this.end+2*pad)*stride)
@@ -100,6 +118,10 @@ export class Canal{
   stamp(model:Stack,x:number,z:number,size:number,turn=0,height=waterLevel,wind=0){
     if(!this.active)return
     const reflected=2*waterLevel-height
+    const [x0,y0,z0,x1,y1,z1]=model.limits()
+    const extent=size*Math.hypot(Math.max(-x0,x1),Math.max(-z0,z1))
+    const v=sy(x,z,reflected)+this.oy
+    if(v+12*size*y1+13*extent+pad<this.first||v+12*size*y0-13*extent-pad>=this.end)return
     const pic=underside(model,size,turn)
     this.put(pic,sx(x,z),sy(x,z,reflected),basis.depth(x,z,reflected),wind)
   }
@@ -118,7 +140,8 @@ export class Canal{
         const depth=d+pic.z[n]
         if(depth>v+pic.top+j+1-2*drop||depth<this.depth[at])continue
         // A reflected upward-facing voxel face is an unlit soffit.
-        this.mirror[at]=pic.faces[n]===16?tint((color&255)*.57,(color>>8&255)*.6,(color>>16&255)*.66):color
+        this.mirror[at]=pic.faces[n]===32?(color&0xffffff)|(emitted<<24):
+          pic.faces[n]===16?tint((color&255)*.57,(color>>8&255)*.6,(color>>16&255)*.66):color
         this.depth[at]=depth
       }
     }
@@ -129,198 +152,121 @@ export class Canal{
   figure(p:Picture,x:number,z:number,rise:number){
     if(!this.active||basis.xx<=0)return
     const stride=this.image.width+2*pad,ground=sy(x,z)
-    const left=Math.round(sx(x,z)+this.ox+p.left/detail)+pad
-    const top=Math.round(ground+this.oy+2*drop+rise)+pad
+    const left=Math.round(sx(x,z))+this.ox+pad
+    const top=Math.round(ground+2*drop+rise)+this.oy+pad
     const vertical=Math.sqrt(1-actorTilt*actorTilt)
-    for(let j=0;j<p.h;j+=detail){
-      const v=-(j+p.top)/detail,y=top+Math.round(v)
+    // Fix sample parity to the foot pivot. A one-texel change in the
+    // animated bounds must not make the whole reflection jump by a column.
+    for(let j=(-p.top%detail+detail)%detail;j<p.h;j+=detail){
+      const v=-(j+p.top)/detail,y=top+v
       if(y<this.first||y>=this.end+2*pad)continue
-      for(let i=0;i<p.w;i+=detail){
-        const u=left+i/detail,n=j*p.w+i,col=p.pixels[n]
+      for(let i=(-p.left%detail+detail)%detail;i<p.w;i+=detail){
+        const u=left+(i+p.left)/detail,n=j*p.w+i,col=p.pixels[n]
         if(!col||u<0||u>=stride)continue
         const q=v*actorTilt+p.z[n]*vertical/detail
         const at=u+stride*y,depth=ground-2*drop-rise+2*q*actorTilt-v
-        if(this.depth[at]<depth){this.mirror[at]=col;this.depth[at]=depth}
+        if(this.depth[at]<depth){
+          this.mirror[at]=(col&0xffffff)|(portrait<<24)
+          this.depth[at]=depth
+        }
       }
     }
-  }
-  light(x:number,z:number,height:number,color:number,radius:number){
-    if(!this.active)return
-    const u=sx(x,z)+this.ox,v=sy(x,z,2*waterLevel-height)+this.oy
-    if(u< -radius||u>this.image.width+radius||v<this.first-4*radius||v>this.end+radius)return
-    this.lights.push({x:Math.round(u),y:Math.round(v),color,radius,phase:x+z})
   }
 
   draw(c:Ctx,wall?:Uint32Array){
     if(!this.active)return
     const {xx,xz,yx,yz}=basis,{width:w}=this.image,stride=w+2*pad
     const dst=this.pixels,mirror=this.mirror,t=this.time
-    const drift=Math.floor(t*6),phase=t*6-drift
-    const stepX=yz*.08,stepZ=-yx*.08
-    const lip=drop*16*Math.max(0,-xx)/200
+    const stepX=yz*.08,stepZ=-yx*.08,lip=(bankLimit()-edge)*16
+    // Each wave field drifts on one axis. Interpolate its two phases
+    // instead of fetching four neighbours per field per screen pixel.
+    const wind=drift(t),along=wind*4.5,cross=t*2.2+wind*.32
+    const dx0=Math.floor(along),dz0=Math.floor(cross),tx=along-dx0,tz=cross-dz0
+    this.bulbs.length=0
     for(let j=this.first;j<this.end;j++){
       const v=j+.5-this.oy-drop
       let x=(.5-this.ox)*stepX-xz*v*.08
       let z=(.5-this.ox)*stepZ+xx*v*.08-edge*16
-      // Only wave crests break the image. Most rows sample the original
-      // column, and never interpolate the reflected colour across texels.
-      const row=j-this.oy,flow=Math.sin(row*1.62+t*2.4)*.56
       for(let i=0;i<w;i++,x+=stepX,z+=stepZ){
         const n=i+w*j
         if(z<lip){dst[n]=0;continue}
-        const a=Math.floor(x),b=Math.floor(z),u=i-this.ox
-        const long=waves[index(a+drift,b)]*(1-phase)+waves[index(a+drift+1,b)]*phase
-        const fine=waves[index(u-drift,row*11)]*(1-phase)+waves[index(u-drift-1,row*11)]*phase
-        const ripple=long*.5+fine+flow*32
-        const shift=Math.abs(ripple)<58?0:Math.round(ripple/58)
-        const at=(j+pad)*stride+i+pad+shift,col=mirror[at]
-        // A few flat inks for cloud masses. Keep the darks unbroken
-        // between highlights instead of adding noise to every channel.
-        const cloud=waves[index(a>>2,(b>>2)-32+(a>>6))]
-        const mass=cloud+long*.38+fine*.11
-        const tone=mass<-32?0:mass<-7?1:mass<21?2:mass<46?3:4
-        const open=z+long*.42+cloud*.23>60?1:0
+        // Both trains of waves travel in world X/Z. Their broken edges
+        // follow the quay through a turn. No noise indexed by screen row.
+        const a=Math.floor(x),b=Math.floor(z)
+        const waveX=Math.floor(x*.59)+dx0,waveZ=Math.floor(z*.68)
+        const q=Math.floor(z*1.52)-dz0
+        const swell=waves[index(waveX,waveZ)]*(1-tx)+waves[index(waveX+1,waveZ)]*tx
+        const chop=waves[index(a+91,q)]*(1-tz)+waves[index(a+91,q-1)]*tz
+        const sky=clouds[index(a>>1,b>>1)]
+        const crest=chop+swell*.48
+        const mass=sky+swell*.51+chop*.18
+        const tone=mass<-35?0:mass<-9?1:mass<17?2:mass<43?3:4
+        const open=z+swell*.38+sky*.21>62?1:0
         let color=inks[open][tone]
-        // Intersect the reflected ray with z = south. Its distance to
-        // the bank controls both the visible brick row and wall depth.
-        const bank=xx>0?(z+stepZ*shift)/(xx*.08):Infinity
-        if(bank<drop&&this.depth[at]<v-2*bank-drop){
-          const wx=Math.floor((u+.5+shift-xz*edge)*16/xx)+640
+        // Suppress displacement at contact. Slopes bend the sampled ray,
+        // never the boundary of the water or the position of a real object.
+        const center=(j+pad)*stride+i+pad
+        const anchored=z-lip<2.5||v-drop-this.depth[center]<10
+        const slope=chop*.94-swell*.27
+        const dx=anchored?0:slope>51?1:slope< -51?-1:0
+        const dy=anchored?0:crest>74?1:crest< -74?-1:0
+        const at=center+dx+dy*stride,col=mirror[at]
+        const distance=(v+dy-drop-this.depth[at])*.5
+        const bank=xx>0?(z+stepZ*dx+xx*.08*dy)/(xx*.08):Infinity
+        let path=127,hot=false
+        // Intersect the *same* ray used for the voxel with the wall.
+        // Below its foot and above its cap are not wall texels.
+        const wallHit=bank>=0&&bank<drop&&distance>bank
+        if(wallHit){
+          const wx=Math.floor((i+.5-this.ox+dx-xz*edge)*16/xx)+640
           if(wall&&wx>=0&&wx<1280){
-            const wy=Math.min(16,Math.floor((1-bank/drop)*17)),brick=wall[wy*1280+wx]
-            color=tint((brick&255)*.54+4,(brick>>8&255)*.54+6,(brick>>16&255)*.54+12)
+            const wy=Math.floor((1-bank/drop)*16.999),brick=wall[wy*1280+wx]
+            color=tint((brick&255)*.44+4,(brick>>8&255)*.47+7,(brick>>16&255)*.5+11)
           }else color=quayInks[tone]
+          path=bank
         }else if(col){
-          const r=col&255,g=col>>8&255,blue=col>>16&255
-          const k=r>228&&g>156||g>226?.88:.61
-          color=tint(r*k+5,g*k+8,blue*k+17)
+          const r=col&255,g=col>>8&255,b=col>>16&255
+          hot=(col>>>24)===emitted
+          path=Math.min(126,Math.max(0,distance))
+          const deep=(col>>>24)===portrait?.68:path>32?.51:path>16?.58:.65
+          const k=(hot?.88:deep)*(crest>55?.78:crest< -52?.9:1)
+          color=tint(r*k+(color&255)*.28,g*k+(color>>8&255)*.37,b*k+(color>>16&255)*.47)
         }
-        if(z<1.4&&long>0)color=tint(80,113,139)
+        this.crests[n]=crest>0?crest:0
+        this.travel[n]=path+(hot?128:0)
+        if(hot)this.bulbs.push(n)
+        else if(crest>46){
+          const light=(crest>77?86:crest>60?46:20)*(col&&!wallHit?.48:1)
+          color=tint((color&255)+light*.68,(color>>8&255)+light,(color>>16&255)+light*1.13)
+        }
+        if(z<1.2&&swell>3)color=tint(62,103,127)
         dst[n]=color
       }
     }
-    for(const l of this.lights)this.glitter(l)
-    this.facets(t)
+    this.glitter()
     this.ctx.putImageData(this.image,0,0,0,this.first,w,this.end-this.first)
     c.drawImage(this.ctx.canvas,0,this.first,w,this.end-this.first,-this.ox,this.first-this.oy,w,this.end-this.first)
   }
 
-  // Sparse broken facets on the view-facing slopes. The points move
-  // with the projected scene, rather than hopping as the camera scrolls.
-  private facets(t:number){
-    const w=this.image.width,dst=this.pixels
-    for(let j=this.first;j<this.end;j++){
-      const row=j-this.oy
-      for(let k=Math.floor(-this.ox/34);k*34<w-this.ox;k++){
-        const seed=waves[index(k*61,row*27)]
-        const q=Math.sin(seed*1.21+row*2.19+k+t*(1.7+(seed&7)*.14))
-        if(q<.84)continue
-        const start=this.ox+k*34+(seed&31)+Math.round(q*5)
-        const len=1+Math.floor((q-.84)*(16+(seed&31)))
-        const gain=q>.983?116:q>.94?65:32
-        for(let a=0;a<len;a++){
-          const x=start+a,n=j*w+x
-          if(x<0||x>=w||a===2&&(seed&2)||!dst[n])continue
-          const col=dst[n]
-          dst[n]=tint((col&255)+gain,(col>>8&255)+gain,(col>>16&255)+gain)
+  // Spread only surviving emitter samples. One broken column per lamp
+  // edge. Stop each column at the first nearer hull, wall or silhouette.
+  private glitter(){
+    const w=this.image.width,dst=this.pixels,d=this.travel
+    for(const n of this.bulbs){
+      const source=dst[n],start=d[n]&127
+      for(const direction of [-1,1]){
+        const step=direction*w
+        for(let j=1;j<=13;j++){
+          const m=n+step*j
+          if(m<this.first*w||m>=this.end*w||!dst[m]||d[m]>=128||d[m]+2<start+j*direction*.5)break
+          const crest=this.crests[m]
+          if(j>3&&crest<14||j>8&&crest<32)continue
+          const k=crest>34?.53:crest>14?.32:.14
+          const col=dst[m]
+          dst[m]=tint((col&255)+(source&255)*k,(col>>8&255)+(source>>8&255)*k,
+            (col>>16&255)+(source>>16&255)*k)
         }
       }
     }
-  }
-
-  // The source itself is in the reflection. A short glimmer catches
-  // only a handful of wavelets around it, leaving the silhouette intact.
-  private glitter({x,y,color,radius,phase}:Source){
-    const w=this.image.width,dst=this.pixels,t=this.time
-    // No ghost glint on a wall or hull that occludes the lamp.
-    let visible=false
-    for(let j=Math.max(this.first,y-3);j<Math.min(this.end,y+4)&&!visible;j++){
-      for(let i=Math.max(0,x-4);i<Math.min(w,x+5);i++){
-        const col=dst[j*w+i]
-        if((col&255)>180||(col>>8&255)>180){visible=true;break}
-      }
-    }
-    if(!visible)return
-    const r=Math.ceil(radius*.66)
-    for(let j=Math.max(this.first-y,-r);j<Math.min(this.end-y,2*r);j++){
-      const wave=Math.sin(phase+j*1.71+t*2.8)+.58*Math.sin(j*4.72-t*3.7)
-      const mid=x+Math.round(wave*1.5)
-      for(let i=Math.max(0,mid-r);i<Math.min(w,mid+r);i++){
-        const n=(y+j)*w+i,col=dst[n]
-        if(!col)continue
-        const d=Math.abs(i-mid),fall=Math.max(0,1-(d*d+j*j)/(r*r))
-        const k=fall*.145+(wave>.56&&d<r*.48?.25*(1-Math.abs(j)/(2*r)):0)
-        if(k>0)dst[n]=tint((col&255)+k*(color>>16),(col>>8&255)+k*(color>>8&255),(col>>16&255)+k*(color&255))
-      }
-    }
-  }
-}
-
-// Orthographic side stage. Its near edge is 5 pixels in front of the
-// track, the distant rail is 15 pixels behind that edge. At a setback s
-// a point moves up s pixels in BOTH views. Flipping a single screenshot
-// would instead move it down s and show the entire top of the deck.
-export class ViaductWater{
-  private surface:Ctx
-  private line:number
-  private span:number
-  private lip:number
-  constructor(private w:number,private h:number,private floor:number){
-    this.lip=floor+5
-    this.line=floor+18
-    this.span=Math.max(1,Math.min(this.line,h-this.line))
-    this.surface=layer(w*detail,this.span*detail)
-  }
-  // Capture the distant scenery before shadows, effects and actors. The
-  // returned context uses the same track coordinates as the main scene.
-  begin(c:Ctx,shakeX=0,shakeY=0){
-    const {surface:g,span,line,lip,floor,w}=this
-    g.setTransform(1,0,0,1,0,0)
-    g.fillStyle='#101d4a';g.fillRect(0,0,w*detail,span*detail)
-    const far=lip-(floor-10)
-    g.drawImage(c.canvas,shakeX*detail,(line-span-2*far+shakeY)*detail,
-      w*detail,span*detail,0,0,w*detail,span*detail)
-    g.setTransform(detail,0,0,detail,0,(span-line+2*(lip-floor))*detail)
-    return g
-  }
-  draw(c:Ctx,t:number,scroll:number,animated:boolean,shakeX=0,shakeY=0){
-    const {w,h,line,span,surface,lip}=this
-    const height=h-line
-    if(height<=0)return
-    if(!animated)t=0
-    const W=w*detail,H=span*detail,wall=(line-lip)*detail
-    // The vertical fascia occludes the actors' feet and meets its own
-    // reflection. Neither pavement nor cast shadows face the mirror.
-    surface.setTransform(1,0,0,1,0,0)
-    surface.drawImage(c.canvas,shakeX*detail,(lip+shakeY)*detail,W,wall,0,H-wall,W,wall)
-    c.save()
-    c.translate(0,line);c.scale(1/detail,-1/detail)
-    c.fillStyle='#0a1329';c.fillRect(0,-height*detail,W,height*detail)
-    c.imageSmoothingEnabled=false
-    for(let j=0;j<H;){
-      const wave=Math.sin(t*2+j*.33)+Math.sin(t*2.8-j*1.42)*.63
-      const rows=Math.min(H-j,Math.abs(wave)>1.22?1:4)
-      const shift=j<3||Math.abs(wave)<1.22?0:Math.round(wave)
-      c.globalAlpha=.67-.25*j/H
-      c.drawImage(surface.canvas,0,H-j-rows,W,rows,shift,-j-rows,W,rows)
-      j+=rows
-    }
-    for(let i=0;i<W*H/210;i++){
-      const x=Math.round(((i*113.41-scroll*.41)%(W+20)+W+20)%(W+20))-10
-      const j=Math.floor(i*73.45%H),q=Math.sin(i*2.23+t*(1.5+i%4*.5))
-      if(q<-.52||j+2>=H)continue
-      const len=3+i%16
-      if(q<.36){
-        const u=Math.round(Math.sin(i+t)*4)
-        c.globalAlpha=.66
-        c.drawImage(surface.canvas,x+u,H-j-2,len,2,x,-j-2,len,2)
-      }else{
-        c.fillStyle=i%6?'#cad9f5':'#fff0d3'
-        c.globalAlpha=(q-.36)*.69
-        c.fillRect(x,-j-1,Math.ceil(len*q*.51),1)
-        if(i%3===1)c.fillRect(x-4,-j-1,2,1)
-      }
-    }
-    c.restore()
   }
 }
