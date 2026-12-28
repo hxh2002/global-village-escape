@@ -105,4 +105,10 @@ clock.advance(20000,tick)
 assert.equal(ticks,8)
 clock.advance(20100,()=>{ticks++;return false})
 assert.equal(ticks,9)
+clock.reset()
+ticks=0
+for(let i=0;i<=600;i++){
+  clock.advance(Math.floor(i*10000/60)/10,tick)
+  assert.equal(ticks,i,'fractional display timing must not skip or double a frame')
+}
 console.log('Engine standalone imports, materials, volume, poses, projection, visibility and clock passed.')

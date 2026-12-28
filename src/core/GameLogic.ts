@@ -1,8 +1,9 @@
+import {advanceGait,type Gait} from './Gait';
 import { Awareness, inView } from './Awareness';
 import { Stones, type StoneView } from './Stones';
 import type { FirstJob } from './CaseNotes';
 import {districts} from '../world/Districts';
-import { cordon, lockRadius, quickTiming, type Quick } from './Quick';
+import { cordon, lockRadius, guardPace, quickPace, quickTiming, type Quick } from './Quick';
 import {canSee,observer} from './Sight';
 import { elevation } from '../world/Levels';
 import { finds, telegram } from './NightShift';
@@ -42,6 +43,7 @@ export interface Unit {
   state: CivState;
   vault: number;
   action: Action;
+  gait?:Gait;
   speedNow: number;       // 当前实际速度（动画用）
   cornerLook?: number;     // 弯前视线偏角，仅用于骨架
   hidden: boolean;        // 藏在储物柜
@@ -143,8 +145,8 @@ const MATCH_TIME = 480;
 const TASKS_NEEDED = 4;
 const TASK_SOLO_TIME = 32;
 const GATE_TIME = 12;
-const CIV_SPEED = 3.6, CIV_SPRINT = 4.8, INJ_BURST = 5.4, CRAWL = 0.55;
-const CUST_SPEED = 4.2, CUST_CARRY = 3.7, CUST_WIPE = 1.4;
+export const CIV_SPEED = 3.6, CIV_SPRINT = 4.8, CUST_SPEED = 4.2;
+const INJ_BURST = 5.4, CRAWL = 0.55, CUST_CARRY = 3.7, CUST_WIPE = 1.4;
 const INTERACT_R = 1.5;
 const SWING_RANGE = 1.75, SWING_WIND = 0.32;
 const RESTRAIN_FIRST = 35, RESTRAIN_SECOND = 18;
@@ -164,6 +166,7 @@ interface Internal extends Unit {
   pathTarget: [number, number] | null;
   repath: number;
   stepAcc: number;
+  previousX:number;previousZ:number;
   timer: number;          // 通用动作计时
   swingCd: number;
   burst: number;          // 受击后加速剩余
@@ -274,7 +277,7 @@ export class GameLogic {
       restraintLeft: 0, restraintMax: 1, restraintCount: 0, actionProgress: 0, stamina: 1,
       revealed: 0, visible: true, isLocal: false,
       jump:null,vault:0,vaultCd:0,
-      path: [], pathTarget: null, repath: 0, stepAcc: 0, timer: 0, swingCd: 0, burst: 0, protect: 0,
+      path: [], pathTarget: null, repath: 0, stepAcc: 0, previousX:x, previousZ:z, timer: 0, swingCd: 0, burst: 0, protect: 0,
       carryTime: 0, think: this.rng() * 0.3, goal: '', lastSeen: null, investigate: null,
       linger: 0, aiFailAcc: 0, hideFor: 0,
     };
@@ -325,6 +328,7 @@ export class GameLogic {
     this.scanCd = Math.max(0, this.scanCd - dt);
     this.lockCd = Math.max(0, this.lockCd - dt);
     for (const u of this.units) {
+      if(this.quick){u.previousX=u.x;u.previousZ=u.z}
       u.cornerLook = 0;
       u.revealed = Math.max(0, u.revealed - dt);
       u.swingCd = Math.max(0, u.swingCd - dt);
@@ -1020,10 +1024,11 @@ export class GameLogic {
     const len = Math.hypot(mx, mz);
     if (len < 0.05) { u.speedNow = 0; return; }
     const nx = mx / len, nz = mz / len;
-    if(this.quick&&u.role==='custodian')speed*=1.12*(this.quick.boss===5&&u.carrying?1.25:1);
+    if(this.quick&&u.role==='custodian')speed*=guardPace*(this.quick.boss===5&&u.carrying?1.25:1);
     if(this.quick?.boss===4&&u.role==='civilian'&&cordon(4,this.tasks,u))speed*=.65;
     const ox = u.x, oz = u.z;
-    [u.x, u.z] = resolveCollision(u.x + nx * speed * dt, u.z + nz * speed * dt);
+    const travel=speed*dt*(this.quick&&u.state!=='down'?quickPace:1);
+    [u.x, u.z] = resolveCollision(u.x + nx * travel, u.z + nz * travel);
     const targetRot = Math.atan2(nx, nz);
     u.rot += wrap(targetRot - u.rot) * Math.min(1, dt * 14);
     u.speedNow = Math.hypot(u.x - ox, u.z - oz) / dt;
@@ -1207,14 +1212,14 @@ export class GameLogic {
       // 有队友被拘束且监护者离得远 → 先救人
       const r = this.civs.find(o => o.state === 'restrained' && safeDistance(o) > 8);
       const left=this.timeLimit-this.time;
-      if (r && this.closestHelper(r) === u && (!this.quick||left>range(u,r)/CIV_SPEED+4)) return 'rescue:' + r.id;
+      if (r && this.closestHelper(r) === u && (!this.quick||left>range(u,r)/(CIV_SPEED*quickPace)+4)) return 'rescue:' + r.id;
       // Finish a nearby lever if the work left costs less than the detour.
       // Allow a small margin to avoid swapping targets at the break-even point.
       if(this.quick){
         const local=this.exits.find(p=>!p.open&&range(u,p)<8);
         if(local){
-          const seconds=(1-local.progress)*this.gateTime+escapeCost(local)/CIV_SPEED;
-          if(seconds<left&&seconds+.6<escapeCost(e)/CIV_SPEED)return 'lever:'+local.id;
+          const seconds=(1-local.progress)*this.gateTime+escapeCost(local)/(CIV_SPEED*quickPace);
+          if(seconds<left&&seconds+.6<escapeCost(e)/(CIV_SPEED*quickPace))return 'lever:'+local.id;
         }
       }
       return 'escape:' + e.id;
@@ -1482,19 +1487,30 @@ export class GameLogic {
 
   private updateFootsteps(dt: number) {
     for (const u of this.units) {
-      if (u.speedNow < 0.3 || u.hidden) { u.stepAcc = 0; continue; }
-      u.stepAcc += u.speedNow * dt;
-      const stride = u.role === 'custodian' ? 0.95 : u.action === 'run' ? 0.85 : 0.7;
-      if (u.stepAcc >= stride) {
-        u.stepAcc -= stride;
-        this.emit({ type: 'step', id: u.id, x: u.x, z: u.z, heavy: u.role === 'custodian', surface: surfaceAt(u.x, u.z) });
-        if(u.role==='custodian'){
-          for(const c of this.civs)if(!c.isLocal||this.autopilot)c.mind.listen(c,u,u.carrying?8:10,this.time);
-        }
-        if (u.role === 'civilian' && u.action === 'run') {
-          if(this.quick?.boss===1)this.noise(u.x,u.z,16);
-          else if(!this.custodian.isLocal || this.autopilot)this.custodian.mind.listen(this.custodian,u,9,this.time);
-        }
+      let contact:Point=u
+      if(this.quick){
+        const dx=u.x-u.previousX,dz=u.z-u.previousZ,travel=Math.hypot(dx,dz)
+        const grounded=mobile(u)&&!u.hidden&&!u.jump&&!u.vault&&u.speedNow>0&&travel<=dt*9
+        const last=u.gait
+        u.gait=grounded?advanceGait(last,{x:u.previousX,z:u.previousZ},u,u.role==='custodian',
+          u.action==='run',!!u.carrying,u.state==='injured'):undefined
+        if(!u.gait||u.gait.beat<1||u.gait.plant===last?.plant)continue
+        contact=u.gait.plant
+      }else{
+        if (u.speedNow < 0.3 || u.hidden) { u.stepAcc = 0; continue; }
+        u.stepAcc+=u.speedNow*dt
+        const step=u.role==='custodian'?.95:u.action==='run'?.85:.7
+        if(u.stepAcc<step)continue
+        u.stepAcc-=step
+      }
+      const {x,z}=contact
+      this.emit({type:'step',id:u.id,x,z,heavy:u.role==='custodian',surface:surfaceAt(x,z)})
+      if(u.role==='custodian'){
+        for(const c of this.civs)if(!c.isLocal||this.autopilot)c.mind.listen(c,u,u.carrying?8:10,this.time);
+      }
+      if (u.role === 'civilian' && u.action === 'run') {
+        if(this.quick?.boss===1)this.noise(u.x,u.z,16);
+        else if(!this.custodian.isLocal || this.autopilot)this.custodian.mind.listen(this.custodian,u,9,this.time);
       }
     }
   }
@@ -1536,7 +1552,7 @@ export class GameLogic {
     const strip = (u: Internal): Unit => ({
       id: u.id, role: u.role, name: u.name, charIndex: u.charIndex, x: u.x, z: u.z, rot: u.rot,
       assignment:!this.inquiry||!mobile(u)?undefined:u.action==='work'?'task:'+this.actionTarget.get(u.id):u.isLocal?undefined:u.goal,
-      cornerLook: u.cornerLook, vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
+      gait:u.gait,cornerLook: u.cornerLook, vault:u.vault,state: u.state, action: u.action, speedNow: u.speedNow, hidden: u.hidden, lockerId: u.lockerId,
       carriedBy: u.carriedBy, carrying: u.carrying, postId: u.postId, restraintLeft: u.restraintLeft,
       restraintMax: u.restraintMax, restraintCount: u.restraintCount, actionProgress: u.actionProgress,
       stamina: u.stamina, revealed: u.revealed, visible: u.visible, isLocal: u.isLocal,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import './layout-test'
+import './gait-test'
 import {actionSlots,type Slot} from '../src/arcade/actions'
 import {GameLogic} from '../src/core/GameLogic'
 import {Run,bosses,runners,perks,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
@@ -307,9 +308,9 @@ assert.equal(new Set(sheets.filter(b=>b.id.startsWith('house-')).map(building)).
   sheets.filter(b=>b.id.startsWith('house-')).length)
 const cut=new Cutaway([roof])
 cut.update([subject],1,0)
-assert.equal(cut.opacity,.25)
+assert.equal(cut.opacity,.125)
 cut.update([],1.1,0)
-assert.equal(cut.opacity,.25)
+assert.equal(cut.opacity,.125)
 cut.update([],1.2,0)
 assert.equal(cut.opacity,1)
 assert.equal(wells.length,2)

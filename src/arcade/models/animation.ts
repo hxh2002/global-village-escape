@@ -1,6 +1,33 @@
-import {Joint,type Rig} from '../../engine/model'
+import {Joint,type Rig,type BoneLine} from '../../engine/model'
 
-export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number[]){
+type Vec=BoneLine[0]
+export type FootTarget={x:number;y:number;z:number;yaw:number}
+export type FootPair=[FootTarget,FootTarget]
+
+// Fit the long axis of the bone to both endpoints. The two other axes
+// stay unit length so the leg keeps its cross section through a bend.
+function segment(root:Joint,a:Vec,b:Vec,length:number){
+  const x=a[0]-b[0],y=a[1]-b[1],z=a[2]-b[2]
+  const reach=Math.hypot(x,y,z)||1,span=Math.hypot(y,z)||1
+  return new Joint(root.skin,a,[span/reach,-x*y/(span*reach),-x*z/(span*reach)],
+    [x/length,y/length,z/length],[0,-z/span,y/span])
+}
+function solveLeg(root:Joint,hip:Vec,goal:FootTarget,upper:number){
+  const tall=upper>7,cut=tall?-6:-4,sole=tall?9.5:6.5
+  const ankle:Vec=[goal.x,goal.y+sole+cut,goal.z]
+  const x=ankle[0]-hip[0],y=ankle[1]-hip[1],z=ankle[2]-hip[2]
+  const distance=Math.max(.001,Math.hypot(x,y,z)),xy=Math.max(.001,Math.hypot(x,y))
+  // The knee points forward. Compress on the recovery stroke and soften
+  // the reach limit to avoid a snap at full extension on a staircase.
+  const along=Math.max(.38,Math.min(.64,.5+(upper*upper-cut*cut)/(2*distance*distance)))
+  const bend=Math.sqrt(Math.max(.15,upper*upper-(distance*along)**2))
+  const k=along-bend*z/(xy*distance)
+  const knee:Vec=[hip[0]+x*k,hip[1]+y*k,hip[2]+z*along+bend*xy/distance]
+  const shoe=root.joint(goal.x,goal.y+sole,goal.z,0,goal.yaw)
+  return {leg:segment(root,hip,knee,upper),shin:segment(root,knee,ankle,-cut),shoe,cut}
+}
+
+export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number[],feet?:FootPair){
   const track=rig.clips[clip]||rig.clips.idle,n=track.length
   // Interpolate rotations before voxel projection. Clamp one-shot gestures
   // at the last key so a landing or wind-up never wraps back to its start.
@@ -15,6 +42,7 @@ export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number
   const arc=Math.sin(Math.PI*beat),breath=Math.sin(frame*Math.PI/2)
   const snap=Math.max(0,Math.min(1,(beat-.53)/.4))
   const follow=snap*snap*(3-2*snap)
+  const legs:ReturnType<typeof solveLeg>[]=[]
   const nodes:Joint[]=[],joints:Record<string,Joint>={}
   for(const [i,p] of rig.bind.entries()){
     const [x,y,z]=p.offset,j=1+i*3,up=nodes[p.parent]||root
@@ -53,7 +81,22 @@ export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number
       if(p.name==='head'){rx+=.043*breath;ry+=.051*Math.cos(frame*Math.PI/2)}
       if(p.name==='armR'||p.name==='armL')rx+=.065*breath
     }
-    const part=up.joint(x,(i===0?key[0]:y)+lift,z,rx,ry,rz)
+    let part=up.joint(x,(i===0?key[0]:y)+lift,z,rx,ry,rz)
+    if(feet){
+      const side=p.name.endsWith('L')?0:1
+      if(p.name==='legL'||p.name==='legR'){
+        const lower=rig.bind.find(b=>b.parent===i&&b.name.startsWith('knee'))!
+        const solved=solveLeg(root,part.origin,feet[side],Math.abs(lower.offset[1]))
+        legs[side]=solved;part=solved.leg
+      }else if(p.name==='kneeL'||p.name==='kneeR'){
+        const {shin,shoe,cut}=legs[side]
+        // One overlapping row at the cuff covers the ankle through flexion.
+        shin.attach(p,palette,cut)
+        shoe.attach(p,palette,-Infinity,cut)
+        nodes.push(shin);joints[p.name]=shoe
+        continue
+      }
+    }
     nodes.push(part)
     joints[p.name]=part
     if(root.bones&&(p.name.startsWith('knee')||p.name.startsWith('elbow'))){

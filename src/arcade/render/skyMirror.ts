@@ -40,6 +40,7 @@ export class SkyMirror{
   private wet=layer(width,height)
   private pixels?:Uint32Array
   private tick=-1
+  private coated?:{x:number;z:number;tick:number;roads:ReturnType<typeof receivers>;visible:boolean}
   private x=0
   private z=0
   update(eye:Point,time:number){
@@ -55,17 +56,25 @@ export class SkyMirror{
   }
   bricks(c:Ctx){
     const {x,z,wet:g}=this
-    c.save();plane(c);c.translate(x+width/2,z+height/2)
-    if(clipReceiver(c,receivers('cobble'),(x+width/2)/16,(z+height/2)/16,16)){
+    const roads=receivers('cobble'),last=this.coated
+    // Clip the sky patch once in pavement texels. Avoid a full-screen
+    // device-space path clip every time the camera pans or turns.
+    if(!last||last.tick!==this.tick||last.x!==x||last.z!==z||last.roads!==roads){
       g.clearRect(0,0,width,height)
       g.save()
-      g.translate(0,height);g.scale(1,-1)
-      g.drawImage(this.field.canvas,0,0)
+      g.translate(width/2,height/2)
+      const visible=clipReceiver(g,roads,(x+width/2)/16,(z+height/2)/16,width/32)
+      if(visible){
+        g.translate(-width/2,height/2);g.scale(1,-1)
+        g.drawImage(this.field.canvas,0,0)
+      }
       g.restore()
-      coat(g,x,z)
-      c.globalAlpha=.22
-      c.drawImage(g.canvas,-width/2,-height/2)
+      if(visible)coat(g,x,z)
+      this.coated={x,z,tick:this.tick,roads,visible}
     }
+    if(!this.coated?.visible)return
+    c.save();plane(c);c.globalAlpha=.22
+    c.drawImage(g.canvas,x,z)
     c.restore()
   }
   // Sample the sky only where the reflected ray missed the quay and all

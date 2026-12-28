@@ -1,4 +1,4 @@
-import {density,type PoseSlices,glow} from '../model'
+import {type PoseSlices,glow} from '../model'
 import {type Picture,tint as rgba} from './project'
 
 const ink=rgba(8,13,37)
@@ -36,9 +36,9 @@ function resolve(w:number,start:number,end:number,pixels:Uint32Array,depth:Float
 }
 
 export type Portrait=Picture & {headX:number;headY:number}
-export function projectPose({pieces,head,foot}:PoseSlices,angle:number,zoom:number,tilt=.30):Portrait{
+export function projectPose({pieces,head,foot,rate}:PoseSlices,angle:number,zoom:number,tilt=.30):Portrait{
   const vertical=Math.sqrt(1-tilt*tilt)
-  const cos=Math.cos(angle),sin=Math.sin(angle),unit=zoom/density
+  const cos=Math.cos(angle),sin=Math.sin(angle),unit=zoom/rate
   const transform=(x:number,y:number,z:number)=>{
     const q=z*cos-x*sin
     return [cos*x+sin*z,q*tilt-y*vertical,q*vertical+y*tilt]
@@ -51,7 +51,7 @@ export function projectPose({pieces,head,foot}:PoseSlices,angle:number,zoom:numb
     const {joint,shell}=piece
     const {surfaces,cx,cy,cz,rx,ry,rz}=shell
     const o=transform(...joint.origin),a=transform(...piece.a),v=transform(...piece.v),u=transform(...piece.u)
-    const onHead=joint.headOrigin===head.origin
+    const onHead=tilt>=0&&joint.headOrigin===head.origin
     batches.push({o,a,v,u,surfaces,onHead})
     const center=(k:number)=>o[k]+a[k]*cx+v[k]*cy+u[k]*cz
     const extent=(k:number)=>Math.abs(a[k])*rx+Math.abs(v[k])*ry+Math.abs(u[k])*rz
@@ -70,12 +70,17 @@ export function projectPose({pieces,head,foot}:PoseSlices,angle:number,zoom:numb
   const headX=Math.round(hx),headY=Math.round(hy)
   const ground=foot*vertical*zoom-top
   const startRow=Math.max(0,Math.floor(headTop+ground)-3),endRow=Math.min(h,Math.ceil(headBottom+ground)+4)
-  prepare(w*endRow*4)
+  // Reflections already pass through a broken, reduced-opacity water mask.
+  // Keep the full size, but reserve four-sample coverage for the direct view.
+  if(startRow<endRow)prepare(w*endRow*4)
   for(const {surfaces,o,a,v,u,onHead} of batches){
     const step=onHead?unit*2:unit,radius=step*.79
     const ox=onHead?(o[0]*zoom-left+headX-hx)*2+.5:o[0]*zoom-left
     const oy=onHead?(o[1]*zoom+ground+headY-hy)*2+.5:o[1]*zoom+ground
     const oz=(o[2]-foot*tilt)*zoom
+    const ax=step*a[0],ay=step*a[1],az=unit*a[2]
+    const vx=step*v[0],vy=step*v[1],vz=unit*v[2]
+    const ux=step*u[0],uy=step*u[1],uz=unit*u[2]
     for(const {nx,ny,nz,data,col} of surfaces){
       const facing=a[2]*nx+v[2]*ny+u[2]*nz
       if(facing<-.68)continue
@@ -89,10 +94,23 @@ export function projectPose({pieces,head,foot}:PoseSlices,angle:number,zoom:numb
       const face=hot?32:yy<-.7?16:8
       for(let i=0;i<data.length;i+=3){
         const x=data[i],y=data[i+1],z=data[i+2]
-        const px=ox+step*(a[0]*x+v[0]*y+u[0]*z)
-        const py=oy+step*(a[1]*x+v[1]*y+u[1]*z)
-        const pz=oz+unit*(a[2]*x+v[2]*y+u[2]*z)
+        const px=ox+(ax*x+vx*y+ux*z)
+        const py=oy+(ay*x+vy*y+uy*z)
+        const pz=oz+(az*x+vz*y+uz*z)
         const end=px+radius,start=Math.ceil(px-radius)
+        // At play scale the footprint fits in at most two columns.
+        if(!onHead&&radius>=.5&&radius<1){
+          const row=Math.ceil(py-radius)
+          let n=row*w+start
+          if(depth[n]<pz){depth[n]=pz;pixels[n]=color;faces[n]=face}
+          if(start+1<=end&&depth[n+1]<pz){depth[n+1]=pz;pixels[n+1]=color;faces[n+1]=face}
+          if(row+1<=py+radius){
+            n+=w
+            if(depth[n]<pz){depth[n]=pz;pixels[n]=color;faces[n]=face}
+            if(start+1<=end&&depth[n+1]<pz){depth[n+1]=pz;pixels[n+1]=color;faces[n+1]=face}
+          }
+          continue
+        }
         if(!onHead){
           for(let j=Math.ceil(py-radius);j<=py+radius;j++)for(let k=start;k<=end;k++){
             const n=j*w+k

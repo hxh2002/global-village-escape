@@ -7,11 +7,13 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080e22;color:#fffbe0;font:15px system-ui,sans-serif}
 main{max-width:900px;margin:auto;padding:18px 12px}h1{font-size:20px;letter-spacing:.07em;margin:0 0 14px}
-small{color:#74ddcf;font-size:14px}nav,footer{display:flex;gap:7px;flex-wrap:wrap}
+small{color:#74ddcf;font-size:14px}nav,footer,section{display:flex;gap:7px;flex-wrap:wrap}
 button{font:bold 15px system-ui;cursor:pointer;min-height:42px;flex:1;padding:4px 8px;white-space:nowrap;color:inherit;background:#1c2d52;border:2px solid #426389;box-shadow:0 3px #060918}
 button[aria-pressed=true]{background:#ffd452;color:#101332;border-color:#ffe292}
-button:hover{border-color:#87f8df}canvas{display:block;width:100%;height:min(62vh,610px);margin:14px 0;image-rendering:pixelated;outline:2px solid #344c74}
-p{color:#c8d7e8;line-height:1.7;margin:12px 0}input{width:100%;accent-color:#5af8d5;margin:0 0 10px}
+button:hover{border-color:#87f8df}canvas{display:block;width:100%;height:min(54vh,542px);margin:14px 0;image-rendering:pixelated;outline:2px solid #344c74}
+section{margin-top:12px}section button{font-size:14px;padding:3px 6px}.inspect{display:flex;align-items:center;gap:10px;margin-top:12px}.inspect button{flex:0 0 auto}#pace{color:#74ddcf;font-size:14px}p{color:#c8d7e8;line-height:1.7;margin:12px 0}input{width:100%;accent-color:#5af8d5;margin:0 0 10px}
+@media(max-width:740px){nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:480px){main{padding-top:9px}nav,footer,section{gap:5px}button,section button{font-size:13px;padding:4px 5px}#pace{font-size:13px}h1{margin-bottom:10px}}
 </style>
 </head>
 <body>
@@ -21,6 +23,10 @@ p{color:#c8d7e8;line-height:1.7;margin:12px 0}input{width:100%;accent-color:#5af
 <canvas aria-label="地图夜景"></canvas>
 <input type="range" min="0" max="1000" value="0" aria-label="沿路线移动">
 <footer><button id="left">↶ 左转</button><button id="pause">暂停</button><button id="right">右转 ↷</button><button id="sound" aria-pressed="false">开启声音</button></footer>
+<section aria-label="步态">
+<button>逃生者步行</button><button>逃生者疾跑</button><button>监护者</button>
+</section>
+<div class="inspect"><button id="slow" aria-pressed="false">慢镜近看</button><span id="pace" aria-live="polite"></span></div>
 <p></p>
 </main>
 <script src="./night-light.js"></script>

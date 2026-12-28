@@ -291,7 +291,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.close()
     # Both routes use public buttons only. A warning gives the civilian AI
     # time to stop before a scan. Two evacuees are a draw, four a win.
-    for seed,expected,outcome in [(13,'势均力敌','draw'),(4,'逃离成功','escaped')]:
+    for seed,expected,outcome in [(13,'势均力敌','draw'),(1,'逃离成功','escaped')]:
         p=setup(390,844,clock+";Date.now=()=>"+str(seed))
         actions=p.evaluate("""() => {
             const button=id=>document.getElementById(id), tap=id=>{

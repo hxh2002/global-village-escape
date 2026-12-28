@@ -1,3 +1,6 @@
+import {gaitFrame} from '../../core/Gait'
+import {footing} from './footing'
+import {portraitFrame} from './portrait'
 import type {Station} from '../station'
 import type {Unit,GameEvent} from '../../core/GameLogic'
 import {BLOCKS,hasLineOfSight} from '../../world/MapData'
@@ -13,7 +16,7 @@ import {elevation} from '../../world/Levels'
 import {type Ctx,viewport,rect,star,label,ink,gold,mint,white,oval} from './pixel'
 import {Landscape} from './landscape'
 import {at,Camera,sx,sy,basis} from './projection'
-import {Atmosphere,pool,shade} from './lighting'
+import {Atmosphere,CastShadow,pool,shade} from './lighting'
 
 const danger='#ff5673'
 export function bar(c:Ctx,x:number,y:number,w:number,value:number,color:string){
@@ -32,12 +35,13 @@ export class StationView{
   readonly scene=new Landscape()
   readonly camera=new Camera()
   private atmosphere=new Atmosphere()
+  private shadow=new CastShadow()
   private gesture:{start:number;pose:'scan'|'lock'}|null=null
   private hand:{pose:'scoop'|'throw';start:number}|null=null
   private pulse=0
   private ring:{x:number;z:number;r:number;age:number}|null=null
   private hasActed=false
-  private motion=new Map<string,{pose:Pose;phase:number;yaw:number;time:number;stride:number}>()
+  private motion=new Map<string,{pose:Pose;phase:number;yaw:number;time:number}>()
   constructor(private match:Station){}
   update(dt:number){
     const {me,state}=this.match
@@ -60,7 +64,7 @@ export class StationView{
   private figure(c:Ctx,u:Unit,t:number,after:(()=>void)[]){
     const x=sx(u.x,u.z),y=sy(u.x,u.z,elevation(u.x,u.z)),stage=this.scene.stage,me=u.isLocal,bad=u.role==='custodian'
     const key=this.scene.key(u),id=bad?this.match.boss:u.charIndex===this.match.pilot%4?this.match.pilot:u.charIndex
-    const walking=u.speedNow>.18,swing=this.scene.swing(u.id,t),carry=u.state==='carried'
+    const walking=!!u.gait,swing=this.scene.swing(u.id,t),carry=u.state==='carried'
     const gesture=bad&&this.gesture&&t-this.gesture.start<.55?this.gesture:null
     const hand=me&&this.hand&&t-this.hand.start<.36?this.hand:null
     const action=u.action
@@ -76,24 +80,28 @@ export class StationView{
     // travel speed, while one-shots follow the simulation's actual timer.
     const yaw=(me&&!this.hasActed&&!bad?0:u.rot)+(u.cornerLook??0)
     let m=this.motion.get(u.id)
-    if(!m){m={pose,phase:0,yaw,time:t,stride:0};this.motion.set(u.id,m)}
+    if(!m){m={pose,phase:0,yaw,time:t};this.motion.set(u.id,m)}
     const dt=Math.min(.1,Math.max(0,t-m.time))
     m.time=t
     const delta=yaw-m.yaw
     m.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*23))
-    const stride=pose==='walk'||pose==='run'||pose==='injured'||pose==='carry'
+    const gait=u.gait
     if(m.pose!==pose){m.phase=0;m.pose=pose}
-    m.stride+=dt*Math.min(19,u.speedNow*(bad?2.65:3.38))
     m.phase+=dt*(pose==='idle'?2.8:7)
     const frame=pose==='swing'?(1-swing)*3:pose==='vault'?u.vault*3:
       hand&&pose===hand.pose?Math.min(3,(t-hand.start)*8.33):
       gesture&&pose===gesture.pose?Math.min(3,(t-gesture.start)*6):
-      stride?m.stride:m.phase
+      gait?gaitFrame(gait,pose==='carry'):pose==='carry'?0:m.phase
     const attack=1-swing
     const slash=swing>0?Math.max(0,Math.min(1,(attack-.52)*2.4)):0
     const theta=Math.atan2(basis.xz,basis.xx)+m.yaw+(swing>0?-.45*Math.sin(attack*Math.PI)+slash*.62:0)
-    const p=puppet(id,bad,theta+(carry?Math.PI/2:0),frame,pose)
-    const rise=57.6*u.vault*(1-u.vault)+(carry?15:0)+(stride?Math.sin(m.stride*Math.PI/2)*.58:0)
+    // Upper-body gestures can play without stealing a step. Moving
+    // figures use the current sub-frame, including both planted soles.
+    const image=(below=false)=>gait?
+      portraitFrame(id,bad,theta,frame,pose,false,1,below,footing(gait,theta,bad,below)):
+      puppet(id,bad,theta+(carry?Math.PI/2:0),frame,pose,false,1,below)
+    const p=image()
+    const rise=57.6*u.vault*(1-u.vault)+(carry?15:0)
     const rotX=Math.sin(u.rot),rotZ=Math.cos(u.rot)
     if(me){
       c.save()
@@ -110,11 +118,12 @@ export class StationView{
       const wet=nearStreet(u,4.5)
       if(river||wet){
         // Same joints and heading, viewed from below the reflecting plane.
-        const underside=puppet(id,bad,theta,frame,pose,false,1,true)
+        const underside=image(true)
         if(river)this.scene.canal.figure(underside,u.x,u.z,elevation(u.x,u.z)*12+rise)
         if(wet)wetPortrait(c,underside,u,this.atmosphere.particles?t:0,rise)
       }
-      shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
+      if(gait)this.shadow.draw(c,p,x,y,bad?52:41,key.x,key.y)
+      else shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }
     const shoulder=carry?12:0
     stage.figure(u.id,p,x+Math.cos(theta)*shoulder,y-rise-Math.sin(theta)*shoulder*.3,
@@ -201,6 +210,7 @@ export class StationView{
     }
     for(const a of s.tasks){
       const {x,y}=at(a),col=a.done?mint:a.lockedFor?danger:gold
+      if(x+dx< -18||x+dx>w+18||y+dy< -12||y+dy>h+40)continue
       if(a!==active&&this.scene.stage.covered(x,y-14,sy(a.x,a.z)+elevation(a.x,a.z)*12+22))continue
       if(range(a,m)>2){
         if(a.done)star(c,x,y-9,mint,4)
@@ -212,6 +222,7 @@ export class StationView{
     }
     for(const e of s.exits){
       const {x,y}=at(e),col=e.open?mint:e.powered?gold:'#a798ce'
+      if(x+dx< -24||x+dx>w+24||y+dy< -12||y+dy>h+56)continue
       if(range(e,m)>2){
         label(c,x,y-44,e.open?'撤离':e.powered?'拉闸':'出口',col)
         bar(c,x-14,y+4,28,e.progress,col)

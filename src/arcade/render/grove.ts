@@ -1,3 +1,4 @@
+import {cutOpacity} from './cutaway'
 import {breeze} from './climate'
 import type {Canal} from './water'
 import {dice,seedAt} from '../../engine/random'
@@ -113,7 +114,7 @@ export function grove(c:Ctx,stage:Stage,canal:Canal,actors:Point[],t:number,dust
       // depth. A tree behind the actor keeps its colour at close range.
       for(const who of targets){
         if(Math.abs(who.x-x)>46||Math.abs(who.y-y)>80)continue
-        if(coversActor(pic,who.x-x,who.y-y,who.depth-depth)){opacity=.25;break}
+        if(coversActor(pic,who.x-x,who.y-y,who.depth-depth)){opacity=cutOpacity;break}
       }
       if(dust&&p.kind!=='spruce'&&exposedAt(p.x+1,p.z-.4)==='grass'){
         const q=(t*.21+phase)%1

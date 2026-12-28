@@ -3,6 +3,7 @@ import {substation,inside} from '../../world/Levels'
 import {type Stack,pitch,wells,pumpFloor} from '../models'
 import {project,type Picture} from '../../engine/render'
 import {retained} from '../../engine/render'
+import {cutOpacity} from './cutaway'
 import {basis} from './projection'
 
 let floor:Stack|undefined
@@ -20,7 +21,7 @@ export function basement(exposed:boolean){
     const hole=inside(substation,x,z)||inside(wells[0],x,z)||inside(wells[1],x,z)
     if(!hole){
       front[n]=v
-      if(!exposed||!pic.pixels[n]||retained(pic.left+i,pic.top+j,.25)){
+      if(!exposed||!pic.pixels[n]||retained(pic.left+i,pic.top+j,cutOpacity)){
         pic.pixels[n]=0;pic.z[n]=v
       }
     }else{

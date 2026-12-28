@@ -16,7 +16,7 @@ import {type Ctx,viewport,white,gold,mint,rect,line,oval,star} from './pixel'
 import {pool} from './lighting'
 import {point,at,sx,sy,viewRay,basis} from './projection'
 import {cordonRadius} from '../../core/Quick'
-import {building,Cutaway} from './cutaway'
+import {building,Cutaway,cutOpacity} from './cutaway'
 import {sheets,lights,lamps,mount,rgb,fixture,fixtures,siteVariant} from '../models'
 import {type Stack,unfold} from '../models'
 import {Stage} from '../../engine/render'
@@ -249,7 +249,7 @@ export class Landscape{
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
       const powered=s.exits[0].powered,hue=powered?'#58fddc':frame.district?district.ink:warm
       if(!market)wetFixture(c,pole,'pole',+powered,rot)
-      this.stage.put(market?this.market.post(powered,rot):prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
+      this.stage.put(market?this.market.post(powered,rot):prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?cutOpacity:1)
       if(p.z>22&&basis.xx>0){
         this.canal.stamp(market?this.market.postShape(powered):fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
       }

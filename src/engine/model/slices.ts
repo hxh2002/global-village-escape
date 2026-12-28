@@ -8,8 +8,8 @@ type Shell={surfaces:Surface[];cx:number;cy:number;cz:number;rx:number;ry:number
 const bank=new Map<string,Shell>()
 const scratch=new Uint32Array(96**3)
 
-function slices(id:string,brushes:Brush[]){
-  const key=id+'|'+brushes.map(b=>[b.material,b.x,b.y,b.z,b.u,b.v,b.w].join()).join('|')
+function slices(id:string,brushes:Brush[],density:number){
+  const key=id+'@'+density+'|'+brushes.map(b=>[b.material,b.x,b.y,b.z,b.u,b.v,b.w].join()).join('|')
   const old=bank.get(key)
   if(old){bank.delete(key);bank.set(key,old);return old}
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
@@ -55,27 +55,27 @@ function slices(id:string,brushes:Brush[]){
     surfaces.push({data:new Int16Array(values),col:code>>>5,nx:normal%3-1,
       ny:Math.floor(normal/3)%3-1,nz:Math.floor(normal/9)-1})
   })
-  if(bank.size>=420)bank.delete(bank.keys().next().value!)
+  if(bank.size>=640)bank.delete(bank.keys().next().value!)
   const shell={surfaces,cx:(x0+x1)/2,cy:(y0+y1)/2,cz:(z0+z1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,rz:(z1-z0)/2}
   bank.set(key,shell)
   return shell
 }
 
-export function samplePose(namespace:string,parts:Parts,head:Joint){
+export function samplePose(namespace:string,parts:Parts,head:Joint,support?:number,rate:1|2=density){
   const pieces=[]
-  let foot=Infinity
+  let foot=support??Infinity
   for(const [joint,brushes] of parts){
-    const shell=slices(namespace,brushes)
+    const shell=slices(namespace,brushes,rate)
     const a=joint.point(1,0,0,0),v=joint.point(0,1,0,0),u=joint.point(0,0,1,0)
     pieces.push({joint,shell,a,v,u})
     // Use the actual lowest voxel for ground support. Skip entire pieces
     // whose lower bound cannot reach the ground.
     const {cx,cy,cz,rx,ry,rz,surfaces}=shell,y=joint.origin[1]
     const bottom=y+a[1]*cx+v[1]*cy+u[1]*cz-Math.abs(a[1])*rx-Math.abs(v[1])*ry-Math.abs(u[1])*rz
-    if(bottom<foot)for(const {data} of surfaces)for(let i=0;i<data.length;i+=3)
-      foot=Math.min(foot,y+(data[i]*a[1]+data[i+1]*v[1]+data[i+2]*u[1])/density)
+    if(support===undefined&&bottom<foot)for(const {data} of surfaces)for(let i=0;i<data.length;i+=3)
+      foot=Math.min(foot,y+(data[i]*a[1]+data[i+1]*v[1]+data[i+2]*u[1])/rate)
   }
-  return {pieces,head,foot}
+  return {pieces,head,foot,rate}
 }
 
 export type PoseSlices=ReturnType<typeof samplePose>

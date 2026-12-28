@@ -1,4 +1,4 @@
-import {dress} from './animation'
+import {dress,type FootPair} from './animation'
 import {Joint} from '../../engine/model'
 import {glow} from '../../engine/model'
 import type {Pose} from './actors'
@@ -23,9 +23,9 @@ function lamp(p:Joint,z:number,col:number){
   p.ball(0,0,z,5.7,5.73,4.4,black).ball(0,0,z+2.5,5.3,5.3,3.3,brass)
     .ball(0,0,z+4.5,4.2,4.2,2.7,col).ball(-1,1,z+6.3,2.45,2.3,1.6,0xfff3d7+glow)
 }
-export function guardian(root:Joint,id:number,frame:number,pose:Pose,rig:Parameters<typeof dress>[1]){
+export function guardian(root:Joint,id:number,frame:number,pose:Pose,rig:Parameters<typeof dress>[1],feet?:FootPair){
   const [base,coat,trim,metal,pilot]=uniforms[id],lit=pilot+glow
-  const j=dress(root,rig,pose,frame,[0,base,coat,trim,metal,lit,black,paper,brass,base,iron])
+  const j=dress(root,rig,pose,frame,[0,base,coat,trim,metal,lit,black,paper,brass,base,iron],feet)
   const wave=Math.sin(frame*Math.PI/2),strike=pose==='swing',active=strike||pose==='scan'||pose==='lock'
   const h=j.head.joint(0,8,0,-.09,.06*wave).asHead(),body=j.torso
   const hand=(side:number)=>(side<0?j.elbowL:j.elbowR).joint(side*2,-7,1)

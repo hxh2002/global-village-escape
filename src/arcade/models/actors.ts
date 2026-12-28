@@ -1,4 +1,4 @@
-import {dress} from './animation'
+import {dress,type FootPair} from './animation'
 import {Stack,rgb,glow} from '../../engine/model'
 import rigs from './rigs.json'
 import {Joint,Sculpture,type BoneLine} from '../../engine/model'
@@ -115,12 +115,12 @@ export function model(id:number,boss:boolean,pose:Pose='idle',frame=0,bones?:Bon
   poseModel(root,id,boss,pose,frame)
   return settle(stack,bones)
 }
-export function poseModel(root:Joint,id:number,boss:boolean,pose:Pose,frame:number){
-  if(boss)return guardian(root,id,frame,pose,rigs[4])
+export function poseModel(root:Joint,id:number,boss:boolean,pose:Pose,frame:number,feet?:FootPair){
+  if(boss)return guardian(root,id,frame,pose,rigs[4],feet)
   const [dark,hair,rim,coat,hem,trim]=suits[id].map(rgb)
   const skin=id===5?hair:id===3?0xf1aa79:0xffcf95
   const palette=[0,coat,hem,trim,0x273361,skin,ink,ivory,gold,0x8a3746,0x264073]
-  const j=dress(root,rigs[[0,1,2,3,1,2][id]],pose,frame,palette)
+  const j=dress(root,rigs[[0,1,2,3,1,2][id]],pose,frame,palette,feet)
   const prone=pose==='down',carried=pose==='carried',wave=Math.sin(frame*Math.PI/2)
   j.torso.ball(0,9.3,0,7.38,2.8,5.18,trim)
     .box(0,6.1,4,3.2,6,1.26,ivory).ball(0,8.2,5,1.65,1.8,1.24,gold)

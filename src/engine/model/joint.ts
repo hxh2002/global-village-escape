@@ -145,9 +145,12 @@ export class Joint{
       return (u-t*a)**2+(v-t*b)**2+(w-t*c)**2<=r*r?col:0
     })
   }
-  attach(part:Part,paint:number[]){
+  attach(part:Part,paint:number[],minY=-Infinity,maxY=Infinity){
     const {lo,hi,w,d,data}=volume(part),h=hi[1]-lo[1]+1
-    this.scan('a'+[part.name,paint],lo[0]+(w-1)/2,lo[1]+(h-1)/2,lo[2]+(d-1)/2,w/2,h/2,d/2,
-      (a,b,c)=>paint[data[Math.floor(a+w/2)+w*(Math.floor(c+d/2)+d*Math.floor(b+h/2))]])
+    const first=Math.max(lo[1],minY),last=Math.min(lo[1]+h-1,maxY)
+    if(last<first)return
+    const count=last-first+1
+    this.scan('a'+[part.name,paint,first,last],lo[0]+(w-1)/2,first+(count-1)/2,lo[2]+(d-1)/2,w/2,count/2,d/2,
+      (a,b,c)=>paint[data[Math.floor(a+w/2)+w*(Math.floor(c+d/2)+d*(first-lo[1]+Math.floor(b+count/2)))]])
   }
 }

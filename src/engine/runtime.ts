@@ -12,7 +12,10 @@ export class FixedStep{
     this.last=now
     if(!tick){this.remainder=0;return dt}
     this.remainder+=dt
-    while(this.remainder+1e-10>=this.step){
+    // A 60 Hz clock often delivers alternating 16.6 and 16.7 ms stamps.
+    // Borrow only the rounding error and repay it on the next callback.
+    const tolerance=Math.min(.00025,this.step*.02)
+    while(this.remainder+tolerance>=this.step){
       this.remainder-=this.step
       if(tick(this.step)===false){this.remainder=0;break}
     }

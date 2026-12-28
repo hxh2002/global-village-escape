@@ -20,6 +20,7 @@ export function building(b:Part):object{
   return b
 }
 
+export const cutOpacity=2/16
 export class Cutaway{
   private hold=-1
   opacity=1
@@ -27,7 +28,7 @@ export class Cutaway{
   update(subjects:Subject[],t:number,dt:number){
     const hit=this.parts.some(p=>subjects.some(s=>obstructs(p,s,viewRay,this.hold>t)))
     if(hit)this.hold=t+.18
-    const target=this.hold>t?.25:1
+    const target=this.hold>t?cutOpacity:1
     this.opacity=dt?this.opacity+(target-this.opacity)*(1-Math.exp(-dt*22)):target
   }
 }
