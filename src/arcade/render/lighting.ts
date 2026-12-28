@@ -66,7 +66,7 @@ export function lit(img:HTMLCanvasElement,amber:number,reverse=false){
 }
 
 export class Atmosphere{
-  private reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  readonly reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private cost=0
   private count=0
   private lean=false

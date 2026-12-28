@@ -10,7 +10,7 @@
 
 - 源码接入可复制整个 `src/engine/` 目录，使用项目已有的 TypeScript 构建器。可从 `tools/engine-lab.ts` 开始，把自己的关卡留在引擎目录以外。
 - 模块接入可复制 `output/engine/index.js`、同级声明文件及声明子目录。通过 ESM 导入 `index.js`。这是供构建器或支持模块的网页使用的入口。小工具交付沿用现有 IIFE 经典脚本构建。
-- 在本项目中执行 `npm run build:lighting` 后打开 `output/preview/night-light.html`，试听真实车站的五条路线。执行 `npm run build:voxels` 可检查角色动作与建筑切片。
+- 在本项目中执行 `npm run build:lighting` 后打开 `output/preview/night-light.html`，试听真实车站的六条路线。执行 `npm run build:voxels` 可检查角色动作与建筑切片。
 
 ## 模块归属
 
@@ -67,7 +67,7 @@ draw(.35)
 2. `Projection.point` 返回投影点，`depth` 返回同一位置的深度，越大越近。`unproject` 按可见深度还原表面。屏幕纵坐标等于地面投影减抬升量，深度等于地面投影加抬升量。转镜时移动方向、声像和笔触一起使用当前投影。
 3. `SurfaceMap.paint` 按从底到顶的顺序覆盖矩形。相交区域后画者优先。`at` 负责点查询，`regions` 给出按材质拆开的互不重叠矩形。材质值可为 `null`，表示禁止承接此类效果。地图重建后重新取得矩形列表。
 4. 车站保留两套查询。`materialAt` 描述脚下实际材料，`exposedAt` 排除顶棚、障碍、室内与非平面楼梯。脚步声、植被、地面反射、雨滴、落脚和树影共用这两套判定。切掉屋顶的显示点不会改变天气和声音的遮挡。
-5. 整片特效进入 `save → view.plane → clipReceiver → 绘制 → restore`。半径传入能包住全部笔触的米数，包括移动幅度。未通过裁切也要恢复画布。水面先于高岸绘制，倒影保持竖直，截断倒影的水纹随地图旋转。
+5. 整片特效进入 `save → view.plane → clipReceiver → 绘制 → restore`。半径传入能包住全部笔触的米数，包括移动幅度。未通过裁切也要恢复画布。车站的河面在场景体素合成前按岸沿裁切。对高度为 `Y` 的点，保留其世界坐标 `X、Z`，将高度改为 `2 * waterLevel - Y` 后重新投影。镜像体素覆盖的区间为 `[-y-1, -y]`。在水下单独比较深度，最后叠加局部水纹。
 
 ### 建模
 

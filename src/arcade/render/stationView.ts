@@ -9,6 +9,7 @@ import type {Pose} from '../models'
 import {puppet} from './puppets'
 import {texture} from '../../engine/render'
 import {elevation} from '../../world/Levels'
+import {exposedAt,reflective} from '../surface'
 import {type Ctx,viewport,rect,star,label,ink,gold,mint,white,oval} from './pixel'
 import {Landscape} from './landscape'
 import {at,Camera,sx,sy,basis} from './projection'
@@ -98,7 +99,15 @@ export class StationView{
     }
     const z=sy(u.x,u.z)+12*elevation(u.x,u.z)
     if(!carry){
-      if(this.atmosphere.particles)this.scene.reflect(c,p,u,t)
+      const m=exposedAt(u.x,u.z)
+      const river=u.z>24&&this.scene.canal.active&&basis.xx>0
+      const wet=this.atmosphere.particles&&m&&m!=='water'&&reflective(m)
+      if(river||wet){
+        // Same joints and heading, viewed from below the reflecting plane.
+        const underside=puppet(id,bad,theta,frame,pose,false,1,true)
+        if(river)this.scene.canal.figure(underside,u.x,u.z,elevation(u.x,u.z)*12+rise)
+        if(wet)this.scene.reflect(c,underside,u,t,rise,m)
+      }
       shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }
     const shoulder=carry?12:0
@@ -156,7 +165,7 @@ export class StationView{
     const subjects=actors.map(u=>({x:u.x,z:u.z}))
     if(m.hidden)subjects.push(m)
     if(target&&range(m,target.site)<13)subjects.push(target.site)
-    const frame={x:dx,y:dy,t,dt,dust:this.atmosphere.particles,eye:m,guard:m.role==='custodian',rotating:this.camera.moving,boss:this.match.boss}
+    const frame={x:dx,y:dy,t,dt,waterTime:this.atmosphere.reduced?0:t,dust:this.atmosphere.particles,eye:m,guard:m.role==='custodian',rotating:this.camera.moving,boss:this.match.boss}
     this.scene.fog.field.update(dt,m)
     this.scene.begin(c,frame,s,subjects)
     if(this.ring){

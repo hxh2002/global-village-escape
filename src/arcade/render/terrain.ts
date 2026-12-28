@@ -1,13 +1,9 @@
-import {clipReceiver,tint} from '../../engine/render'
-import {rain} from './weather'
+import {clipReceiver,tint,texture,type Stage} from '../../engine/render'
 import {PLATFORM,RAIL_Z,ROADS} from '../../world/MapData'
 import {elevation,rooms,stairs,type Rect} from '../../world/Levels'
 import {projectionLength} from '../../world/WindowLight'
 import {basement} from './stairwell'
-import {texture} from '../../engine/render'
-import type {Stage} from '../../engine/render'
-import {reflection} from './reflections'
-import {workshop,receivers,acceptsPatch,exposedAt,reflective,lampReaches} from '../surface'
+import {waterLevel,workshop,receivers,acceptsPatch,exposedAt,reflective,lampReaches} from '../surface'
 import {type Ctx,viewport,ink,gold,layer,rect,line,oval,paint} from './pixel'
 import {poly,pool,type XY} from './lighting'
 import {beyond} from './outskirts'
@@ -15,7 +11,6 @@ import {basis,point,plane} from './projection'
 import {dice} from '../../engine/random'
 import {sheets,lights,lamps} from '../models'
 
-const water='#0e2447'
 function slab(c:Ctx,b:Rect,y:number,base:number,top:string,front:string,side:string){
   const {x0,x1,z0,z1}=b
   const z=basis.yz>0?z1:z0,x=basis.yx>0?x1:x0
@@ -158,6 +153,20 @@ function ground(){
     rect(c,x-w*.4,y-h+3,w*.6,1,'#a1efff70')
     rect(c,x+1,y+1,w*.9,1,'#688db369')
   }
+  // Low, irregular patches of reflected sky in the wheel ruts. Vary
+  // the ends independently and leave unbroken paving between showers.
+  for(let i=0;i<115;i++){
+    const horizontal=i%2===0
+    const x=horizontal?brush(1260)-630:brush(55)-28,y=horizontal?brush(54)-27:brush(815)-374
+    const width=6+brush(18),rows=3+brush(5)
+    for(let j=0;j<rows;j++){
+      const len=width-Math.abs(j-rows*.5)*2+brush(4)
+      if(len<=1)continue
+      const left=x-len*.5+brush(5)
+      rect(c,left,y+j,len,1,j===0?'#a2d4f485':j===1?'#5581aeaa':'#172c4e86')
+      if(brush(3)===0)rect(c,left+2,y+j,len*.47,1,'#91bfee70')
+    }
+  }
   for(let x=-580;x<608;x+=109){
     rect(c,x,30,15,8,'#14203b')
     for(let j=0;j<5;j++)rect(c,x+j*3,31,1,7,'#587198')
@@ -212,17 +221,33 @@ function ground(){
   return c.canvas
 }
 
-function canal(){
-  const c=layer(252,197),rand=dice(134)
-  rect(c,0,0,252,197,water)
-  for(let j=0;j<190;j++){
-    const u=rand(252),v=rand(197)
-    rect(c,u,v,4+rand(23),1+rand(3),j%2?'#143457':'#0d2142')
-    rect(c,u+3,v,1+rand(10),1,j%5?'#1d4563':'#3380a3')
+// Cold mortar, wet brick faces and weep holes below the safety rail.
+function quay(){
+  const c=layer(1280,17),random=dice(119)
+  rect(c,0,0,1280,17,'#0d1936')
+  for(let row=0;row<3;row++){
+    const y=1+row*5
+    for(let x=row%2?-8:0;x<1280;x+=16){
+      const shade=random(3)
+      rect(c,x,y,15,4,['#213959','#284165','#26385a'][shade])
+      rect(c,x+1,y,random(11)+3,1,'#436183')
+      rect(c,x+random(7),y+3,random(7)+2,1,'#162945')
+      if(!random(4))rect(c,x+2,y+1,2,5,'#101e3b88')
+    }
   }
-  return c.canvas
+  for(let x=0;x<1280;x+=80){
+    rect(c,x-3,0,7,16,'#101e39')
+    rect(c,x-2,1,4,13,'#273b56')
+    rect(c,x-1,2,2,2,'#7487a1')
+    if(x%160===0)pool(c,x,0,24,18,'#ff914066')
+    else rect(c,x-2,7,5,4,'#081732')
+  }
+  rect(c,0,12,1280,5,'#06102c80')
+  // Read back just this static 1280 x 17 tile once. The water samples
+  // the very same bricks and drains, including the light at each post.
+  const pixels=new Uint32Array(c.getImageData(0,0,1280,17).data.buffer)
+  return {canvas:c.canvas,pixels}
 }
-
 
 function floor(c:Ctx,b:typeof rooms[number]){
   const y=b.level
@@ -239,31 +264,26 @@ function floor(c:Ctx,b:typeof rooms[number]){
     }
   }
 }
-let pavement:HTMLCanvasElement,river:CanvasPattern
+let pavement:HTMLCanvasElement,wall:ReturnType<typeof quay>
 const storeys=rooms.map(room=>({room,angle:Infinity,ctx:undefined as Ctx|undefined}))
 export function prepareGround(){
-  if(!pavement){pavement=ground();river=pavement.getContext('2d')!.createPattern(canal(),'repeat')!}
+  if(!pavement){pavement=ground();wall=quay()}
 }
-export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,t:number,rotating:boolean,underground:boolean,powered:boolean,
-  visible:(x:number,y:number,r:number)=>boolean,dust:boolean){
+export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,rotating:boolean,underground:boolean,powered:boolean,
+  visible:(x:number,y:number,r:number)=>boolean){
   prepareGround()
   const {width:w,height:h}=viewport(c)
   c.translate(dx,dy)
-  c.save();plane(c,0,1.4*12)
-  c.fillStyle=river;c.fillRect(-2200,-2200,4400,4400)
-  for(let j=0;j<112;j++){
-    const x=(j*137)%1850-920,y=470+(j*79)%510
-    const phase=j+(dust?t*1.6:0),wave=Math.sin(phase)
-    const u=x+wave*3
-    rect(c,u,y,5+3*wave,1,wave>.6?'#73b6cc':'#34658b')
-    if(wave>.15)rect(c,u-2,y+2,3,1,'#5290aa')
-  }
-  c.restore()
-  if(dust)rain(c,t,powered,true,visible)
-  for(let i=-40;i<40;i+=10)if(visible(...point(i,29),72))reflection(c,i,29.55,dust?t:0,'#ffb669',i,10)
+  rect(c,-dx,-dy,w,h,'#10283e')
   beyond(c)
   const coast={x0:-40,x1:40,z0:-29,z1:29}
   slab(c,coast,0,-1.45,'#15394e','#183256','#132645')
+  if(basis.xx>0){
+    c.save()
+    c.transform(basis.xx/16,basis.yx/16,0,-waterLevel*12/17,...point(-40,29))
+    paint(c,wall.canvas,0,0)
+    c.restore()
+  }
   c.save()
   plane(c)
   paint(c,pavement,-640,-464)
@@ -294,4 +314,5 @@ export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,t:number,rotating:
     }
     paint(c,s.ctx.canvas,x-215,y-174)
   }
+  return wall.pixels
 }

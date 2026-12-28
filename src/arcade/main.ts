@@ -42,7 +42,9 @@ function resize(){
   const k=chase?Math.min(box.width/263,box.height/280):run?Math.min(box.width/262,box.height/308):Math.min(box.width/240,box.height/306)
   const scale=Math.max(.75,k,innerHeight/840,innerWidth/1080)
   const w=Math.round(innerWidth/scale)*detail,h=Math.round(innerHeight/scale)*detail
-  const track=Math.floor((box.top+box.height*(run ? .77 : .67))/scale)
+  // Leave a strip of open water above the menu on tall phones.
+  const waterSpace=Math.min(.116,Math.max(0,(box.height/box.width-1.36)*.16))
+  const track=Math.floor((box.top+box.height*(run ? .77 : .67-waterSpace))/scale)
   ui.classList.toggle('short',box.height<600)
   top=Math.round((box.top+Math.max(44+box.height*.046,box.height*.12))/scale)
   if(canvas.width!==w||canvas.height!==h||floor!==track||!city||!chase&&!city.fits(w/detail,h/detail,track)){

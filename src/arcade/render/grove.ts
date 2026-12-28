@@ -1,3 +1,4 @@
+import type {Canal} from './water'
 import {dice,seedAt} from '../../engine/random'
 import {project,clipReceiver,type Picture,type Stage} from '../../engine/render'
 import {type Stack,type Species,treeModel,distantSpruce,treeSeed,species} from '../models'
@@ -81,7 +82,7 @@ export function coversActor(pic:Picture,dx:number,dy:number,dz:number){
 }
 const land=(['grass','cobble','gravel','concrete'] as const).reduce(
   (all,m)=>all.concat(receivers(m)),[] as ReturnType<typeof receivers>)
-export function grove(c:Ctx,stage:Stage,actors:Point[],t:number,dust:boolean,visible:(u:number,v:number,r:number)=>boolean){
+export function grove(c:Ctx,stage:Stage,canal:Canal,actors:Point[],t:number,dust:boolean,visible:(u:number,v:number,r:number)=>boolean){
   const targets=actors.map(p=>({...at(p),depth:basis.depth(p.x,p.z,elevation(p.x,p.z))}))
   for(const p of trees){
     const {x,y}=at(p)
@@ -113,6 +114,7 @@ export function grove(c:Ctx,stage:Stage,actors:Point[],t:number,dust:boolean,vis
         rect(c,x+Math.sin(9*q+phase)*8+q*16,y-34+q*32,2,1,'#'+color.toString(16))
       }
     }
+    if(p.z>=25&&!p.far)canal.stamp(tree.model,p.x,p.z,p.size,0,0,sway)
     stage.put(pic,x,y,depth,opacity,sway)
   }
 }

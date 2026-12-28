@@ -1,6 +1,6 @@
 import {plane} from './projection'
 import {lamps} from '../models'
-import {exposedAt,reflective,acceptsPatch,lampReaches} from '../surface'
+import {waterLevel,exposedAt,reflective,acceptsPatch,lampReaches} from '../surface'
 import {dice} from '../../engine/random'
 import {type Ctx,rect} from './pixel'
 import {sx,sy} from './projection'
@@ -15,7 +15,13 @@ function sites(){
     if(!m)continue
     const warm=lamps.some(l=>(x-l.x)**2+(z-l.z)**2<6&&lampReaches(l,x,z))
     const wet=reflective(m)&&acceptsPatch(m,x,z,.4)
-    rows.push({x,z,y:m==='water'?-1.4:0,wet,phase:rand(100)*.01,rate:1.13+rand(62)*.01,warm})
+    rows.push({x,z,y:m==='water'?waterLevel:0,wet,phase:rand(100)*.01,rate:1.13+rand(62)*.01,warm})
+  }
+  // Continue the rain beyond the walkable atlas without changing any
+  // of the existing on-land sites or the random stream used by gameplay.
+  for(let i=-54;i<54;i+=3.6)for(let j=34;j<62;j+=3.6){
+    rows.push({x:i+rand(360)*.01,z:j+rand(360)*.01,y:waterLevel,wet:true,
+      phase:rand(100)*.01,rate:.75+rand(46)*.01,warm:false})
   }
   return rows
 }
@@ -24,7 +30,7 @@ export function rain(c:Ctx,t:number,powered:boolean,water:boolean,visible:(x:num
   if(!drops)drops=sites()
   const drift=sx(1.32,-.4),fall=96-sy(1.32,-.4)
   for(const d of drops){
-    if((d.z>29)!==water)continue
+    if((d.y===waterLevel)!==water)continue
     const x=sx(d.x,d.z),y=sy(d.x,d.z,d.y)
     if(!visible(x,y-42,60))continue
     const q=(t*d.rate+d.phase)%1
@@ -38,7 +44,19 @@ export function rain(c:Ctx,t:number,powered:boolean,water:boolean,visible:(x:num
       const a=(q-.72)/.24,r=Math.round(a*4)
       const color=d.warm?powered?'#91ffdead':'#ffd490ad':'#a0eaff8c'
       c.save();plane(c,x,y)
-      rect(c,-r-1,0,2,1,color);rect(c,r,0,2,1,color)
+      if(water){
+        // Two thinning arcs expand from the exact last position of the drop.
+        c.globalAlpha=.77*(1-a)
+        const radius=Math.round(1+a*7)
+        for(const side of [-1,1]){
+          rect(c,-radius*.56,side*radius,radius*1.18,1,color)
+          rect(c,side*radius,-radius*.4,1,radius*.9,color)
+          rect(c,side*radius*.75,-radius*.71,2,1,color)
+          rect(c,side*radius*.75,radius*.71,2,1,color)
+        }
+      }else{
+        rect(c,-r-1,0,2,1,color);rect(c,r,0,2,1,color)
+      }
       c.restore()
       if(a<.5)rect(c,x,y-1-2*Math.sin(a*6),1,1,color)
     }

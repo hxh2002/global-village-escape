@@ -5,7 +5,9 @@ import type {Prop} from '../models'
 import {point,sy,basis} from './projection'
 import {pool} from './lighting'
 import {plane} from './projection'
-import {rgb} from '../models'
+import {rgb,fixture,mount} from '../models'
+import type {Canal} from './water'
+import {waterLevel} from '../surface'
 import {dice} from '../../engine/random'
 
 type Scenery={kind:Prop;x:number;z:number;size:number;turn:number;variant:number}
@@ -62,19 +64,21 @@ export function beyond(c:Ctx){
   c.restore()
 }
 
-export function outskirts(c:Ctx,stage:Stage,t:number,visible:(x:number,y:number,r:number)=>boolean,
+const ferryX=(t:number)=>(t*2.7+49)%132-66
+
+export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:number,y:number,r:number)=>boolean,
   powered:boolean,dust:boolean){
   function draw(p:Scenery){
     const {kind,x,z,turn,size,variant}=p
     const floats=kind==='skiff'||kind==='buoy'
-    const height=z>29?-1.4+(floats?.105*Math.sin(t*2.35+x*.79):0):0
+    const height=z>29?waterLevel+(floats?.105*Math.sin(t*2.35+x*.79):0):0
     const [u,v]=point(x,z,height)
     if(!visible(u,v,75))return
     const depth=sy(x,z)+height*12
     const state=kind==='signal'&&powered?0:variant
     const img=prop(kind,state,turn,size)
-    if(floats||z<29&&kind!=='barrier'){
-      const a=kind==='skiff'?34:kind==='shed'?45:10
+    if(z<29&&kind!=='barrier'){
+      const a=kind==='shed'?45:10
       c.save();plane(c,u,v+2)
       oval(c,0,0,a,Math.floor(a*.48),'#040f2e8f')
       c.restore()
@@ -90,45 +94,60 @@ export function outskirts(c:Ctx,stage:Stage,t:number,visible:(x:number,y:number,
         c.globalAlpha=1
       }
     }
-    if(floats||kind==='pier'){
-      const hue=kind!=='buoy'?'#ffaa58':state?'#68efdf':'#fc6f91'
-      const a=kind==='buoy'?7:21
-      c.save();plane(c,...point(x,z,-1.4))
-      pool(c,0,7,a*1.5,a,hue+'3c')
-      for(let j=0;j<12;j++){
-        const offset=Math.sin(j*2.1+t*2.75+z)*a*.42
-        const length=(1-j/14)*(.5+.35*Math.sin(t*3+j*5))*a
-        rect(c,offset-length*.5,5+j*2,length,1,hue+(j<6?'7b':'40'))
-      }
-      if(kind==='skiff'){
-        for(let j=0;j<3;j++){
-          const q=(t*.43+j/3)%1
-          c.globalAlpha=.48*(1-q)
-          for(let n=0;n<32;n++){
-            const a=n*Math.PI/16
-            rect(c,Math.cos(a)*(18+q*31),Math.sin(a)*(8+q*15),2+Math.abs(Math.sin(a))*3,1,'#87dffd')
-          }
-          c.globalAlpha=1
+    if(z>29){
+      canal.stamp(fixture(kind,state),x,z,size,turn,height)
+      if(kind==='skiff'||kind==='pier'){
+        const lamp=(a:number,b:number)=>{
+          const lx=x+(a*Math.cos(turn)+b*Math.sin(turn))*size
+          const lz=z+(b*Math.cos(turn)-a*Math.sin(turn))*size
+          const h=height+mount(kind,size)
+          canal.light(lx,lz,h,0xff9a43,10)
+          stage.glint(...point(lx,lz,h),basis.depth(lx,lz,h)+5,11,0xff972f)
+          stage.illuminate(...point(lx,lz,h),basis.depth(lx,lz,h),29,0xc36420)
         }
+        if(kind==='pier'){lamp(-7,15);lamp(6,15)}
+        else{lamp(-7,0);lamp(13,0)}
       }
-      c.restore()
     }
     if(kind==='signal'||kind==='buoy'){
       const y=kind==='signal'?(20+state*5)*size*12:8*size*12
       const color=(kind==='signal'?state:!state)?'#ff525d':'#56ffe2'
       const k=.55+.4*Math.sin(t*3.1+x*.4+z)
       stage.glint(u,v-y,depth+y+9,7+k*5,rgb(color))
+      if(kind==='buoy')canal.light(x,z,height+mount(kind,size),rgb(color),7)
     }
   }
   for(const obj of objects)draw(obj)
   // A ferry beyond the channel markers, with a trailing double wake.
-  const x=(t*2.7+49)%132-66
-  const [u,v]=point(x,46,-1.42)
-  if(visible(u,v,160)){
-    for(const d of [-1,1])for(let i=0;i<14;i++){
-      const q=i*.38+t*.9%1
-      line(c,...point(x-2-q,46+d*(.4+q*.34),-1.4),...point(x-2.3-q,46+d*(.5+q*.34),-1.4),'#7ad9ed65')
+  const x=ferryX(t)
+  draw({kind:'skiff',x,z:46,turn:0,size:.17,variant:0})
+}
+
+// The moorings heave in place. Only the passing ferry leaves a V wake.
+export function wakes(c:Ctx,t:number,visible:(x:number,y:number,r:number)=>boolean){
+  for(const p of objects){
+    if(p.kind!=='skiff'&&p.kind!=='buoy')continue
+    const [u,v]=point(p.x,p.z,waterLevel)
+    if(!visible(u,v,62))continue
+    c.save();plane(c,u,v);c.rotate(-p.turn)
+    const skiff=p.kind==='skiff',width=skiff?38:7,height=skiff?15:6
+    oval(c,0,0,width,height,'#07163666')
+    for(let j=0;j<2;j++){
+      const q=(t*.54+j*.5+p.z*.71)%1
+      c.globalAlpha=.68*(1-q)
+      for(let n=0;n<36;n++){
+        const a=n*Math.PI/18
+        if(Math.sin(n*5+q*4+p.x)<-.22)continue
+        rect(c,Math.cos(a)*(width+q*15),Math.sin(a)*(height+q*10),skiff?4:2,1,'#9ceaff')
+      }
     }
-    draw({kind:'skiff',x,z:46,turn:0,size:.17,variant:0})
+    c.restore()
+  }
+  const x=ferryX(t)
+  if(!visible(...point(x,46,waterLevel),160))return
+  for(const d of [-1,1])for(let i=0;i<18;i++){
+    const q=(i+t*3%1)*.38
+    line(c,...point(x-2-q,46+d*(.6+q*.34),waterLevel),
+      ...point(x-2.3-q,46+d*(.7+q*.34),waterLevel),i<8?'#acfcffaf':'#7ad9ed65')
   }
 }

@@ -6,6 +6,7 @@ import type {Point} from '../core/Pursuit'
 
 // One authoring table for the visible brush, specular response and footfall.
 // A material may be reflective in the rain but dry under a canopy.
+export const waterLevel=-1.4
 export const surfaces={
   grass:   {brush:'leaf', glint:0,   step:'grass'},
   gravel:  {brush:'chip', glint:0,   step:'gravel'},

@@ -1,3 +1,4 @@
+import {Canal} from './water'
 import {footprint} from './receivers'
 import {worldAxes} from './projection'
 import {BLOCKS,LAMPS,LOCKERS,hasLineOfSight} from '../../world/MapData'
@@ -9,20 +10,20 @@ import {pool} from './lighting'
 import {point,at,sx,sy,viewRay,basis} from './projection'
 import {cordonRadius} from '../../core/Quick'
 import {building,Cutaway} from './cutaway'
-import {sheets,lights,lamps,mount,rgb} from '../models'
+import {sheets,lights,lamps,mount,rgb,fixture,fixtures} from '../models'
 import {type Stack,unfold} from '../models'
 import {Stage} from '../../engine/render'
 import {project,texture,type Picture} from '../../engine/render'
-import {outskirts} from './outskirts'
+import {outskirts,wakes} from './outskirts'
 import {prop} from './fixtures'
 import {prepareGround,terrain} from './terrain'
 import {wells,wellWall,pitch} from '../models'
 import {dice} from '../../engine/random'
 import {rain} from './weather'
-import {sheltered,exposedAt,reflective,lampReaches,acceptsPatch} from '../surface'
+import {waterLevel,surfaces,sheltered,exposedAt,reflective,type Material,lampReaches,acceptsPatch} from '../surface'
 import {sparks} from './effects'
 import {Fog} from './fog'
-import {reflection} from './reflections'
+import {reflection,upright} from './reflections'
 import {grove,prepareTrees} from './grove'
 
 const warm='#ff9438',red='#ff4265'
@@ -85,12 +86,16 @@ export function* prepareStation(){
   }
 }
 type Mark=Point&{born:number;type:'step'|'burst'|'hit'|'clang'|'gate';size:number}
-type Frame={x:number;y:number;t:number;dt:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
+type Frame={x:number;y:number;t:number;dt:number;waterTime:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
 const depth=(p:Point)=>sy(p.x,p.z)+elevation(p.x,p.z)*12
 
 export class Landscape{
   readonly stage=new Stage(basis)
   readonly fog=new Fog()
+  readonly canal=new Canal()
+  private wall!:Uint32Array
+  private waterTime=0
+  private dust=false
   private fades=buildings.map(parts=>new Cutaway(parts))
   private marks:Mark[]=[]
   private doors=new Map<string,number>()
@@ -138,11 +143,14 @@ export class Landscape{
     this.powered=s.exits[0].powered
     const torch=at(eye)
     this.stage.begin(c,dx,dy)
-    terrain(c,this.stage,dx,dy,t,rotating,elevation(eye.x,eye.z)<0,this.powered,visible,dust)
+    this.dust=dust
+    this.waterTime=frame.waterTime
+    this.canal.begin(w,h,dx,dy,this.waterTime)
+    this.wall=terrain(c,this.stage,dx,dy,rotating,elevation(eye.x,eye.z)<0,this.powered,visible)
     if(elevation(eye.x,eye.z)<0)this.pump(c,t,dust)
     if(dust)rain(c,t,this.powered,false,visible)
     this.stage.illuminate(torch.x,torch.y-34,depth(eye)+24,58,guard?0x9d153a:0x905427)
-    outskirts(c,this.stage,t,visible,s.exits[0].powered,dust)
+    outskirts(c,this.stage,this.canal,this.waterTime,visible,s.exits[0].powered,dust)
     for(const fade of this.fades)fade.update(subjects,t,rotating?0:dt)
     for(let i=0;i<tiles.length;i++){
       const tile=tiles[i],{b,windows}=tile,fade=this.fades[tile.group]
@@ -182,7 +190,7 @@ export class Landscape{
         })
       }
     }
-    grove(c,this.stage,actors,t,dust,visible)
+    grove(c,this.stage,this.canal,actors,t,dust,visible)
     for(let i=0;i<plants.length;i++){
       const p=plants[i],{x,y}=at(p)
       if(!visible(x,y,19))continue
@@ -201,8 +209,11 @@ export class Landscape{
       const [x,y]=point(i,29)
       if(!visible(x,y,72))continue
       const lit=i%10===0
-      this.stage.put(prop(lit?'bollard':'barrier',0,0,.064),x,y,sy(i,29))
+      const kind=lit?'bollard':'barrier'
+      this.stage.put(prop(kind),x,y,sy(i,29))
+      if(basis.xx>0)this.canal.stamp(fixture(kind),i,29,fixtures[kind][0],0,0)
       if(!lit)continue
+      if(basis.xx>0)this.canal.light(i,29,mount('bollard'),0xff963e,9)
       this.stage.glint(x,y-7,sy(i,29)+9,9,0xff9955)
     }
     for(const {b,group} of tiles)if(b.roof&&b.z0< -19){
@@ -222,9 +233,14 @@ export class Landscape{
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
       const powered=s.exits[0].powered,hue=powered?'#58fddc':warm
       this.stage.put(prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
+      if(p.z>22&&basis.xx>0){
+        this.canal.stamp(fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
+        if((29-p.z)*200<basis.xx*height)this.canal.light(p.x,p.z,height/12,rgb(hue),12)
+      }
       this.stage.illuminate(x,y,z,74,powered?0x208e85:0xa15d29,'lamp',lampFilters[i])
       if(!sheltered(p))reflection(c,p.x,p.z,dust?t:0,hue,i,10)
       if(obstructed)return
+      this.stage.glint(x,y,z+5,18,powered?0x65efdb:0xffb15e)
       this.stage.shaft(x,y,z,height,powered?0x58fddc:0xff9e42)
       if(dust)for(let n=0;n<7;n++){
         const drop=height-3-(n*15+t*7)%35
@@ -358,25 +374,46 @@ export class Landscape{
     this.stage.glint(x,y,z+3,r*.68,rgb(color))
   }
   finish(c:Ctx,dx:number,dy:number){
+    if(this.canal.active){
+      this.canal.draw(c,this.wall)
+      if(this.dust){
+        // In reverse views, the upper lip hides part of the lower
+        // water plane. Keep impacts and wake fragments off the pavement.
+        c.save()
+        const bank=29-Math.min(0,-waterLevel*basis.xx*12/200)
+        c.beginPath()
+        c.moveTo(...point(-100,bank,waterLevel))
+        c.lineTo(...point(100,bank,waterLevel))
+        c.lineTo(...point(100,120,waterLevel))
+        c.lineTo(...point(-100,120,waterLevel))
+        c.closePath();c.clip()
+        wakes(c,this.waterTime,this.visible)
+        rain(c,this.waterTime,this.powered,true,this.visible)
+        c.restore()
+      }
+    }
     const depth=this.stage.flush(c)
     for(const fx of this.overhead)fx()
     this.fog.draw(c,depth,dx,dy)
     this.stage.drawFigures(c)
   }
-  reflect(c:Ctx,p:Picture,actor:Point,t:number){
-    const {x,z}=actor,m=exposedAt(x,z)
-    if(!m||!reflective(m))return
+  reflect(c:Ctx,p:Picture,actor:Point,t:number,rise:number,m:Material){
+    const {x,z}=actor
     c.save()
     if(!footprint(c,x,z,48,m)){c.restore();return}
-    c.globalAlpha=m==='metal'?.13:.23
-    c.beginPath()
-    for(let j=-48;j<48;j+=4)c.rect(-48,j+Math.sin(j+t*3)*.5,96,2)
-    c.clip()
-    // Cancel only the plane's linear part, keeping both clips in place.
-    const {xx,xz,yx,yz}=basis
-    c.transform(yz*.08,-yx*.08,-xz*.08,xx*.08,0,0)
-    c.scale(.5,-.285)
-    c.drawImage(texture(p),p.left,p.top)
+    upright(c)
+    const img=texture(p),alpha=.48*surfaces[m].glint
+    // Wet stone gives a dark continuous silhouette. Gaps and lateral
+    // offsets grow toward the head, leaving the feet anchored.
+    c.translate(0,rise)
+    c.scale(.5,-.5)
+    for(let j=0;j<p.h;j+=4){
+      const k=Math.max(0,-(p.top+j)/p.h)
+      const ripple=Math.sin(t*3.1+j*3.45+x+z)*k
+      const h=Math.min(ripple>.27?2:4,p.h-j)
+      c.globalAlpha=alpha*(1-k*.52)
+      c.drawImage(img,0,j,p.w,h,p.left+Math.round(ripple*4),p.top+j,p.w,h)
+    }
     c.restore()
   }
   key(p:Point){

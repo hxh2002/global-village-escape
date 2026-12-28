@@ -10,15 +10,15 @@ const portraits=new WeakMap<Picture,HTMLCanvasElement>()
 export const phasesFor=(pose:Pose)=>pose==='idle'?8:pose==='swing'||pose==='vault'?6:3
 export const cycleFor=(pose:Pose)=>pose==='walk'||pose==='run'||pose==='injured'?8:4
 
-export function puppet(id:number,boss:boolean,angle:number,frame:number,pose:Pose='idle',large=false,scale=1){
+export function puppet(id:number,boss:boolean,angle:number,frame:number,pose:Pose='idle',large=false,scale=1,below=false){
   // Normalise full turns for cache reuse without quantising to a direction atlas.
   const turn=2*Math.PI,heading=Math.round(((angle%turn+turn)%turn)*1e5)/1e5
   const phases=phasesFor(pose)
   frame=Math.round(frame*phases)%(phases*cycleFor(pose))/phases
-  const key=[id,+boss,pose,frame,heading,+large,scale].join()
+  const key=[id,+boss,pose,frame,heading,+large,scale,+below].join()
   let p=frames.get(key)
   if(!p){
-    p=portraitFrame(id,boss,heading,frame,pose,large,scale)
+    p=portraitFrame(id,boss,heading,frame,pose,large,scale,below)
     if(frames.size>=136)frames.delete(frames.keys().next().value!)
   }else frames.delete(key)
   frames.set(key,p)
@@ -27,8 +27,8 @@ export function puppet(id:number,boss:boolean,angle:number,frame:number,pose:Pos
 
 // Give hair, equipment and feet room to move around a fixed ground pivot.
 // Render directly at this scale so changing pose bounds never rescale a face.
-export function cast(id:number,boss:boolean,angle:number,frame=0,pose:Pose='idle'){
-  const pic=puppet(id,boss,angle,frame,pose,true,boss?.89:.88)
+export function cast(id:number,boss:boolean,angle:number,frame=0,pose:Pose='idle',below=false){
+  const pic=puppet(id,boss,angle,frame,pose,true,boss?.89:.88,below)
   let img=portraits.get(pic)
   if(!img){
     const size=boss?160:116,c=layer(size,size)

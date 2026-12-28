@@ -5,6 +5,7 @@ import {WORLD} from '../../world/MapData'
 import {elevation,rooms,stairs} from '../../world/Levels'
 import {type Ctx,layer,viewport} from './pixel'
 import {basis} from './projection'
+import {waterLevel} from '../surface'
 
 const grid=(v:number)=>Math.floor((v-WORLD.min)/CELL)
 type Observer=Pick<Unit,'x'|'z'|'role'|'id'>
@@ -72,12 +73,19 @@ export class Fog{
     const pixels=this.pixels,field=this.field.cells,floor=this.floor
     // Screen Y = projected ground - height, depth = ground + height.
     // Recover each visible surface instead of painting ground fog over roofs.
-    const origin=-WORLD.min/CELL
+    const origin=-WORLD.min/CELL,bank=-12*waterLevel*Math.max(0,vz)
     for(let j=0,n=0;j<h;j++){
       const v=j+.5-oy
       for(let i=0;i<w;i++,n++){
         const u=i+.5-ox,d=depth[n],flat=d< -1e5,g=flat?v:(v+d)*.5
         const x=Math.floor(origin+u*ux+g*vx),z=Math.floor(origin+u*uz+g*vz),at=z*N+x
+        // The non-playable river continues past the square sight atlas.
+        // Give it atmospheric distance without revealing any land cells.
+        const river=(u*uz+g*vz-(flat?bank:0))*CELL-WORLD.south
+        if(river>0){
+          pixels[n]=0x49291d|Math.min(138,Math.max(0,Math.floor((river-5)*6)))<<24
+          continue
+        }
         const level=x<0||x>=N||z<0||z>=N?0:field[flat?at+floor[at]:at]
         pixels[n]=level===2?0:level===1?0x65271109:0xa4251009
       }

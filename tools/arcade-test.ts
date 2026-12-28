@@ -11,13 +11,14 @@ import {objectAxes,project,worldAxes,inLampCone} from '../src/arcade/render'
 import {building,Cutaway} from '../src/arcade/render/cutaway'
 import {wellWall,wells,pitch} from '../src/arcade/models'
 import {basement} from '../src/arcade/render/stairwell'
-import {sheltered,materialAt,reflective,exposedAt,acceptsPatch,receivers,surfaces} from '../src/arcade/surface'
+import {waterLevel,sheltered,materialAt,reflective,exposedAt,acceptsPatch,receivers,surfaces} from '../src/arcade/surface'
 import {patches,locate,acoustics,stationEvent,type Sound} from '../src/arcade/audio'
-import {fixtures,fixture,mount,type Prop} from '../src/arcade/models'
+import {Stack,fixtures,fixture,mount,type Prop} from '../src/arcade/models'
 import {SightField} from '../src/arcade/render/fog'
 import {projectionLength} from '../src/world/WindowLight'
 import {cordon} from '../src/core/Quick'
-import {plane} from '../src/arcade/render/projection'
+import {plane,basis} from '../src/arcade/render/projection'
+import {Canal} from '../src/arcade/render/water'
 import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/render'
 import {obstructs} from '../src/world/Occlusion'
 import {key,voxelise} from './voxel-surface'
@@ -117,6 +118,78 @@ for(const kind of Object.keys(fixtures) as Prop[]){
   const geo=fixture(kind)
   assert(geo.cells.length>0)
   assert(mount(kind)<=geo.limits()[4]*fixtures[kind][0])
+}
+// Probe the actual water buffer without requiring a DOM or GPU. Check the
+// high and low lips independently, including near edge-on transition frames.
+{
+  let pixels=new Uint32Array(),allocations=0
+  const target={drawImage(){}} as unknown as CanvasRenderingContext2D
+  const canal=new Canal((w,h)=>{
+    allocations++
+    return {
+      createImageData:()=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)}),
+      putImageData(img:ImageData,_x:number,_y:number,_l:number,top:number,_w:number,rows:number){
+        const frame=new Uint32Array(img.data.buffer)
+        pixels=new Uint32Array(w*h)
+        pixels.set(frame.subarray(top*w,(top+rows)*w),top*w)
+      }
+    } as unknown as CanvasRenderingContext2D
+  })
+  const marker=new Stack().put(0,0,0,0xde2668).finish()
+  const w=174,h=156
+  let errorX=0,errorY=0
+  orient(0)
+  canal.begin(w,h,0,0,1)
+  assert(!canal.active&&allocations===0,'inland camera does not allocate the canal')
+  for(let k=0;k<32;k++){
+    orient(k*Math.PI/16)
+    const dx=Math.round(w/2-sx(0,30)),dy=Math.round(h/2-sy(0,30))
+    const paint=(t:number,boat=false)=>{
+      canal.begin(w,h,dx,dy,t)
+      assert(canal.active)
+      if(boat)canal.stamp(fixture('skiff'),0,32,.127)
+      canal.light(0,29,.58,0xff9955,9)
+      canal.draw(target)
+      return pixels
+    }
+    const water=paint(2)
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+      const u=i+.5-dx,v=j+.5-dy
+      const near=Math.min(basis.unproject(u,v).z,basis.unproject(u,v+12*waterLevel).z)
+      if(Math.abs(near-29)>1e-6)assert.equal(!!water[i+w*j],near>29,'both quay lips mask the water')
+    }
+    const hull=paint(2,true)
+    assert(hull.some((v,n)=>v!==water[n]),'hull reflects at every heading')
+    assert.deepEqual(paint(2,true),hull,'a paused frame is repeatable')
+    assert(paint(2.22,true).some((v,n)=>v!==hull[n]),'waves evolve with simulation time')
+    assert.deepEqual(paint(2),water,'no stale hull after a boat leaves')
+
+    // A floating marker must land directly below its real position.
+    // Compare the raster footprint against the independently projected
+    // midpoint on the water, including camera rotations and wave offsets.
+    for(const [x,z,height] of [[-.95,34.6,.45],[1.15,35.2,1.85],[.2,34.8,-.9]]){
+      const ox=Math.round(w/2-sx(0,35)),oy=Math.round(h/2-sy(0,35,waterLevel))
+      canal.begin(w,h,ox,oy,2)
+      canal.draw(target)
+      const blank=pixels
+      canal.begin(w,h,ox,oy,2)
+      canal.stamp(marker,x-.125,z-.125,.25,0,waterLevel+height-.125)
+      canal.draw(target)
+      let count=0,u=0,v=0
+      for(let i=0;i<pixels.length;i++)if(pixels[i]!==blank[i]){
+        count++;u+=i%w+.5;v+=Math.floor(i/w)+.5
+      }
+      if(height<0){assert.equal(count,0,'submerged volume cannot reflect');continue}
+      assert(count>6,'marker must have a visible reflection')
+      const mid=sy(x,z,waterLevel),source=sy(x,z,waterLevel+height)
+      errorX=Math.max(errorX,Math.abs(u/count-ox-sx(x,z)))
+      errorY=Math.max(errorY,Math.abs(v/count-oy-(2*mid-source)))
+    }
+  }
+  console.log('Water marker maximum error in scene pixels',errorX.toFixed(2),errorY.toFixed(2))
+  assert(errorX<1.5&&errorY<1.5,'mirror misses the projected waterline')
+  assert.equal(allocations,1,'reuse one canvas through a full orbit')
+  orient(0)
 }
 const under=acoustics({x:-31,z:11}),outside=acoustics({x:1,z:0})
 assert(under.room>outside.room&&under.rain<outside.rain*.1)

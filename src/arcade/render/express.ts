@@ -20,9 +20,11 @@ export function express(c:Ctx,city:City,s:Run,f:number){
   const y=f-s.y,bossY=f-32
   const color=s.pilot.color
   c.save()
-  if(s.shake)c.translate(Math.round(Math.sin(t*120)*2),Math.round(Math.sin(t*70)*2))
+  const shakeX=s.shake?Math.round(Math.sin(t*120)*2):0,shakeY=s.shake?Math.round(Math.sin(t*70)*2):0
+  if(s.shake)c.translate(shakeX,shakeY)
   city.draw(c,t,s.distance,false)
   rect(c,0,0,w,f,s.elite?'#4e134564':'#14174445')
+  const reflection=city.water.begin(c,shakeX,shakeY)
   if(s.elite&&city.atmosphere.particles){
     for(let i=0;i<36;i++){
       const u=w-(s.distance*.69+i*71)%w,v=f-(t*(13+i%7)+i*33)%(f*.71)
@@ -31,23 +33,25 @@ export function express(c:Ctx,city:City,s:Run,f:number){
     }
     c.globalAlpha=1
   }
-  const player=cast(s.hero,false,s.y>0?.85:.62,s.y>1?Math.max(0,Math.min(3,1.5-s.vy/150)):t*14%8,s.y>1?'vault':'run')
+  const runner=(below=false)=>cast(s.hero,false,s.y>0?.85:.62,
+    s.y>1?Math.max(0,Math.min(3,1.5-s.vy/150)):t*14%8,s.y>1?'vault':'run',below)
+  const player=runner()
   shade(c,player,x0,f,34,11+s.y*.12,4)
   for(const h of s.hazards){
     const a=hit[h.kind],high=a[0]>25
     const pos=x(h.left/h.duration)
     if(h.left>0){
-      const warn=high?'贴地':h.kind==='fence'?'连跳':'起跳'
       const ready=h.left<.52
       if(!high)rect(c,x0,f-3,Math.max(0,pos-x0),2,ready?red:gold)
-      label(c,Math.max(x0+29,pos),f-a[1]-15,warn,ready?white:gold)
     }
     pool(c,pos,f,21,7,'#ff244790')
     attack(c,pos,f,h.kind,t,span/h.duration)
+    attack(reflection,pos,f,h.kind,t,span/h.duration)
   }
   for(const ticket of s.loot){
     const u=x(ticket.left/travel),v=f-ticket.height
     token(c,u,v,t+ticket.height*.1)
+    token(reflection,u,v,t+ticket.height*.1)
   }
   if(s.bossHP>0){
     const k=1+s.bossFlash*.43
@@ -60,17 +64,21 @@ export function express(c:Ctx,city:City,s:Run,f:number){
       }
     }
     const throwAge=s.hazards.reduce((a,h)=>Math.min(a,h.duration-h.left),1)
-    const boss=cast(s.enemy,true,-.55+Math.sin(t*3)*.32,throwAge<.36?throwAge*8.33:t*12%8,throwAge<.36?'swing':'walk')
+    const enemy=(below=false)=>cast(s.enemy,true,-.55+Math.sin(t*3)*.32,
+      throwAge<.36?throwAge*8.33:t*12%8,throwAge<.36?'swing':'walk',below)
+    const boss=enemy()
     shade(c,boss,x1,f,63,-20,6)
     pool(c,x1,f,38,10,s.info.color+'7a')
     halo(c,x1,bossY,49,s.info.color+'88')
     drawCast(c,lit(boss,.5,true),x1,f-2*k,k)
+    drawCast(reflection,lit(enemy(true),.5,true),x1,f-2*k,k)
     if(s.speed===0)for(let i=0;i<3;i++)star(c,x1+21*Math.cos(t*7+i*2),bossY-28+i*2,gold,3)
   }
   for(const a of s.shots){
     const u=x(a.p),v=f-a.y+(bossY-f+a.y)*a.p
     pool(c,u,v,21,11,color+'85')
     line(c,u-12,v,u,v,color,3);star(c,u,v,white,3)
+    line(reflection,u-12,v,u,v,color,3);star(reflection,u,v,white,3)
   }
   if(s.invincible>0||s.power>0){
     halo(c,x0,y-17,36,color+'c5')
@@ -84,12 +92,22 @@ export function express(c:Ctx,city:City,s:Run,f:number){
     }
     c.restore()
   }
-  if(s.hero===5&&s.power>0)for(const i of [-1,1])drawCast(c,player,x0-3+i*23,y-19,.55)
+  const underside=runner(true)
+  if(s.hero===5&&s.power>0)for(const i of [-1,1]){
+    drawCast(c,player,x0-3+i*23,y-19,.55)
+    drawCast(reflection,underside,x0-3+i*23,y-19,.55)
+  }
   // Keep the runner visible during hit protection. The existing shield
   // particles and a pulsing pool signal the remaining protection time.
   if(s.invincible>0&&!s.power)halo(c,x0,y-17,29+5*Math.sin(s.invincible*14),'#fff2bca6')
   drawCast(c,lit(player,s.power?.9:.35),x0,y,.78)
+  drawCast(reflection,lit(underside,s.power?.9:.35),x0,y,.78)
   if(s.armor){c.beginPath();c.arc(x0,y-17,23,0,Math.PI*2);c.strokeStyle=mint;c.lineWidth=2;c.stroke()}
+  city.water.draw(c,t,s.distance,city.atmosphere.particles,shakeX,shakeY)
+  for(const h of s.hazards)if(h.left>0){
+    const a=hit[h.kind],warn=a[0]>25?'贴地':h.kind==='fence'?'连跳':'起跳'
+    label(c,Math.max(x0+29,x(h.left/h.duration)),f-a[1]-15,warn,h.left<.52?white:gold)
+  }
   for(const e of s.effects){
     const u=x(e.x),v=f-e.y,a=1-e.life/.55
     if(city.atmosphere.particles){
