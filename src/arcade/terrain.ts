@@ -1,5 +1,10 @@
-import {PLATFORM,RAIL_Z,ROADS} from '../world/MapData'
+import {PLATFORM,RAIL_Z,ROADS,hasLineOfSight} from '../world/MapData'
 import {elevation,inside,rooms,stairs,type Rect} from '../world/Levels'
+import {projectionLength} from '../world/WindowLight'
+import {basement} from './stairwell'
+import {texture,type Stage} from './stack'
+import {moonlight} from './moonlight'
+import {plane,materialAt,reflective,sheltered} from './surface'
 import {type Ctx,viewport,ink,gold,layer,rect,line,oval,paint} from './pixel'
 import {poly,pool,type XY} from './lighting'
 import {beyond} from './outskirts'
@@ -27,11 +32,34 @@ function ground(){
     rect(c,x,y,rand(23)+2,rand(13)+2,i%2?'#23495c':'#19445a')
     rect(c,x+4,y+4,rand(8)+1,2,'#0e3449')
   }
+  // Cool shadow masses and leaf strokes in the verge. Bake once before
+  // paving so the paths stay legible, even at the lowest effects setting.
+  const brush=dice(178)
+  const grass=['#163d56','#124a5e','#1a5960','#206868','#308782','#61b493']
+  for(let i=0;i<530;i++){
+    const cx=brush(1240)-620,cy=brush(840)-400
+    const hue=brush(3),span=14+brush(29)
+    for(let n=0;n<32;n++){
+      const dx=brush(span*2)-span,dy=brush(18)-9
+      const x=cx+dx-dy,y=cy+dy+Math.round(dx*.17)
+      const streak=3+brush(11),tier=n<15?0:n<25?1:2
+      rect(c,x,y,streak,4-tier,grass[hue+tier])
+      if(n>25){
+        rect(c,x+1,y-1,streak*.4,1,grass[hue+tier+1])
+        if(i%7===0)rect(c,x+3,y-3,2,2,n%2?'#ec8b79':'#ffce85')
+      }
+    }
+  }
   for(const b of ROADS){
     const x=b.x0*16,y=b.z0*16,w=(b.x1-b.x0)*16,h=(b.z1-b.z0)*16
     rect(c,x-4,y-4,w+8,h+8,'#112341')
-    rect(c,x,y,w,h,'#293b64')
-    for(let j=0;j<h-5;j+=7)for(let i=0;i<w-9;i+=13)
+    rect(c,x,y,w,h,b.kind==='gravel'?'#38394f':'#293b64')
+    if(b.kind==='gravel'){
+      for(let j=0;j<w*h/11;j++){
+        const u=x+brush(w-4),v=y+brush(h-2)
+        rect(c,u,v,1+brush(4),1+brush(2),['#676074','#534f63','#2c3148','#746571'][brush(4)])
+      }
+    }else for(let j=0;j<h-5;j+=7)for(let i=0;i<w-9;i+=13)
       rect(c,x+i+(j%2?4:0),y+j,12,6,['#31456d','#394a73','#34466d'][rand(3)])
     for(let a=0;a<Math.max(h,w)-4;a+=11){
       const vertical=w<h
@@ -42,7 +70,7 @@ function ground(){
       }
       if(a%2&&b.kind==='cobble')rect(c,x+(vertical?w/2:a),y+(vertical?a:h/2),vertical?2:10,vertical?10:2,'#dfb178')
     }
-    for(let a=0;a<w*h/380;a++){
+    if(b.kind==='cobble')for(let a=0;a<w*h/380;a++){
       const u=x+rand(w-12),v=y+rand(h-3)
       rect(c,u,v,10,2,'#6697b84c');rect(c,u+1,v-1,6,1,'#a4dfff45')
     }
@@ -110,15 +138,36 @@ function ground(){
     line(c,...point(x,-19.8,.24),...point(x+.39,-19.8,.24),'#8acee1',2)
   for(let x=-13;x<9;x+=7.33)pool(c,...point(x,-21),66,28,'#52eaff45')
   for(const l of lights){
-    const a=point(l.x,l.z),b=point(l.x+l.dx*2.6,l.z+l.dz*2.6)
-    const uv=(q:XY,w:number):XY=>[q[0]+w*l.dz*9,q[1]+w*l.dx*9]
-    for(const s of [-1,1])poly(c,'#ff9f4444',uv(a,s*.1),uv(a,s),uv(b,s*1.7),uv(b,s*.15))
-    pool(c,...a,40,29,'#ff7a2b5e')
+    // Same footprint as the 3D windows, baked once in the street texture.
+    // Clip the far panes at the stair lip without stretching the crossbar.
+    const x=l.x+l.dx*.05,z=l.z+l.dz*.05,width=1.12,reach=Math.min(3.4,Math.max(1,l.y*1.15))
+    const limit=projectionLength(x,z,l.dx,l.dz,width,reach)/reach
+    if(!limit)continue
+    const pane=(t:number,side:number)=>{
+      const across=width*(.5+.55*t)*side
+      return point(x+l.dx*reach*t+l.dz*across,z+l.dz*reach*t-l.dx*across)
+    }
+    for(const sign of [-1,1])for(const start of [0,.52]){
+      const end=Math.min(limit,start===0?.44:1)
+      if(end<=start)continue
+      poly(c,start===0?'#ffb24e72':'#ffaf5352',pane(start,sign*.08),pane(start,sign),
+        pane(end,sign),pane(end,sign*.08))
+    }
+    pool(c,...point(x,z),17,16,'#ff7a2b4d')
   }
   for(const p of lamps){
     const [x,y]=point(p.x,p.z)
-    pool(c,x,y,78,52,'#ff943d73')
-    for(let i=0;i<22;i++)rect(c,x+rand(29)-15,y+rand(32)-11,2+rand(8),1,'#ffcb8145')
+    // Ground colour comes from the receiving material. Clip the painted
+    // bounce against walls as well as the cone used for voxel receivers.
+    for(let j=-36;j<=36;j+=3)for(let k=-36;k<=36;k+=3){
+      const d=k*k+j*j
+      if(d>36*36)continue
+      const px=p.x+k/16,pz=p.z+j/16
+      if(!hasLineOfSight(p.x,p.z,px,pz)||elevation(px,pz)!==0||sheltered({x:px,z:pz}))continue
+      const stone=reflective(materialAt(px,pz))
+      rect(c,x+k,y+j,3,3,stone?d<390?'#ffa55259':'#fa7e422c':d<390?'#e5913934':'#c5772f1e')
+      if(stone&&brush(13)===0)rect(c,x+k,y+j,3,1,'#ffd0797d')
+    }
   }
   return c.canvas
 }
@@ -136,15 +185,11 @@ function canal(){
 
 
 function floor(c:Ctx,b:typeof rooms[number]){
-    const y=b.level
-    if(y<0){
-      poly(c,'#0c1d35',point(b.x0,b.z0),point(b.x1,b.z0),point(b.x1,b.z1),point(b.x0,b.z1))
-      poly(c,'#17274b',point(b.x1,b.z0),point(b.x1,b.z1),point(b.x1,b.z1,y),point(b.x1,b.z0,y))
-    }
-    slab(c,b,y,y>0?0:y-.2,'#3e4765','#292c56','#1b2443')
-    for(let x=b.x0;x<b.x1;x++)for(let z=b.z0;z<b.z1;z++)
-      poly(c,(x+z)%2?'#516183':'#4b567c',point(x,z,y),point(x+.93,z,y),point(x+.93,z+.92,y),point(x,z+.92,y))
-    pool(c,...point((b.x0+b.x1)/2,(b.z0+b.z1)/2,y),70,47,y<0?'#3fdfeb52':'#ffad5464')
+  const y=b.level
+  slab(c,b,y,y>0?0:y-.2,'#3e4765','#292c56','#1b2443')
+  for(let x=b.x0;x<b.x1;x++)for(let z=b.z0;z<b.z1;z++)
+    poly(c,(x+z)%2?'#516183':'#4b567c',point(x,z,y),point(x+.93,z,y),point(x+.93,z+.92,y),point(x,z+.92,y))
+  pool(c,...point((b.x0+b.x1)/2,(b.z0+b.z1)/2,y),70,47,'#ffad5464')
   for(const a of stairs)if(a.room===b){
     for(let j=0;j<12;j++){
       const z=a.z0+(basis.yz>0?j:11-j)*.5,y=elevation(a.x0+1,z+.25)
@@ -156,33 +201,41 @@ function floor(c:Ctx,b:typeof rooms[number]){
     }
   }
 }
-let pavement:HTMLCanvasElement,river:HTMLCanvasElement
+let pavement:HTMLCanvasElement,river:CanvasPattern
 const storeys=rooms.map(room=>({room,angle:Infinity,ctx:undefined as Ctx|undefined}))
 export function prepareGround(){
-  if(!pavement){pavement=ground();river=canal()}
+  if(!pavement){pavement=ground();river=pavement.getContext('2d')!.createPattern(canal(),'repeat')!}
 }
-export function terrain(c:Ctx,dx:number,dy:number,t:number,rotating:boolean){
+export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,t:number,rotating:boolean,underground:boolean,
+  visible:(x:number,y:number,r:number)=>boolean,dust:boolean){
   prepareGround()
   const {width:w,height:h}=viewport(c)
-  for(let x=dx%river.width-river.width;x<w+1;x+=river.width)
-    for(let y=dy%river.height-river.height;y<h+1;y+=river.height)paint(c,river,x,y)
   c.translate(dx,dy)
+  c.save();plane(c,0,1.4*12)
+  c.fillStyle=river;c.fillRect(-2200,-2200,4400,4400)
   for(let j=0;j<112;j++){
-    const x=(j*137)%1850-920,y=(j*79)%1450-725
+    const x=(j*137)%1850-920,y=470+(j*79)%510
     c.globalAlpha=.33+.32*Math.sin(j+t*2)
     rect(c,x+Math.sin(t+j)*3,y,4,1,'#72dff6')
   }
-  c.globalAlpha=1
+  c.restore()
   beyond(c)
   const coast={x0:-40,x1:40,z0:-29,z1:29}
   slab(c,coast,0,-1.45,'#15394e','#183256','#132645')
   c.save()
-  c.transform(basis.xx/16,basis.yx/16,basis.xz/16,basis.yz/16,0,0)
+  plane(c)
   paint(c,pavement,-640,-464);c.restore()
+  moonlight(c,stage,t,visible,dust)
   for(const s of storeys){
     const b=s.room,[u,v]=point((b.x0+b.x1)/2,(b.z0+b.z1)/2,b.level/2)
     const x=Math.round(u),y=Math.round(v)
     if(x+dx< -215||x+dx>w+215||y+dy< -174||y+dy>h+174)continue
+    if(b.level<0){
+      const {pic,front}=basement(underground)
+      paint(c,texture(pic),pic.left,pic.top)
+      stage.ground(pic,front)
+      continue
+    }
     if(rotating){floor(c,b);continue}
     if(s.angle!==basis.angle||!s.ctx){
       const l=s.ctx??layer(430,348)

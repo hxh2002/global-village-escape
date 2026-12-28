@@ -4,7 +4,9 @@ import {Navigation} from '../core/Navigation'
 import {guideTarget} from '../core/Guide'
 import {departed,mobile,range} from '../core/Pursuit'
 import {observer} from '../core/Sight'
-import {bosses,runners,type Cue} from './game'
+import {bosses,runners} from './game'
+import type {PlaySound} from './audio'
+import {sheltered,materialAt,reflective} from './surface'
 import {cordon} from '../core/Quick'
 import type {Pose} from './actors'
 import {puppet} from './puppets'
@@ -44,7 +46,7 @@ export class Station{
   private hasActed=false
   private motion=new Map<string,{pose:Pose;phase:number;yaw:number;time:number;stride:number}>()
   state
-  constructor(readonly side:Role,readonly pilot:number,readonly boss:number,private sound:(cue:Cue)=>void){
+  constructor(readonly side:Role,readonly pilot:number,readonly boss:number,private sound:PlaySound){
     this.engine=new GameLogic(side,Date.now()%100000,false,undefined,
       {runner:pilot,boss,name:runners[pilot].name,bossName:bosses[boss].name})
     this.state=this.engine.getState()
@@ -53,6 +55,7 @@ export class Station{
   }
   get me(){return this.state.units.find(u=>u.isLocal)!}
   get guard(){return this.side==='custodian'}
+  get sheltered(){return sheltered(observer(this.state.units)!)}
   get target(){
     const me=this.me
     if(this.guard&&!me.carrying){
@@ -125,22 +128,47 @@ export class Station{
     if(this.me.speedNow>.1||this.me.action!=='idle')this.hasActed=true
     this.pulse=Math.max(0,this.pulse-dt)
     if(this.ring&&(this.ring.age+=dt)>1.25)this.ring=null
+    const listener=observer(this.state.units)!
+    const nearby=(cue:Parameters<PlaySound>[0],p:{x:number;z:number},radius:number,heavy=false)=>{
+      const volume=1-range(listener,p)/radius
+      if(volume<=.02)return
+      this.sound(cue,volume,sx(p.x-listener.x,p.z-listener.z)/108,heavy)
+    }
     for(const e of this.engine.drainEvents()){
       this.scene.event(e,this.state)
-      if(e.type==='scan'||e.type==='lock')this.gesture={pose:e.type,start:s.time}
-      if(e.type==='scan'){this.ring={x:e.x,z:e.z,r:e.r,age:0};this.sound('skill')}
-      if(e.type==='hit'){this.pulse=.28;this.sound('hurt')}
-      if(e.type==='swing')this.sound('jump')
-      if(e.type==='taskTick')this.sound('shot')
-      if(e.type==='chime'||e.type==='actionStart'||e.type==='skillCheck')this.sound('skill')
+      if(e.type==='scan'||e.type==='lock')this.gesture={pose:e.type,start:this.state.time}
+      if(e.type==='scan'){
+        this.ring={x:e.x,z:e.z,r:e.r,age:0}
+        if(range(listener,e)<=e.r+3)this.sound('scan')
+      }
+      if(e.type==='hit'&&e.id===this.me.id)this.pulse=.28
+      if(e.type==='step'||e.type==='swing'||e.type==='hit'){
+        const u=this.state.units.find(u=>u.id===e.id)
+        // Keep unseen opponents anonymous. Threat already drives the heartbeat.
+        if(!u||u.hidden||(!u.isLocal&&!u.visible))continue
+        if(e.type==='step')nearby(e.surface,e,e.heavy?26:14,e.heavy)
+        else if(e.type==='swing')nearby('swing',u,15)
+        else nearby('hurt',e,15)
+      }
+      if(e.type==='clank')nearby('metal',e,e.source==='decoy'?34:e.source==='wall'?17:5,true)
+      if(e.type==='taskTick'){
+        const task=this.state.tasks.find(a=>a.id===e.id)
+        if(task)nearby('relay',task,3)
+      }
+      if(e.type==='gateOpen'){
+        const exit=this.state.exits.find(a=>a.id===e.exitId)
+        if(exit)nearby('gate',exit,17)
+      }
+      if(e.type==='actionStart')this.sound('click')
+      if((e.type==='chime'&&e.cue!=='school')||e.type==='skillCheck')this.sound('skill')
       if(e.type==='chime'&&e.cue==='power'){
         this.note=['校订完成 · 维修加速','干扰生效 · 点名中断','封锁已解除','急救成功','疾行中','幻影保护中'][this.pilot]
-        this.until=s.time+1.2
+        this.until=this.state.time+1.2
       }
       if(e.type==='skillResult')this.sound(e.ok?'catch':'hurt')
       if(e.type==='exitsPowered'||e.type==='gateOpen'||e.type==='rescued'||e.type==='escaped'||e.type==='taskDone'||e.type==='restrained'||e.type==='lock'){
         const names={exitsPowered:'出口通电！',gateOpen:'闸门已开！',rescued:'成功解救',escaped:'有人逃出车站',taskDone:'维修完成',restrained:'有人被拘束',lock:'设施被封锁'}
-        this.note=names[e.type];this.until=s.time+1.5;this.sound('catch')
+        this.note=names[e.type];this.until=this.state.time+1.5;this.sound('catch')
       }
     }
   }
@@ -189,7 +217,7 @@ export class Station{
     }
     const z=sy(u.x,u.z)+12*elevation(u.x,u.z)
     if(!carry){
-      if(this.atmosphere.particles&&!this.scene.sheltered)this.scene.reflect(c,p,x,y,t)
+      if(this.atmosphere.particles&&!sheltered(u)&&reflective(materialAt(u.x,u.z)))this.scene.reflect(c,p,x,y,t)
       shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }
     const shoulder=carry?12:0
@@ -248,6 +276,7 @@ export class Station{
     if(m.hidden)subjects.push(m)
     if(target&&range(m,target.site)<13)subjects.push(target.site)
     const frame={x:dx,y:dy,t,dt,dust:this.atmosphere.particles,eye:m,guard:m.role==='custodian',rotating:this.camera.moving,boss:this.boss}
+    this.scene.fog.field.update(dt,m)
     this.scene.begin(c,frame,s,subjects)
     if(this.ring){
       const r=this.ring,{x,y}=at(r)
@@ -269,7 +298,7 @@ export class Station{
       const p=at(u)
       if(p.x+dx>=-45&&p.x+dx<=w+45&&p.y+dy>=-30&&p.y+dy<=h+88)this.figure(c,u,t,after)
     }
-    this.scene.finish(c,t)
+    this.scene.finish(c,dx,dy)
     for(const p of s.posts)if(m.carrying){
       const {x,y}=at(p)
       chevron(c,x,y-36,danger)
@@ -309,7 +338,6 @@ export class Station{
       star(c,p.x,p.y,danger,7)
     }
     c.restore()
-    this.atmosphere.finish(c,t,true,0,this.scene.sheltered)
     if(this.pulse)rect(c,0,0,w,h,'#ff33572a')
     if(!this.guard&&s.threat>.25){
       const thickness=Math.round(2+s.threat*3)

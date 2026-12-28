@@ -61,7 +61,7 @@ export type Hazard = {kind:Attack; left:number; duration:number; passed:boolean}
 export type Ticket = {left:number; height:number}
 export type Shot = {p:number; y:number; damage:number; extra:boolean}
 export type Effect = {x:number; y:number; life:number; color:string; label:string}
-export type Cue='jump'|'skill'|'catch'|'hurt'|'shot'|'clear'|'over'|'click'|'dodge'
+export type Cue='jump'|'land'|'skill'|'catch'|'hurt'|'shot'|'clear'|'over'|'click'|'dodge'
 export type Phase = 'run'|'break'|'pick'|'won'|'lost'
 export const maxHeart=4
 export const travel=1.44
@@ -236,7 +236,14 @@ export class Run {
     this.y+=this.vy*dt-250*dt*dt
     this.vy-=500*dt
     this.buffered=Math.max(0,this.buffered-dt)
-    if(this.y<=0){this.y=this.vy=this.jumps=0;if(this.buffered)this.jump()}
+    if(this.y<=0){
+      if(this.jumps&&this.phase==='run'){
+        this.sound('land')
+        this.fx(0,0,'#8bebeb')
+      }
+      this.y=this.vy=this.jumps=0
+      if(this.buffered)this.jump()
+    }
     if(this.phase==='break'){
       this.breakTime-=dt
       if(this.breakTime<=0){

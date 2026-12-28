@@ -112,7 +112,7 @@ function construct(kind:Prop,state:number){
     s.box(0,4,0,1,h-2,1,0x7c7190).box(-2,3,-2,4,1,4,0xc26d52)
     if(kind==='pole'){
       s.box(-1,27,-1,2,2,9,black).box(-3,26,4,6,2,4,navy)
-      s.box(-2,25,4,4,1,4,glow+0xffe6aa)
+      s.box(-2,24,4,4,2,4,glow+(state?0x92ffec:0xffe6aa))
     }else s.box(-1,19,-1,2,4,2,cyan)
   }else if(kind==='barrier'){
     s.box(-2,0,-2,4,5,4,navy).box(-2,5,-2,4,1,4,steel)

@@ -5,7 +5,12 @@ import {BoxGeometry,BufferAttribute,Mesh} from 'three'
 import {portraitFrame,poseSlices,type Portrait} from '../src/arcade/slices'
 import {puppet} from '../src/arcade/puppets'
 import {model} from '../src/arcade/actors'
-import {objectAxes,project} from '../src/arcade/stack'
+import {objectAxes,project,worldAxes,inLampCone} from '../src/arcade/stack'
+import {building,Cutaway} from '../src/arcade/cutaway'
+import {wellWall,wells,pitch,basement} from '../src/arcade/stairwell'
+import {sheltered,materialAt,reflective,plane} from '../src/arcade/surface'
+import {SightField} from '../src/arcade/fog'
+import {projectionLength} from '../src/world/WindowLight'
 import {cordon} from '../src/core/Quick'
 import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/projection'
 import {obstructs} from '../src/world/Occlusion'
@@ -34,6 +39,9 @@ assert.equal(lamps.length,LAMPS.length)
 lamps.forEach((a,i)=>assert(Math.abs(Math.hypot(a.x-LAMPS[i].x,a.z-LAMPS[i].z)-.9)<1e-5))
 for(let a=0;a<8;a++){
   orient(a*Math.PI/4)
+  const transform:number[]=[]
+  plane({transform:(...values:number[])=>transform.push(...values)} as unknown as CanvasRenderingContext2D)
+  assert.deepEqual(transform.slice(0,4).map(k=>k*16),[sx(1,0),sy(1,0),sx(0,1),sy(0,1)])
   for(const [mx,mz] of [[0,0],[1,0],[0,-1],[-1,-1],[.26,-.43],[.31,.05]]){
     const input={...idle,mx,mz}
     worldInput(input)
@@ -53,6 +61,87 @@ const roof={...depot,h:depot.height,canopy:true}
 const subject={x:-5,y:0,z:-8,height:2,radius:.18}
 assert(obstructs(roof,subject,viewRay))
 assert(!obstructs(roof,{...subject,z:-4},viewRay))
+assert(sheltered(subject)&&!sheltered({...subject,z:-4}))
+assert.deepEqual([[5,34],[0,0],[-11,-12],[-32,13],[0,-21],[18,7]].map(([x,z])=>materialAt(x,z)),
+  ['water','cobble','gravel','metal','wood','grass'])
+assert(!reflective('grass')&&!reflective('gravel')&&reflective('water')&&reflective('cobble'))
+assert(inLampCone(0,-42,42),'street directly below the bulb')
+assert(!inLampCone(0,3,-3),'shade above the source')
+assert(!inLampCone(23,-8,8),'outside the aperture')
+assert(!inLampCone(0,-30,-42),'roof behind the lamp is above it even though projected lower')
+assert(projectionLength(-26,13,-1,0,.88,3.4)<1)
+assert.equal(projectionLength(-25,13,1,0,.88,2),2)
+// The station awning, shed panels and all three platform spans have
+// separate baked stamps. They must share coverage only with their owners.
+const roofs=sheets.filter(b=>b.roof)
+assert.equal(new Set(roofs.map(building)).size,6)
+assert.equal(sheets.filter(b=>building(b)===building(depot)).length,8)
+for(const id of ['station-1','shedWall-0']){
+  const group=building(sheets.find(b=>b.id===id)!)
+  assert.equal(roofs.filter(b=>building(b)===group).length,1)
+}
+assert.equal(new Set(sheets.filter(b=>b.id.startsWith('house-')).map(building)).size,
+  sheets.filter(b=>b.id.startsWith('house-')).length)
+const cut=new Cutaway([roof])
+cut.update([subject],1,0)
+assert.equal(cut.opacity,.25)
+cut.update([],1.1,0)
+assert.equal(cut.opacity,.25)
+cut.update([],1.2,0)
+assert.equal(cut.opacity,1)
+assert.equal(wells.length,2)
+for(const a of wells)for(const side of [-1,1]){
+  const wall=wellWall(a,side)
+  const [x0,y0,z0,x1,y1,z1]=wall.limits().map(v=>v*pitch)
+  assert.deepEqual([z0,z1,y0],[a.z0,a.z1,-3])
+  assert(y1>0&&x1-x0===.5&&(side<0?x0===a.x0:x1===a.x1))
+  for(let i=0;i<8;i++){
+    orient(i*Math.PI/4)
+    const p=project(wall,worldAxes(pitch))
+    assert(p.pixels.some(v=>v),'street cap survives at every angle')
+  }
+}
+for(let i=0;i<8;i++){
+  orient(i*Math.PI/4)
+  const above=basement(false),below=basement(true)
+  const p=above.pic
+  let opened=0,covered=0
+  for(let j=0;j<p.h;j++)for(let k=0;k<p.w;k++){
+    const n=j*p.w+k,v=p.top+j+.5
+    if(!p.pixels[n]){
+      assert.equal(p.z[n],v,'intact street wins over B1 fixtures')
+      assert.equal(below.front[n],v,'rim uses intact street even while descending')
+      if(below.pic.pixels[n])opened++
+      else covered++
+    }else assert.equal(below.pic.z[n],p.z[n])
+  }
+  assert(opened>30&&covered>opened)
+  const u=Math.floor(sx(-32,13.5)),v=Math.floor(sy(-32,13.5,-3))
+  const d=below.pic.z[(v-p.top)*p.w+u-p.left]
+  assert(Math.abs(d-(v+.5-72))<1,'pump floor is at B1, three metres below grade')
+}
+orient(0)
+const heard:string[]=[]
+const field=new SightField()
+const eye={id:'first',x:-5,z:5,role:'civilian' as const}
+field.update(0,eye)
+assert.equal(field.at(eye.x,eye.z),2)
+assert.equal(field.at(-3,5),2,'the first obstacle stays lit')
+assert.equal(field.at(-1,5),0,'the kiosk blocks the street behind it')
+field.update(.04,{...eye,x:0,z:0})
+assert.equal(field.at(-1,5),2,'moving past the corner reveals the street')
+field.update(.04,eye)
+assert.equal(field.at(-1,5),1,'occluded streets retain memory')
+assert.equal(new SightField().at(-1,5),0,'no memory survives a new match')
+field.update(.04,{...eye,x:-12,z:0})
+assert.equal(field.at(10,0),2,'civilian sees the open road out to 24')
+field.update(.001,{...eye,x:-12,z:0,id:'guard',role:'custodian'})
+assert.equal(field.at(10,0),1,'observer switch refreshes the 20-unit guard view immediately')
+assert.equal(field.at(7,0),2)
+const landing=new Run(0,0,cue=>heard.push(cue))
+landing.jump()
+for(let i=0;i<75;i++)landing.step(1/60)
+assert.equal(heard.filter(c=>c==='land').length,1)
 console.log('Passed surface sampling, lighting anchors, screen steering, stairs and roof cuts.')
 const rules=(i:number)=>({runner:i,name:runners[i].name,boss:i,bossName:bosses[i].name})
 // Render without a DOM. Characters must have real profiles and articulated

@@ -54,10 +54,21 @@
 2. `src/arcade/joint.ts` 在三维空间逐级组合骨骼姿势，按逆变换从各部件读取体素。`actors.ts` 与 `guardians.ts` 用独立的三维曲面、盒体和连杆塑造头部、配饰与设备。小满和阿炭分别沿用电报员和修表匠的基础骨架，六台监护者共用校长的关节和制服基体。每帧按最低支撑点接地，跳跃和被扛状态再叠加高度。
 3. `tools/voxel-bake.ts` 采样原版车站 75 个构件的 38,112 个三角形。得到 66,554 个表面体素，按高度和深度排成 26,557 段同色横条，连同 59 个窗光锚点和 16 盏路灯写入 `src/arcade/atlas.json`。`npm run build:mini` 会刷新角色和车站数据。
 4. `slices.ts` 在关节局部坐标内按每轴两倍采样密度生成部件外壳，按材质和法线分组。人物输出使用双倍画布分辨率，按实际朝向连续投影。头部中心、五官、头发和头戴设备共用投影偏移，每像素取四个深度样本，按覆盖数量选一种材质。票数相同按固定采样顺序取色，保留四档明暗与冷色轮廓光。人物缩放采用最近邻采样。身体保持原来的接地基准。步行和奔跑用三次插值把每周期 8 个关键姿势扩展成 24 个相位，待机每周期 32 个相位。翻越、拦截和呼吸使用附加骨骼动作，围巾和头发独立摆动。
-5. `stack.ts` 保留建筑的原始深度，在遮挡区域按有序网点逐渐稀疏。只给对局可见的角色绘制实色遮挡描边。遮挡采样点达到 8 个时亮起，降到 1 个及以下时恢复深色。角色之间单独做高分辨率深度测试。天空、光束和照明使用硬边色块，保留发光材质、雨后反射、脚步水花和维修火星。`outskirts.ts` 在地图外布置货棚、林带、航标、栈桥和船只，信号灯随供电切换。
+5. `cutaway.ts` 将同一座建筑的顶棚、墙面和附属结构编为一组。触发遮挡后，整组共用 4 × 4 网点，稳定时保留四分之一的像素。离开后保持 0.18 秒再恢复。`stack.ts` 用保留点的深度裁掉被挡住的人物像素，用完整建筑深度判断需要提亮的轮廓段。遮挡采样点达到 8 个时启用描边，降到 1 个及以下时关闭。角色间仍按双倍分辨率比较深度。
 6. 参考 [ply2d](https://github.com/danielwh2/ply2d) 的水平切片与 [Susuki](https://github.com/Baylel-Games/susuki) 的像素场景光照。小工具使用本地 JavaScript 和 Canvas 2D，直接从项目网格和参数化模型获取三维结构。游戏固定俯角，独立预览支持自由轨道相机。
 
+### 视野、地井与场景反馈
+
+- 车站对抗与剧情版共用 `core/VisibilityGrid.ts` 的 720 条射线和 `MapData` 的遮挡网格。平民视距 24，监护者视距 20。射线照亮第一道障碍，在背面停止。迷雾以当前观察者为中心，每秒最多更新 30 次，使用当前可见、曾探索和未知三档明暗。`fog.ts` 按表面深度还原墙体和屋顶在地图上的位置，另为楼层和台阶修正高度。每局清空探索记忆，转镜保留记忆。敌人可见性仍由对局逻辑判断。
+- 西泵房南、北井口各有两道 0.5 米厚的挡墙，与现有碰撞带对齐。`stairwell.ts` 将地下 3 米的地板和两段楼梯投影到同一张深度图。街面遮住井口外的埋地部分，只有观察者下楼后才用网点显示近侧剖面。窗光借用剧情版 `world/WindowLight.ts` 的投影长度判断，在楼梯和不同标高的房间前收住。
+- `surface.ts` 将笔触放在地图平面。河面使用长波和船尾涟漪，石路使用碎反光，碎石巷和草地分别使用砂砾与短叶，泵房使用格栅和金属接缝。角色倒影保持竖直，打断倒影的波纹随地面转动。
+- 路灯从玻璃下缘朝下照射。`stack.ts` 从投影坐标与深度还原灯到受光面的高度差，剔除锥外和灯罩上方的受光点。建筑顶面与雨棚屏蔽近处灯光，月光单独计算。光柱对整块遮挡物逐像素检查深度。地面暖光在烘焙时检查墙体、顶棚和标高。
+- 雨点以地图落点为锚，雨棚下停用脚步水花和地面倒影。维修、命中和开闸用局部火星、照明或电弧反馈。追击和无尽模式加入车厢蒸汽、落地反馈和命中火星。光效均使用像素色块。
+- `audio.ts` 用 Web Audio 合成砂石、木板、金属脚步以及挥击、点名、继电器与闸门声。脚步按相机方向定位，隐藏的对手不播放定位脚步。平民的危险值驱动双跳心音，进入雨棚后雨声减弱。静音、暂停和切到后台会停止播放。无音频能力时可静音游玩。
+
 ### 查看与调整
+
+运行 `npm run build:lighting`，打开 `output/preview/night-light.html`。可切换南岸、十字街、库房、西泵房和货场，暂停、拖动位置或旋转镜头。预览调用游戏渲染器，角色按固定路线行走，无对局 AI、声音或存档。预览文件不进入小工具 ZIP。
 
 运行 `npm run build:voxels`，使用支持 WebGL 2 的浏览器打开下列独立工具。两者均在 ZIP 外。
 
@@ -84,7 +95,7 @@ python tools/arcade-check.py $package output/preview
 
 ### 本地记录 · 2026-12-28
 
-交付包 `output/night-express-xhs.zip` 含 5 个根目录文件，压缩后 237,358 字节，解压后 590,833 字节。独立对照页为 `output/stacked/index.html`。头部对照页 `output/stacked/head-stability.html` 并排显示混色版与实色版，支持逐帧对照、切换朝向和观察全身。对照页、模型预览和测试代码均在 ZIP 外。
+交付包 `output/night-express-xhs.zip` 含 5 个根目录文件，压缩后 244,903 字节，解压后 607,582 字节。独立对照页为 `output/stacked/index.html`。头部对照页 `output/stacked/head-stability.html` 并排显示混色版与实色版，支持逐帧对照、切换朝向和观察全身。对照页、模型预览和测试代码均在 ZIP 外。
 
 - 12 位角色均通过八个方位的投影、体积和接地检查。原始角色网格的头部由专门制作的体素头部替代。另验证每个角色的 24 个跑步相位，以及关节插值后的动作投影。
 - 头部投影测试用林秋在 −45° 至 45° 之间每隔 15° 取样。各版本均使用待机 16 相位、行走与奔跑各 24 相位。取以头部中心为圆心、半径为 14 像素的 613 个采样点，计算相邻相位中任一 RGB 通道相差至少 50 的平均像素数。按原始投影、头部对齐并混色、头部对齐并选实色的顺序，待机为 56.70 / 41.57 / 39.29，步行为 45.02 / 15.66 / 16.21，奔跑为 44.37 / 14.78 / 15.95。指标包含动作与光照变化，仅用于检查投影稳定性。
@@ -93,21 +104,22 @@ python tools/arcade-check.py $package output/preview
 
 | 指标 | 直行 | 连续转动 |
 | --- | ---: | ---: |
-| 首次内容绘制 | 239.9 / 233.1 | 240.3 / 241.0 |
-| 开局按钮同步处理 | 404 / 86 | 84 / 85 |
-| 动画回调中位数 | 7.1 / 7.0 | 10.3 / 10.2 |
-| 动画回调 P95 | 10.7 / 11.8 | 17.7 / 16.8 |
-| 帧间隔 P95 | 16.67 / 16.67 | 33.33 / 33.33 |
+| 首次内容绘制 | 239.9 / 234.7 | 231.6 / 239.3 |
+| 开局按钮同步处理 | 434.4 / 121.5 | 123.8 / 122.2 |
+| 动画回调中位数 | 8.7 / 8.5 | 11.7 / 12.3 |
+| 动画回调 P95 | 13.5 / 13.0 | 25.5 / 29.2 |
+| 帧间隔 P95 | 33.33 / 33.33 | 33.33 / 33.33 |
 
 首页按帧预热部分场景，首次开局仍可能停顿，连续转动镜头仍有掉帧。动画回调耗时不含 GPU 完成绘制的时间。以上桌面小样本不能代表移动设备的持续帧率。
 
 ## 本次采用的平台规范
 
-使用 redminitool 0.2.2、minitool-cli 0.0.2、minitool-h5-builder 0.0.2。先运行 `redminitool docs topics --json`，读取 [prod 专题目录](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/topics.json)，修订号为 `3f914fee083e2438595d619a7da43e2804377356fe615013fffc43bd53e09740`。再按下表专题运行 `redminitool docs get … --env prod --json`。表中省略正文修订号的 `static-` 前缀，仅列前八位。
+使用 redminitool 0.2.2、minitool-cli 0.0.2、minitool-h5-builder 0.0.2。先运行 `redminitool docs topics --env prod --json`，读取 [prod 专题目录](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/topics.json)，本轮修订号为 `55deb4f749f2dcc1a1054d79bdad6f1612c1852c73e00a76f1298a52676c2e57`。再按下表专题运行 `redminitool docs get … --env prod --json`。表中省略正文修订号的 `static-` 前缀，仅列前八位。
 
 | 专题 | 章节与修订 | 对实现的影响 |
 | --- | --- | --- |
 | perf.metrics | [性能指标](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/performance-metrics) bcf19ed7 | 分开记录首次内容绘制、开局处理、帧间隔和回调耗时 |
+| media | [音视频](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/capability-media) 4d573253 | 用户手势后检测 Web Audio 能力，缺少立体声节点时使用单声道 |
 | h5.rewrite、h5.compat、restrictions | [改写](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/h5-rewrite) d136a978、[兼容](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/h5-compatibility) df3b52d4、[禁用能力](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/unavailable-capabilities) 9638da40 | Chrome 61 转译，单入口，指针和触摸回退 |
 | resource-rules、perf.startup | [资源](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/capability-resource-loading) 60fc4f22、[首屏](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/performance-startup) 437c698a | HTML 预置目标、加载提示和重试，外置脚本 |
 | perf.build、perf.frameworks、h5.zip | [工程](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/performance-build) 15b5f905、[框架](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/performance-frameworks) a6fae714、[ZIP](https://miniapp-sandbox.xiaohongshu.com/minitool/guide/docs/h5-zip) b3869a4b | IIFE 构建，根目录仅一个 HTML，资源使用相对路径 |

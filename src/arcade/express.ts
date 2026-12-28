@@ -3,6 +3,7 @@ import {type Run,type Attack,hit,travel} from './game'
 import {type Ctx,viewport,white,mint,gold,rect,drawCast,line,star,halo,label} from './pixel'
 import {cast} from './puppets'
 import {City} from './city'
+import {sparks} from './effects'
 import {lit,pool,shade} from './lighting'
 
 const red='#ff4265'
@@ -91,14 +92,28 @@ export function express(c:Ctx,city:City,s:Run,f:number){
   if(s.armor){c.beginPath();c.arc(x0,y-17,23,0,Math.PI*2);c.strokeStyle=mint;c.lineWidth=2;c.stroke()}
   for(const e of s.effects){
     const u=x(e.x),v=f-e.y,a=1-e.life/.55
-    for(let i=0;i<7;i++)rect(c,u+Math.sin(i*4)*a*20,v+Math.cos(i*4)*a*20,2,2,e.color)
+    if(city.atmosphere.particles){
+      if(e.y===0){
+        for(const dir of [-1,1])for(let i=0;i<4;i++){
+          const q=a*(1+i*.32)
+          if(q<1)rect(c,u+dir*q*(21-i*2)-18*a,f-2-(22+5*i)*q*(1-q),4-i,1,e.color)
+        }
+      }else{
+        const impact=e.x===1
+        const cy=impact?bossY:v
+        if(impact&&a<.21){
+          pool(c,u,cy,19,15,e.color+'98')
+          line(c,u-8,cy+8,u+7,cy-7,white,2)
+        }
+        sparks(c,u,cy,a*.55,e.color,impact?1.3:.86,t-a*.55)
+      }
+    }
     if(e.label)label(c,u,Math.max(28,v-24-a*27),e.label,e.color)
   }
   if(s.phase==='break'){
-    for(let i=0;i<21;i++)star(c,x1+Math.sin(i*5+t)*39,bossY+Math.cos(i)*37,i%2?gold:mint,i%4+1)
+    if(city.atmosphere.particles)for(let i=0;i<21;i++)star(c,x1+Math.sin(i*5+t)*39,bossY+Math.cos(i)*37,i%2?gold:mint,i%4+1)
     label(c,w/2,f-103,'击退 '+s.info.name+' !',gold,18)
   }
   if(s.flash)rect(c,0,0,w,h,'#c7fff426')
   c.restore()
-  city.atmosphere.finish(c,t)
 }

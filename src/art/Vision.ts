@@ -11,12 +11,8 @@
  * 射线撞到障碍后会把它整块点亮（否则屋顶会黑掉），穿出障碍即停。
  */
 import * as THREE from 'three';
-import { WORLD, sightBlocked } from '../world/MapData';
-
-const N = 320;                                   // 0.25 世界单位 / 格
-const CELL = (WORLD.max - WORLD.min) / N;
-const RAYS = 720;                                // 远端相邻射线间距 < 0.25，栅格不会漏格
-const STEP = 0.2;
+import { WORLD } from '../world/MapData';
+import { N, castVision } from '../core/VisibilityGrid';
 
 export class Vision {
   readonly texture: THREE.DataTexture;
@@ -43,22 +39,7 @@ export class Vision {
     if (this.acc < 1 / 30) return;                // 视野 30Hz 刷新足够，射线不必每帧都跑
     this.acc = 0;
     const next = this.next;
-    next.fill(0);
-    for (let i = 0; i < RAYS; i++) {
-      const a = (i / RAYS) * Math.PI * 2;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      let inBlock = false;
-      for (let r = 0; r <= far; r += STEP) {
-        const x = px + dx * r, z = pz + dz * r;
-        const gx = Math.floor((x - WORLD.min) / CELL), gz = Math.floor((z - WORLD.min) / CELL);
-        if (gx < 0 || gz < 0 || gx >= N || gz >= N) break;
-        // Keep the facing wall lit without revealing the room beyond.
-        const blocked=sightBlocked(x,z);
-        if(inBlock&&!blocked)break;
-        next[gz*N+gx]=1;
-        inBlock=blocked;
-      }
-    }
+    castVision(next,px,pz,far);
     // 时间平滑 + 记忆
     const vis = this.vis, mem = this.mem, data = this.data;
     for (let i = 0; i < N * N; i++) {

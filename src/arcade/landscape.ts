@@ -1,27 +1,44 @@
 import {BLOCKS,LAMPS,LOCKERS} from '../world/MapData'
-import {elevation,inside,rooms,stairs} from '../world/Levels'
+import {elevation,inside,rooms,stairs,substation} from '../world/Levels'
 import type {Point} from '../core/Pursuit'
 import type {GameEvent,MatchState} from '../core/GameLogic'
 import {type Ctx,viewport,white,gold,mint,rect,line,oval,star} from './pixel'
 import {pool,shaft} from './lighting'
 import {point,at,sx,sy,viewRay,basis} from './projection'
 import {cordonRadius} from '../core/Quick'
-import {obstructs} from '../world/Occlusion'
+import {building,Cutaway} from './cutaway'
 import {sheets,lights,lamps} from './atlas.json'
 import {type Stack,Stage,project,texture,unfold,worldAxes,type Picture} from './stack'
 import {outskirts} from './outskirts'
 import {prop} from './fixtures'
 import {prepareGround,terrain} from './terrain'
+import {wells,wellWall,pitch} from './stairwell'
 import {dice} from './city'
+import {rain} from './weather'
+import {sheltered,materialAt,reflective,plane} from './surface'
+import {sparks} from './effects'
+import {Fog} from './fog'
+import {reflection} from './moonlight'
 
 const warm='#ff9438',red='#ff4265'
-const tiles=sheets.map(b=>{
+type Footprint=Omit<typeof sheets[number],'origin'|'palette'|'rows'>
+const structures=new Map<object,number>()
+function tileFor(b:Footprint,build:()=>Stack,key=building(b)){
+  if(!structures.has(key))structures.set(key,structures.size)
   const wall=BLOCKS.find(o=>o.seed&&o.kind+'-'+o.seed===b.id)
   const front=wall?Math.min(b.z1,wall.z1+.1):b.z1
-  return {b,volume:{...b,h:b.height,z1:front,canopy:b.roof},angle:NaN,
+  const roofAt=b.roof?-Infinity:wall&&wall.kind!=='crates'?24*(wall.h-.16):Infinity
+  return {b,volume:{...b,h:b.height,z1:front,canopy:b.roof},angle:NaN,build,roofAt,group:structures.get(key)!,
     stack:undefined as Stack|undefined,pic:undefined as Picture|undefined,
     windows:lights.filter(l=>!b.roof&&inside(b,l.x,l.z,.12))}
-})
+}
+const tiles=sheets.map(b=>tileFor(b,()=>unfold(b)))
+for(const a of wells)for(const side of [-1,1]){
+  const x0=side<0?a.x0:a.x1-.5
+  tiles.push(tileFor({id:'well',x0,x1:x0+.5,z0:a.z0,z1:a.z1,bottom:a.room.level,height:1,
+    pitch,roof:false},()=>wellWall(a,side),a))
+}
+const buildings=Array.from(structures.values(),id=>tiles.filter(p=>p.group===id).map(p=>p.volume))
 const plants:(Point&{tree:boolean;type:number})[]=[]
 const random=dice(34221)
 for(let i=0;i<280;i++){
@@ -57,28 +74,27 @@ export function* prepareStation(){
   for(const tile of tiles){
     const {b}=tile
     if(b.z1<1||b.x0>15||b.x1< -20||tile.stack)continue
-    tile.stack=unfold(b)
+    tile.stack=tile.build()
     tile.pic=project(tile.stack,worldAxes(b.pitch))
     tile.angle=basis.angle
     yield
   }
 }
-type Mark=Point&{born:number;type:'step'|'burst'|'hit'|'clang';size:number}
+type Mark=Point&{born:number;type:'step'|'burst'|'hit'|'clang'|'gate';size:number}
 type Frame={x:number;y:number;t:number;dt:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
 const depth=(p:Point)=>sy(p.x,p.z)+elevation(p.x,p.z)*12
 
 export class Landscape{
   readonly stage=new Stage()
-  private fades=sheets.map(()=>({opacity:1,hold:0}))
+  readonly fog=new Fog()
+  private fades=buildings.map(parts=>new Cutaway(parts))
   private marks:Mark[]=[]
   private doors=new Map<string,number>()
   private overhead:(()=>void)[]=[]
   private visible=(x:number,y:number,_r:number)=>Number.isFinite(x+y)
-  private openedAt=-10
   private strikes=new Map<string,number>()
-  sheltered=false
   event(e:GameEvent,s:MatchState){
-    const seen=(id:string)=>s.units.some(u=>u.id===id&&(u.isLocal||u.visible))
+    const seen=(id:string)=>s.units.some(u=>u.id===id&&!u.hidden&&(u.isLocal||u.visible))
     const add=(p:Point,type:Mark['type'],size=1)=>{
       if(this.marks.length===54)this.marks.shift()
       this.marks.push({x:p.x,z:p.z,type,size,born:s.time})
@@ -90,13 +106,17 @@ export class Landscape{
       case 'taskDone':add(e,'burst',1.6);break
       case 'taskTick':{
         const a=s.tasks.find(a=>a.id===e.id)
-        if(a)add(a,'burst',.48)
+        if(a)add(a,'clang',.52)
         break
       }
-      case 'clank':if(e.source==='decoy')add(e,'clang');break
+      case 'clank':if(e.source!=='locker')add(e,'clang');break
       case 'hideIn':if(s.units.some(u=>u.isLocal&&u.id===e.id))this.doors.set(e.lockerId,s.time);break
       case 'lockerOpen':this.doors.set(e.lockerId,s.time);break
-      case 'gateOpen':this.openedAt=s.time;break
+      case 'gateOpen':{
+        const gate=s.exits.find(p=>p.id===e.exitId)
+        if(gate)add(gate,'gate',1.75)
+        break
+      }
     }
   }
   swing(id:string,t:number){return Math.max(0,1-(t-(this.strikes.get(id)??-1))/.35)}
@@ -106,37 +126,43 @@ export class Landscape{
     this.overhead.length=0
     this.visible=(x,y,r)=>x+dx>=-r&&x+dx<=w+r&&y+dy>=-r&&y+dy<=h+r
     const visible=this.visible
-    terrain(c,dx,dy,t,rotating)
     const subjects=actors.map(p=>({x:p.x,z:p.z,y:elevation(p.x,p.z),height:2.38,radius:.21}))
     // During a sweep the intermediate views last a single frame. Leave a
     // full stamp of margin and cache a complete frame only after settling.
     const clip=rotating?{x0:-dx-15,y0:-dy-15,x1:w-dx+15,y1:h-dy+15}:undefined
     const torch=at(eye)
-    this.stage.begin(c,dx,dy,torch.x,torch.y-12,depth(eye)+12,guard,actors.map(at))
+    this.stage.begin(c,dx,dy,torch.x,torch.y-12,depth(eye)+12,guard)
+    terrain(c,this.stage,dx,dy,t,rotating,elevation(eye.x,eye.z)<0,visible,dust)
+    if(elevation(eye.x,eye.z)<0)this.pump(c,t,dust)
+    if(dust)rain(c,t,visible)
     this.stage.illuminate(torch.x,torch.y-34,depth(eye)+24,42,guard?0x831035:0x72431c)
     outskirts(c,this.stage,t,visible,s.exits[0].powered,dust,this.overhead)
-    this.sheltered=false
+    for(const fade of this.fades)fade.update(subjects,t,rotating?0:dt)
     for(let i=0;i<tiles.length;i++){
-      const tile=tiles[i],{b,volume,windows}=tile,fade=this.fades[i]
+      const tile=tiles[i],{b,windows}=tile,fade=this.fades[tile.group]
       const [x,y]=point((b.x0+b.x1)/2,(b.z0+b.z1)/2,(b.height+b.bottom)/2)
       const radius=Math.hypot(b.x1-b.x0,b.z1-b.z0)*9+(b.height-b.bottom)*7+18
       if(!visible(x,y,radius))continue
-      if(b.roof&&inside(b,eye.x,eye.z))this.sheltered=true
-      const cut=subjects.some(p=>obstructs(volume,p,viewRay,fade.hold>t))
-      if(cut)fade.hold=t+.18
-      const opacity=cut||fade.hold>t?(b.roof?.21:.3):1
-      fade.opacity=dt&&!rotating?fade.opacity+(opacity-fade.opacity)*(1-Math.exp(-dt*22)):opacity
       if(!tile.pic||basis.angle!==tile.angle){
-        if(!tile.stack)tile.stack=unfold(b)
+        if(!tile.stack)tile.stack=tile.build()
         tile.pic=project(tile.stack,worldAxes(b.pitch),false,clip)
         tile.angle=rotating?NaN:basis.angle
       }
-      this.stage.put(tile.pic,0,0,0,fade.opacity)
+      this.stage.put(tile.pic,0,0,0,fade.opacity,0,tile.roofAt)
+      if(b.id==='well'){
+        const x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2
+        this.stage.illuminate(...point(x,z,-.8),sy(x,z)-9,26,0x096a78)
+      }
       for(const l of windows){
+        if(fade.opacity<.5)continue
         if(l.dx*viewRay.x+l.dz*viewRay.z<.08)continue
         const [u,v]=point(l.x,l.z,l.y),z=sy(l.x,l.z)+l.y*12
         if(!visible(u,v,24))continue
         if(fade.opacity>.8)this.stage.illuminate(u,v,z+3,35,0x823307)
+        if(dust&&fade.opacity>.9&&l.y<2.4&&l.dx*viewRay.x+l.dz*viewRay.z>.54){
+          const px=l.x+l.dx*.8,pz=l.z+l.dz*.8
+          reflection(c,...point(px,pz),t,'#ffaf5f',l.x+l.z,5,materialAt(px,pz))
+        }
         this.overhead.push(()=>{
           if(this.stage.covered(u,v,z+5))return
           c.globalAlpha=fade.opacity
@@ -177,43 +203,37 @@ export class Landscape{
       const lit=i%10===0
       this.stage.put(prop(lit?'bollard':'barrier',0,0,.064),x,y,sy(i,29))
       if(!lit)continue
+      reflection(c,...point(i,29.55,-1.4),dust?t:0,'#ffb669',i,10,'water')
       this.overhead.push(()=>{
+        if(this.stage.covered(x,y-7,sy(i,29)+9))return
         pool(c,x,y-7,17,17,'#ff8c5282')
-        const k=Math.sign(basis.yz)||1
-        for(let n=0;n<12;n++){
-          const a=n*3+i
-          rect(c,x+Math.sin(a+t*2)*5,y+k*(24+2*n),2+n%6,1,'#ffb66987')
-        }
       })
     }
-    for(const b of sheets)if(b.roof&&b.z0< -19){
+    for(const {b,group} of tiles)if(b.roof&&b.z0< -19){
       for(const x of [b.x0+.24,b.x1-.24])for(const z of [b.z0+.25,b.z1-.25]){
         const [u,v]=point(x,z)
-        if(visible(u,v,52))this.stage.put(prop('cover',0,0,.15),u,v,sy(x,z))
+        if(visible(u,v,52))this.stage.put(prop('cover',0,0,.15),u,v,sy(x,z),this.fades[group].opacity)
       }
     }
     lamps.forEach((p,i)=>{
-      const [x,y]=point(p.x,p.z,p.y)
+      // The baked emitter is inside the housing. Move the optical origin
+      // to the bottom of the glass on the actual 24-cell pole.
+      const height=24*.146*12,streetY=sy(p.x,p.z)
+      const x=sx(p.x,p.z),y=streetY-height,z=streetY+height
       if(!visible(x,y,85))return
       const pole=LAMPS[i],a=at(pole)
       const rot=Math.atan2(p.x-pole.x,p.z-pole.z)
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
-      this.stage.put(prop('pole',0,rot,.146),a.x,a.y,depth(pole),obstructed?.24:1)
-      const hue=s.exits[0].powered?'#58fddc':warm
-      this.stage.illuminate(x,y,sy(p.x,p.z)+p.y*12,74,s.exits[0].powered?0x208e85:0xa15d29)
-      const streetY=y+p.y*12
-      for(let n=0;n<15;n++){
-        const wave=Math.sin(n*3.1+i+t*3)
-        const len=3+n%7
-        rect(c,x+wave*6-len/2,streetY+n*2-5,len,1,hue+(n<6?'72':'3c'))
+      const powered=s.exits[0].powered,hue=powered?'#58fddc':warm
+      this.stage.put(prop('pole',+powered,rot,.146),a.x,a.y,depth(pole),obstructed?.24:1)
+      this.stage.illuminate(x,y,z,74,powered?0x208e85:0xa15d29,'lamp')
+      reflection(c,x,streetY,dust?t:0,hue,i,10,materialAt(p.x,p.z))
+      if(obstructed)return
+      this.stage.shaft(x,y,z,height,powered)
+      if(dust)for(let n=0;n<7;n++){
+        const drop=height-3-(n*15+t*7)%35
+        rect(c,x+Math.sin(n*12+t)*drop*.4,y+drop,1,1,powered?'#87ffebcb':'#ffdf8cc9')
       }
-      pool(c,x,streetY+14,17,37,hue+'2f')
-      this.overhead.push(()=>{
-        if(obstructed||this.stage.covered(x,y,sy(p.x,p.z)+p.y*12+14))return
-        shaft(c,x,y,0,46,24,hue)
-        star(c,x,y,white,3)
-        if(dust)for(let n=0;n<7;n++)rect(c,x+Math.sin(n*12+t)*10,y+39-(n*15+t*7)%35,1,1,'#ffdf8cc9')
-      })
     })
     for(const p of LOCKERS){
       const {x,y}=at(p)
@@ -250,16 +270,10 @@ export class Landscape{
           this.stage.put(prop(garden?'barrier':'bollard',0,turn,.078),p.x,p.y,depth(edge))
         }
       }
-      pool(c,x,y,32,21,col+'65')
+      if(!this.stage.covered(x,y,depth(a)+2))pool(c,x,y,32,21,col+'65')
       this.stage.put(prop('cabinet',a.done?1:a.lockedFor?2:0,a.rot),x,y,depth(a))
       this.stage.illuminate(x,y-13,depth(a)+18,a.workers?52:32,a.done?0x1fa69f:a.lockedFor?0xb32050:0x956820)
       this.beacon(c,x,y-16,depth(a)+16,col,a.workers?24:12)
-      if(a.workers&&!a.done&&dust)this.overhead.push(()=>{
-        for(let j=0;j<7;j++){
-          const q=(t*2.4+j*.31)%1
-          rect(c,x+Math.sin(11*j+t)*q*16,y-14-q*19+q*q*11,1+(j%2),2,j%2?white:gold)
-        }
-      })
     }
     for(const p of s.exits){
       const {x,y}=at(p),rot=p.id==='exit_a'?0:Math.PI/2
@@ -275,39 +289,93 @@ export class Landscape{
       }
     }
     this.marks=this.marks.filter(m=>t-m.born<.74)
+    if(!dust)return
     for(const m of this.marks){
-      const {x,y}=at(m),q=(t-m.born)/.74
+      const {x,y}=at(m),age=t-m.born
       if(!visible(x,y,35))continue
       if(m.type==='step'){
-        c.save();c.globalAlpha=(1-q)*.72
-        c.beginPath();c.strokeStyle='#9fddff';c.lineWidth=1
-        c.ellipse(x,y,2+q*10*m.size,1+q*5*m.size,0,0,Math.PI*2);c.stroke()
-        if(dust)for(let i=-1;i<=1;i+=2)rect(c,x+i*q*12,y-41*q*(1-q),1,2,'#c7fbff')
+        if(sheltered(m))continue
+        const q=age/.74,r=2+q*10*m.size
+        const material=materialAt(m.x,m.z)
+        c.save();plane(c,x,y)
+        if(!reflective(material)){
+          if(q<.5)for(const i of [-1,1])rect(c,i*r,-r*.5,2,1,material==='grass'?'#78bd83':'#b6a089')
+          c.restore()
+          continue
+        }
+        const col=q<.35?'#b6edffc0':q<.7?'#92d8ff70':'#92d8ff38'
+        for(const i of [-1,1]){
+          rect(c,-r*.53,i*r*.62,r,1,col)
+          rect(c,i*r,-1,1,2,col)
+        }
         c.restore()
-      }else this.overhead.push(()=>{
-        const col=m.type==='hit'?red:m.type==='burst'?mint:gold
-        c.globalAlpha=1-q
-        for(let j=0;j<11;j++)star(c,x+Math.cos(j*5)*q*20*m.size,y-10+Math.sin(j*5)*q*20-25*q*(1-q),col,j%2+1)
-        c.globalAlpha=1
+        if(q<.5)for(const i of [-1,1])rect(c,x+i*q*basis.xx,y+i*q*basis.yx-81*m.size*q*(.5-q),1,2,'#c7fbff')
+        continue
+      }
+      const gate=m.type==='gate',hit=m.type==='hit',electric=gate||m.type==='burst'
+      const col=hit?red:electric?mint:gold
+      const h=gate?28:hit?12:16,z=depth(m)+h+9
+      if(this.stage.covered(x,y-h,z))continue
+      if(age<.12){
+        this.stage.illuminate(x,y-h,z,26*m.size,hit?0xc21839:electric?0x42c49d:0xa26b25)
+        pool(c,x,y,13*m.size,6*m.size,col+'7b')
+      }
+      this.overhead.push(()=>{
+        sparks(c,x,y-h,age,col,m.size,m.born*31)
+        if(!electric)return
+        for(let i=0;i<(gate?3:1);i++){
+          const q=(age-.12*i)/.16
+          if(q<0||q>1)continue
+          const flip=i%2?-1:1,r=m.size*(7-q*2)
+          let u=x-r,v=y-h
+          for(let j=1;j<=5;j++){
+            const a=x-r+r*.4*j,b=y-h+(j===5?0:flip*Math.sin(j*8+i)*4)
+            line(c,u,v,a,b,q<.5?white:mint);u=a;v=b
+          }
+        }
       })
+    }
+  }
+  private pump(c:Ctx,t:number,dust:boolean){
+    const {x0,x1,z0,z1,level}=substation
+    for(const side of [-1,1]){
+      const x=(x0+x1)/2+side*2.55,z=(z0+z1)/2
+      const [u,v]=point(x,z,level),d=sy(x,z)+12*level
+      const warm=side<0
+      this.stage.illuminate(u,v-14,d+14,48,warm?0xb35718:0x0e947b)
+      pool(c,u,v,27,16,warm?'#ff973975':'#48ffde95')
+      if(!dust)continue
+      // Two steam vents at the same pipe joints as the original pump.
+      for(let j=0;j<5;j++){
+        const q=(t*.58+j*.2+side*.23+1)%1
+        const a=u+Math.sin(j*7+t)*q*7,b=v-q*23
+        if(this.stage.covered(a,b,d+23*q))continue
+        const r=1+Math.floor(4*q)
+        rect(c,a-r,b,2*r,2,q<.6?'#84dae68a':'#75bad746')
+        rect(c,a-r*.5,b-2,r,1,warm?'#ffda9d9a':'#b4ffe39a')
+      }
     }
   }
   private beacon(c:Ctx,x:number,y:number,z:number,color:string,r:number){
     this.overhead.push(()=>{if(!this.stage.covered(x,y,z))pool(c,x,y,r,r*.88,color+'88')})
   }
-  finish(c:Ctx,t:number){
-    this.stage.flush(c)
+  finish(c:Ctx,dx:number,dy:number){
+    const depth=this.stage.flush(c)
     for(const fx of this.overhead)fx()
-    if(t-this.openedAt<.6){
-      c.globalAlpha=.13*(1-(t-this.openedAt)/.6)
-      rect(c,-2100,-2100,4200,4200,mint);c.globalAlpha=1
-    }
+    this.fog.draw(c,depth,dx,dy)
+    this.stage.drawFigures(c)
   }
   reflect(c:Ctx,p:Picture,x:number,y:number,t:number){
     const img=texture(p)
     c.save();c.globalAlpha=.24
-    c.translate(x,y);c.scale(.5,-.285)
-    for(let j=(-p.top)%4;j<p.h;j+=4)c.drawImage(img,0,j,p.w,3,p.left+Math.sin((p.top+j)*.3+t*6)*2,p.top+j,p.w,3)
+    // The reflected height remains vertical. Only the ripples that
+    // interrupt it lie on the street and turn with its axes.
+    c.translate(x,y);c.beginPath()
+    c.save();plane(c)
+    for(let j=-48;j<48;j+=4)c.rect(-48,j+Math.sin(j+t*3)*.5,96,2)
+    c.restore();c.clip()
+    c.scale(.5,-.285)
+    c.drawImage(img,p.left,p.top)
     c.restore()
   }
   key(p:Point){

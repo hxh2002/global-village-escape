@@ -2,7 +2,8 @@ import {detail} from './pixel'
 import {City} from './city'
 import {prepareStation} from './landscape'
 import {Run,runners,bosses,stops,perks,award,canPlay} from './game'
-import {Host,AudioFX} from './host'
+import {Host} from './host'
+import {AudioFX} from './audio'
 import {Station,neutral} from './station'
 import {express} from './express'
 import {$,ui,on,btn,small,icon,soundButton,modes,overlay,close,dialog,roster,stopList,runHud,runView,
@@ -159,11 +160,13 @@ function resume(){
 }
 function pause(){
   if(screen!=='play')return
+  audio.stop()
   reset();screen='paused';sleep()
   dialog('已暂停',instructions(mode)+(run?powersText(run.items):'')+`<div class="center">${btn('exit','回首页')}${soundButton(audio.muted)}${btn('resume','继续','primary')}</div>`,resume)
   on('exit',home);on('resume',resume);sound()
 }
 function result(){
+  if(chase)audio.stop()
   screen='result';reset()
   let title='',score=0,summary='',won=false
   if(chase){
@@ -214,6 +217,7 @@ function tick(dt:number){
     input.mz=mz+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
     input.sprint=Math.hypot(input.mx,input.mz)>.83&&!keys.has('ShiftLeft')
     chase.step(dt,input)
+    audio.station(chase.sheltered,chase.guard||chase.gone?0:chase.state.threat)
     input=neutral()
     if(chase.state.phase==='ended')result()
   }
@@ -328,10 +332,10 @@ function init(){
   }
   window.addEventListener('resize',()=>{if(stick!==undefined)release(stick);resize();void host.measure()})
   window.addEventListener('blur',()=>{reset();pause()})
-  window.addEventListener('pagehide',()=>{pause();sleep()})
+  window.addEventListener('pagehide',()=>{pause();audio.stop();sleep()})
   window.addEventListener('pageshow',wake)
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){pause();sleep()}else{previous=0;wake();void host.measure()}
+    if(document.hidden){pause();audio.stop();sleep()}else{previous=0;wake();void host.measure()}
   })
   home();void host.connect()
 }

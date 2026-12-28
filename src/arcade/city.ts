@@ -1,4 +1,5 @@
 import {coach} from './railway'
+import {steam} from './effects'
 import {type Ctx,viewport,drawCast,ink,white,mint,gold,layer,rect,oval,paint,line,halo,star,wordmark} from './pixel'
 import {cast,phasesFor} from './puppets'
 import {Atmosphere,lit,poly,pool,shade,shaft} from './lighting'
@@ -146,6 +147,9 @@ export class City{
     for(const x of [px,w-px])pole(c,x,roof+(x===px?-5:12),f,x!==px)
     repeat(c,this.train,home?t*15:scroll*.62,f-49)
     rect(c,0,f-50,w,50,'#1c1b5344')
+    if(this.atmosphere.particles){
+      for(let x=-(home?t*15:scroll*.62)%151;x<w+30;x+=151)steam(c,x+6,f-19,t)
+    }
     for(let i=-Math.round(scroll)%11;i<w;i+=11)rect(c,i,f-21,2,21,'#181633')
     rect(c,0,f-21,w,2,ink);rect(c,0,f-17,w,1,ink)
     // The vanishing point stays fixed as the platform passes underfoot.
@@ -221,7 +225,6 @@ export class City{
     const boss=cast(guard,true,.27+Math.sin(beat/3*1.6)*.36,beat)
     shade(c,boss,bx,f-1,68*k,18,7)
     drawCast(c,lit(boss,.52),bx,f-6*k+Math.sin(t*4)*3,k*1.08)
-    this.atmosphere.finish(c,t)
     const size=Math.min((w-14)/126,(f-top)/75,3)
     const y=top+Math.round((f-top-75*k-27*size-14)*(w<h?.27:.42))
     const left=(w-126*size)/2

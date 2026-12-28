@@ -1,4 +1,4 @@
-import {type Ctx,viewport,layer,paint,rect,oval,halo,white,footMargin} from './pixel'
+import {type Ctx,layer,paint,rect,oval,halo,white,footMargin} from './pixel'
 
 export type XY=[number,number]
 export function poly(c:Ctx,color:string,...points:XY[]){
@@ -79,25 +79,4 @@ export class Atmosphere{
     this.count=this.cost=0
   }
   get particles(){return !this.lean&&!this.reduced}
-  finish(c:Ctx,t:number,rain=false,scroll=0,underRoof=false){
-    const {width:w,height:h}=viewport(c)
-    if(this.particles&&rain&&!underRoof){
-      const n=Math.min(95,w*h/1900)
-      for(let i=0;i<n;i++){
-        const d=i%3+1
-        const x=((i*153.77-t*(32+d*8)-scroll)%(w+12)+w+12)%(w+12)
-        const y=(i*109.51+t*(86+d*43))%(h+25)
-        c.fillStyle='#99dcff44'
-        c.fillRect(x,y,.64,d+1);c.fillStyle='#92d8ff33'
-        c.fillRect(x-.65,y+d+.85,.65,d+1)
-        if(i%3===0){
-          const r=(t*3+i*.73)%1
-          const u=(i*137.1)%w,v=(i*53.9)%h
-          c.globalAlpha=(1-r)*.38
-          c.fillStyle='#abe2ff';c.fillRect(u-r*4,v,1+r*8,.6)
-          c.globalAlpha=1
-        }
-      }
-    }
-  }
 }

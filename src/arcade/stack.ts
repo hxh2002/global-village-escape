@@ -176,6 +176,15 @@ export function project(stack:Stack,ax:Axes,fine=false,clip?:Clip):Picture{
     }
   }
   const border=tint(7,13,35)
+  // A narrow moon-facing edge, broken at changes in relief. It belongs
+  // to the surface stamp, so motion cannot make the edge crawl.
+  if(!fine)for(let n=width;n<count-width;n++){
+    if(faces[n]!==16)continue
+    const rim=!faces[n-width]||depth[n]-depth[n-width]>4
+    if(!rim&&faces[n-1])continue
+    const col=pixels[n],k=rim?1:.5
+    pixels[n]=tint((col&255)+26*k,(col>>8&255)+58*k,(col>>16&255)+70*k)
+  }
   for(let n=width;n<count-width;n++)if(!pixels[n]){
     const m=faces[n-1]?n-1:faces[n+1]?n+1:faces[n-width]?n-width:faces[n+width]?n+width:0
     if(m){pixels[n]=border;depth[n]=depth[m]-.35}
@@ -194,9 +203,18 @@ export function texture(p:Picture){
 // The layer stores colour, surface orientation and orthographic depth.
 // Occlusion is per pixel, even when roofs, moving hands and stair rails overlap.
 // Ordered coverage stays attached to the building during camera movement.
-// A soft ellipse only opens around subjects already admitted by game sight.
+// Each building shares a single opacity, even across separate roof stamps.
 const bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
-type Focus={x:number;y:number}
+export const retained=(x:number,y:number,opacity:number)=>bayer[(x&3)+4*(y&3)]+.5<opacity*16
+// dx/dy are screen deltas, dz is the depth delta (lamp minus receiver).
+// Separate vertical drop from travel along the street. A lamp projects
+// down through its aperture, never through the metal cap above it.
+export function inLampCone(dx:number,dy:number,dz:number){
+  const drop=(dz-dy)*.5,along=(dz+dy)*.5
+  const aperture=2.8+drop*.59
+  return drop>0&&dx*dx*.49+along*along<=aperture*aperture
+}
+type Source={x:number;y:number;z:number;r:number;rgb:number;kind:'local'|'lamp'|'sky'}
 type Figure={id:string;p:Picture;x:number;y:number;z:number;rim:number;amber:number}
 export class Stage{
   private c=layer(1,1)
@@ -204,7 +222,6 @@ export class Stage{
   private pixels=new Uint32Array(this.data.data.buffer)
   private depth=new Float32Array(1)
   private normals=new Uint8Array(1)
-  private focus:Focus[]=[]
   private figures:Figure[]=[]
   private outlined=new Set<string>()
   private front=new Float32Array(1)
@@ -212,15 +229,14 @@ export class Stage{
   private cast=this.actors.createImageData(1,1)
   private ink=new Uint32Array(this.cast.data.buffer)
   private order=new Float32Array(1)
-  private sources:{x:number;y:number;z:number;r:number;rgb:number}[]=[]
+  private sources:Source[]=[]
   private ox=0
   private oy=0
   private lightX=0
   private lightY=0
   private lightZ=0
   private red=false
-  begin(c:Ctx,x:number,y:number,lx:number,ly:number,lz:number,red:boolean,focus:Focus[]){
-    this.focus=focus
+  begin(c:Ctx,x:number,y:number,lx:number,ly:number,lz:number,red:boolean){
     const {width:w,height:h}=viewport(c)
     this.ox=x;this.oy=y;this.lightX=lx+x;this.lightY=ly+y;this.lightZ=lz;this.red=red
     if(this.data.width!==w||this.data.height!==h){
@@ -237,13 +253,25 @@ export class Stage{
     this.front.fill(-1e6)
     this.figures.length=this.sources.length=0
   }
-  illuminate(x:number,y:number,z:number,r:number,color:number){
-    this.sources.push({x:x+this.ox,y:y+this.oy,z,r,rgb:color})
+  illuminate(x:number,y:number,z:number,r:number,color:number,kind:Source['kind']='local'){
+    this.sources.push({x:x+this.ox,y:y+this.oy,z,r,rgb:color,kind})
+  }
+  // The visible floor has already been painted under decals and shadows.
+  // Seed both depth planes so a buried prop and a runner cross the same lip.
+  ground(p:Picture,front:Float32Array){
+    const w=this.data.width,h=this.data.height,x=p.left+this.ox,y=p.top+this.oy
+    const start=Math.max(0,-x),end=Math.min(p.w,w-x)
+    if(start>=end)return
+    for(let j=Math.max(0,-y);j<Math.min(p.h,h-y);j++){
+      const row=j*p.w,at=(j+y)*w+x+start
+      this.depth.set(p.z.subarray(row+start,row+end),at)
+      this.front.set(front.subarray(row+start,row+end),at)
+    }
   }
   figure(id:string,p:Picture,x:number,y:number,z:number,rim:number,amber:number){
     this.figures.push({id,p,x,y,z,rim,amber})
   }
-  put(p:Picture,x:number,y:number,z:number,opacity=1,wind=0){
+  put(p:Picture,x:number,y:number,z:number,opacity=1,wind=0,roofAt=Infinity){
     const w=this.data.width,h=this.data.height
     const x0=Math.round(x+p.left)+this.ox,y0=Math.round(y+p.top)+this.oy
     const end=Math.min(p.h,h-y0)
@@ -260,21 +288,17 @@ export class Stage{
         if(this.front[dest]<d)this.front[dest]=d
         if(opacity<.98){
           const u=i+offset-this.ox,v=j+y0-this.oy
-          let r2=1
-          for(const f of this.focus){
-            const dx=(u-f.x)/44,dy=(v-f.y+18)/53
-            r2=Math.min(r2,dx*dx+dy*dy)
-          }
-          const smooth=Math.max(0,(r2-.19)/.81)
-          const coverage=opacity+(1-opacity)*smooth*smooth*(3-2*smooth)
-          if(bayer[(u&3)+4*(v&3)]+.5>=coverage*16)continue
+          // A common projected mask keeps stacked roofs and walls in
+          // register. Their overlapping fragments cannot fill each other's holes.
+          if(!retained(u,v,opacity))continue
         }
         depth[dest]=d
-        this.normals[dest]=p.faces[n]
+        const roof=d-(j+y0-this.oy)>=roofAt
+        this.normals[dest]=p.faces[n]|(roof?64:0)
         const dx=i+offset-this.lightX,dz=(d-this.lightZ)*.78
         const fall=1-(dx*dx+dy*dy+dz*dz)/3550
         let out=col
-        if(fall>0&&p.faces[n]&&p.faces[n]!==32){
+        if(!roof&&fall>0&&p.faces[n]&&p.faces[n]!==32&&(p.faces[n]!==16||this.lightZ-d+dy>0)){
           const f=Math.round(fall*fall*4)*.25*(p.faces[n]===16?.44:.84)
           out=tint((col&255)+103*f,((col>>8)&255)+(this.red?15:58)*f,((col>>16)&255)+18*f)
         }
@@ -288,13 +312,14 @@ export class Stage{
   }
   private light(){
     const w=this.data.width,h=this.data.height
-    for(const {x,y,z,r,rgb} of this.sources){
+    for(const {x,y,z,r,rgb,kind} of this.sources){
       const r2=r*r,end=Math.min(w,Math.ceil(x+r)),last=Math.min(h,Math.ceil(y+r))
       for(let j=Math.max(0,Math.floor(y-r));j<last;j++)for(let i=Math.max(0,Math.floor(x-r));i<end;i++){
-        const n=j*w+i,face=this.normals[n]
-        if(!face||face===32)continue
+        const n=j*w+i,material=this.normals[n],face=material&63
+        if(!face||face===32||((material&64)&&kind!=='sky'))continue
         const dx=x-i,dy=y-j,dz=z-this.depth[n],f=1-(dx*dx+dy*dy+dz*dz*.62)/r2
-        if(f<=0)continue
+        if(f<=0||kind==='lamp'&&!inLampCone(dx,dy,dz))continue
+        if(kind==='local'&&face===16&&dz<=dy)continue
         // Recover vertical and ground components of the light vector from
         // the projected depth and height. Retain a little diffuse bounce.
         const sign=face===1||face===4?-1:1
@@ -307,9 +332,26 @@ export class Stage{
       }
     }
   }
+  // Scatter in the air column below the lamp. Test the *uncut* geometry
+  // per pixel so a roof, pole or shade stays opaque even through stipple.
+  shaft(x:number,y:number,z:number,height:number,lit:boolean){
+    const w=this.data.width,h=this.data.height
+    const ox=x+this.ox,oy=y+this.oy
+    const rgb=lit?0xdcfd58:0x429eff
+    for(let j=Math.max(0,Math.ceil(oy));j<Math.min(h,oy+height);j++){
+      const drop=j-oy,r=2.6+drop*.52
+      for(let i=Math.max(0,Math.ceil(ox-r));i<Math.min(w,ox+r);i++){
+        const n=j*w+i
+        if(this.front[n]>z-drop||this.pixels[n])continue
+        const across=(i-ox)/r
+        const alpha=drop<5?113:across<-.35&&across>-.65?65:across>.82?44:27
+        this.pixels[n]=rgb|alpha<<24
+      }
+    }
+  }
   // Depth-test limbs against one another at full resolution. Compare against
   // the *uncut* depth plane for the rim, including the holes in the screen.
-  private drawFigures(c:Ctx){
+  drawFigures(c:Ctx){
     const w=this.data.width,W=this.cast.width,H=this.cast.height
     let l=W,t=H,r=0,b=0
     for(const {p,x,y} of this.figures){
@@ -334,7 +376,7 @@ export class Stage{
         const n=j*p.w+i
         if(!p.faces[n])continue
         const m=((v+j)>>1)*w+((u+i)>>1)
-        if(this.front[m]>z-p.top/2-j/2+4)hidden++
+        if(this.front[m]>z+p.z[n]/detail+1)hidden++
       }
       if(hidden>=8)this.outlined.add(id)
       else if(hidden<=1)this.outlined.delete(id)
@@ -346,10 +388,15 @@ export class Stage{
         if(!col)continue
         const d=z+p.z[n]/detail
         if(depth[dest]>d)continue
+        const m=((v+j)>>1)*w+((u+i)>>1)
+        // Solid dots remain in front of the body. Only the obstructed
+        // section of the silhouette may cross the uncut depth plane.
+        const edge=highlight&&!p.faces[n]&&this.front[m]>d+1
+        if(!edge&&this.depth[m]>d+1)continue
         depth[dest]=d
         if(!p.faces[n]){
-          pixels[dest]=highlight?rim:col
-          if(highlight&&i+u>0&&i+u<W-1){
+          pixels[dest]=edge?rim:col
+          if(edge&&i+u>0&&i+u<W-1){
             for(const q of [dest-1,dest+1,dest-W,dest+W])
               if(!pixels[q]&&depth[q]<d)pixels[q]=rim
           }
@@ -366,6 +413,6 @@ export class Stage{
     this.light()
     this.c.putImageData(this.data,0,0)
     c.drawImage(this.c.canvas,-this.ox,-this.oy)
-    this.drawFigures(c)
+    return this.depth
   }
 }

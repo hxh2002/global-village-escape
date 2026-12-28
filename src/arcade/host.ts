@@ -1,4 +1,4 @@
-import {validPass, type Cue} from './game'
+import {validPass} from './game'
 
 type Rect={width:number;height:number;bottom:number;left:number;right:number;top:number}
 type View={windowWidth:number;windowHeight:number;safeArea?:Rect;gestureArea?:Rect;menuButtons?:Partial<Record<'capsule'|'back'|'me'|'share',Rect>>}
@@ -122,33 +122,5 @@ export class Host{
     if(this.build>=9490){this.insets(opt?.miniToolEnv?.windowInfo);void this.measure()}
     if(this.build<9460||typeof this.sdk?.getStorage!=='function'||typeof this.sdk?.setStorage!=='function')return
     await Promise.all([this.score.load(this.sdk),this.pass.load(this.sdk)])
-  }
-}
-
-// Short, non-musical arcade feedback. Failure to unlock audio never blocks play.
-const tones:Record<Cue,number[]>={
-  jump:[360,870,.13],skill:[240,1060,.26],catch:[1070,1520,.065],hurt:[190,42,.25],
-  shot:[168,90,.045],clear:[545,1440,.28],over:[335,67,.37],click:[630,420,.065],dodge:[470,690,.08],
-}
-export class AudioFX{
-  private ctx?:AudioContext
-  muted=false
-  unlock(){
-    if(this.muted)return
-    try{
-      const Audio=window.AudioContext||(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
-      if(!this.ctx&&Audio)this.ctx=new Audio()
-      if(this.ctx?.state==='suspended')this.ctx.resume().catch(()=>{})
-    }catch{this.muted=true}
-  }
-  play=(cue:Cue)=>{
-    const a=this.ctx
-    if(this.muted||!a||a.state!=='running')return
-    const osc=a.createOscillator(),vol=a.createGain(),t=a.currentTime
-    const [from,to,dur]=tones[cue]
-    osc.type=cue==='hurt'?'sawtooth':cue==='shot'?'triangle':'square'
-    osc.frequency.setValueAtTime(from,t);osc.frequency.exponentialRampToValueAtTime(to,t+dur)
-    vol.gain.setValueAtTime(.037,t);vol.gain.exponentialRampToValueAtTime(.0002,t+dur)
-    osc.connect(vol);vol.connect(a.destination);osc.start(t);osc.stop(t+dur)
   }
 }

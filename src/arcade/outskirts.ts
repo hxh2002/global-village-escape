@@ -3,6 +3,7 @@ import {type Stage} from './stack'
 import {prop,type Prop} from './fixtures'
 import {point,sy,basis} from './projection'
 import {pool} from './lighting'
+import {plane} from './surface'
 import {dice} from './city'
 
 type Scenery={kind:Prop;x:number;z:number;size:number;turn:number;variant:number}
@@ -78,7 +79,9 @@ export function outskirts(c:Ctx,stage:Stage,t:number,visible:(x:number,y:number,
     const img=prop(kind,state,turn,size)
     if(floats||z<29&&kind!=='barrier'){
       const a=kind==='skiff'?34:kind==='shed'?45:kind==='cedar'?24:10
-      oval(c,u,v+2,a,Math.floor(a*.35),'#040f2e8f')
+      c.save();plane(c,u,v+2)
+      oval(c,0,0,a,Math.floor(a*.48),'#040f2e8f')
+      c.restore()
     }
     stage.put(img,u,v,depth)
     if(kind==='shed'){
@@ -94,20 +97,25 @@ export function outskirts(c:Ctx,stage:Stage,t:number,visible:(x:number,y:number,
     if(floats||kind==='pier'){
       const hue=kind!=='buoy'?'#ffaa58':state?'#68efdf':'#fc6f91'
       const a=kind==='buoy'?7:21
-      pool(c,u,v+7,a*1.5,a,hue+'3c')
+      c.save();plane(c,...point(x,z,-1.4))
+      pool(c,0,7,a*1.5,a,hue+'3c')
       for(let j=0;j<12;j++){
         const offset=Math.sin(j*2.1+t*2.75+z)*a*.42
         const length=(1-j/14)*(.5+.35*Math.sin(t*3+j*5))*a
-        rect(c,u+offset-length*.5,v+5+j*2,length,1,hue+(j<6?'7b':'40'))
+        rect(c,offset-length*.5,5+j*2,length,1,hue+(j<6?'7b':'40'))
       }
       if(kind==='skiff'){
         for(let j=0;j<3;j++){
           const q=(t*.43+j/3)%1
           c.globalAlpha=.48*(1-q)
-          c.beginPath();c.ellipse(u,v,18+q*31,6+q*12,0,0,Math.PI*2)
-          c.lineWidth=.65;c.strokeStyle='#87dffd';c.stroke();c.globalAlpha=1
+          for(let n=0;n<32;n++){
+            const a=n*Math.PI/16
+            rect(c,Math.cos(a)*(18+q*31),Math.sin(a)*(8+q*15),2+Math.abs(Math.sin(a))*3,1,'#87dffd')
+          }
+          c.globalAlpha=1
         }
       }
+      c.restore()
     }
     if(kind==='signal'||kind==='buoy'){
       const y=kind==='signal'?(20+state*5)*size*12:8*size*12

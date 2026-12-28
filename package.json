@@ -10,6 +10,7 @@
     "build:voxels": "esbuild tools/voxel-preview.ts tools/voxel-preview.html tools/character-preview.ts tools/character-preview.html public/licenses/three.txt --loader:.html=copy --loader:.txt=copy --entry-names=[name] --bundle --minify --outdir=output/inspect",
     "build:mini": "npm run bake:mini && tsc && vite build --mode minitool",
     "preview:mini": "vite preview --mode minitool",
+    "build:lighting": "esbuild tools/night-light.ts tools/night-light.html --loader:.html=copy --entry-names=[name] --bundle --minify --outdir=output/preview",
     "test:mini": "esbuild tools/arcade-test.ts --bundle --platform=node --outfile=.sim/arcade-test.cjs --log-level=warning && node .sim/arcade-test.cjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

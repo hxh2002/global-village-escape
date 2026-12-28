@@ -1,0 +1,83 @@
+// Standalone inspection of the actual renderer. Only the camera path
+// and the single actor's locomotion are scripted. No SDK, AI or save data.
+import {Station} from '../src/arcade/station'
+import {materialAt} from '../src/arcade/surface'
+
+const routes:[number,number,number,number,string][]=[
+  [-4,26,5,26,'观察水纹、船边涟漪与岸线的方向。转镜时，反光会跟着河面转动。'],
+  [-6,0,6,0,'穿过灯下，留意灯罩、屋顶和墙面的边界。转过街角后，走过的路会留在记忆里。'],
+  [-4.5,-3,-4.5,-11.6,'进入乙仓，屋顶和外墙会一起变成网点。实心点挡住衣服，亮边标出被遮挡的轮廓。'],
+  [-30,1,-30,15.7,'沿北井口下楼。拖动进度条并转镜，检查街面、踏步与地下管线的遮挡。'],
+  [-10,-6.2,-10,-15.5,'装卸巷的碎石使用短笔触，跨过碎石时只扬起几粒砂砾。'],
+]
+const canvas=document.querySelector('canvas')!,c=canvas.getContext('2d',{alpha:false})!
+const bar=document.querySelector('input')!,pause=document.querySelector('#pause')!
+const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('nav button'))
+let s:Station,route=0,q=0,dir=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+let last=0,stride=0,turning=0
+function pose(dt:number){
+  const [x,z,u,v]=routes[route],len=Math.hypot(u-x,v-z)
+  const m=s.me
+  m.x=x+(u-x)*q;m.z=z+(v-z)*q
+  m.rot=Math.atan2(dir*(u-x),dir*(v-z))
+  m.speedNow=2.4;m.action='walk'
+  s.state.time+=dt
+  s['hasActed']=true
+  if((stride+=dt*m.speedNow)>.7){
+    const mat=materialAt(m.x,m.z)
+    s['scene'].event({type:'step',id:m.id,x:m.x,z:m.z,surface:mat==='metal'||mat==='wood'?mat:'gravel',heavy:false},s.state)
+    stride=0
+  }
+  if(dt>0){
+    q+=dt*m.speedNow*dir/len
+    if(q>=1||q<=0){dir*=-1;q=Math.max(0,Math.min(1,q))}
+    bar.value=String(Math.round(q*1000))
+  }
+}
+function redraw(){
+  c.imageSmoothingEnabled=false
+  s.draw(c,0)
+}
+function select(index:number){
+  route=index;q=0;stride=0;dir=1;turning=0
+  bar.value='0'
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
+  document.querySelector('p')!.textContent=routes[index][4]
+  s=new Station('civilian',0,0,()=>{})
+  s.state.units.forEach(u=>{if(!u.isLocal)u.visible=false})
+  s.state.trail=undefined
+  pose(0);s['camera'].update(s.state,2)
+  redraw()
+}
+function resize(){
+  const scale=Math.min(canvas.clientWidth/320,canvas.clientHeight/254)
+  canvas.width=2*Math.round(canvas.clientWidth/scale)
+  canvas.height=2*Math.round(canvas.clientHeight/scale)
+  c.scale(2,2)
+  if(s)redraw()
+}
+function stop(value:boolean){
+  paused=value;pause.textContent=paused?'播放':'暂停'
+}
+bar.oninput=()=>{
+  stop(true);q=Number(bar.value)/1000
+  pose(0);s['camera'].update(s.state,2);redraw()
+}
+pause.addEventListener('click',()=>stop(!paused))
+for(const k of [-1,1])document.querySelector(k<0?'#left':'#right')!.addEventListener('click',()=>{
+  s.turn(k);turning=.62
+})
+buttons.forEach((b,i)=>b.onclick=()=>select(i))
+function frame(t:number){
+  const dt=last?Math.min((t-last)/1000,.06):0
+  last=t
+  if(!paused||turning>0){
+    if(!paused)pose(dt)
+    s['camera'].update(s.state,dt)
+    s.draw(c,paused?0:dt)
+    turning-=dt
+  }
+  requestAnimationFrame(frame)
+}
+window.addEventListener('resize',resize)
+resize();stop(paused);select(0);requestAnimationFrame(frame)
