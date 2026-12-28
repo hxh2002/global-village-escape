@@ -1,5 +1,9 @@
 # 逃离地球村 · Escape from the Global Village
 
+**[小红书即玩版 · 像素夜班车](docs/MINITOOL.md)**　运行 `npm run build:mini` 后双击 `output/minitool/index.html`。默认是一键开局的 100 秒 4V1，可选逃生者、监护者或夜车跑酷。支持触屏和键盘。下面的剧情版仍有独立入口和存档。
+
+**体素预览**　运行 `npm run build:voxels` 后打开 `output/inspect/character-preview.html`。可以检查 12 个模型、播放骨骼动作、从任意方向旋转和逐层剖切。建筑原网格与体素对照位于 `output/inspect/voxel-preview.html`。即玩版支持拖动图鉴模型，局内点右上角箭头或按 `[` `]` 转动视角。
+
 **3.3.0　第一章《夜班车》**　单机叙事追逃游戏，支持横屏键鼠和竖屏触控，需要 WebGL2。
 
 > 「林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。」

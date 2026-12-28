@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夜班车 · 体素预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091328;color:#ecf7ff;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{display:grid;grid-template-columns:1fr min(335px,34vw);min-height:100vh;min-height:100dvh}
+section{position:relative;background:radial-gradient(ellipse farthest-corner at 54% 44%,#263f62,#081123 95%);min-width:0}
+canvas{position:absolute;inset:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+aside{display:flex;flex-direction:column;justify-content:center;gap:24px;padding:clamp(16px,3vw,35px);background:#0e1e35;border-left:1px solid #284058}
+header{display:flex;align-items:center;gap:.55em;color:#7ef2df;letter-spacing:.1em;font-weight:700}
+header::before{content:'';width:9px;height:9px;background:#ffce55;box-shadow:5px 5px #b16933;margin-right:7px}
+h1{margin:6px 0 0;font-size:clamp(22px,2vw,28px)}
+button,select{font:inherit;cursor:pointer;background:#162b46;color:inherit;border:1px solid #34506e;padding:10px 8px;border-radius:6px}
+select{width:100%}nav{display:flex;gap:8px}nav button{flex:1}
+button:hover{border-color:#8edbd9}button[aria-pressed=true]{background:#ffcf5b;color:#212038;font-weight:bold;border-color:#ffce55}
+label{display:flex;justify-content:space-between;color:#cbdef5}output{color:#7ef2df;font-variant-numeric:tabular-nums}
+input{width:100%;margin:12px 0 0;accent-color:#6be5cd;cursor:pointer}input:disabled{opacity:.25}
+small{position:absolute;bottom:18px;left:0;text-align:center;width:100%;font-size:13px;color:#b6cce3;pointer-events:none}
+#count{position:absolute;top:20px;left:22px;pointer-events:none;font-variant-numeric:tabular-nums}
+@media(max-width:740px),(max-height:530px) and (orientation:portrait){
+ main{display:flex;flex-direction:column}section{flex:auto;min-height:43vh}aside{gap:13px;padding:20px;border:0;border-top:1px solid #284058}
+ aside>div:first-child{display:flex;align-items:center;justify-content:space-between}h1{font-size:18px;margin:0}
+ input{margin-top:6px}small{bottom:9px}#count{left:15px;top:10px}button,select{padding:8px}
+}
+</style>
+</head>
+<body>
+<main>
+<section><canvas></canvas><div id="count" role="status">正在构建车站…</div><small>拖动旋转　·　滚轮或双指缩放</small></section>
+<aside>
+<div><header>夜班车</header><h1>表面体素预览</h1></div>
+<select id="model" aria-label="模型"></select>
+<nav><button id="source" aria-pressed="false">原模型</button><button id="blocks" aria-pressed="true">表面方块</button></nav>
+<div><label for="pitch">方块边长<output id="size"></output></label><input id="pitch" type="range" min="16" max="60" step=".5"></div>
+<div><label for="slice">保留高度<output id="height"></output></label><input type="range" min="5" max="100" value="100" id="slice"></div>
+<button id="reset">恢复游戏参数与视角</button>
+</aside>
+</main>
+<script defer src="voxel-preview.js"></script>
+</body></html>

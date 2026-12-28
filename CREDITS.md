@@ -1,4 +1,10 @@
-# 《逃离地球村》3.2.0 制作与授权
+# 《逃离地球村》制作与授权
+
+## 像素夜班车
+
+`tools/voxel-bake.ts` 从本项目的车站模型提取建筑、雨棚和道具表面的水平切片。`tools/rig-bake.ts` 采样原项目四套平民服装与校长制服、骨架和动作。头部、机械设备、场景交互物件、切片投影与光照由项目代码生成。技术参考为 [ply2d](https://github.com/danielwh2/ply2d) 的切片思路和 [Susuki](https://github.com/Baylel-Games/susuki) 的像素场景渲染方式，未导入外部游戏资源或引擎代码。独立模型预览工具使用 Three.js 与 OrbitControls，构建时复制 [MIT 许可](public/licenses/three.txt)。
+
+小工具中的字标、站台和图标由 `src/arcade/` 的绘制代码生成。界面使用 TakWolf 的 [Fusion Pixel 12px 2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10) 简体中文等宽版子集，修改后命名为 Night Express Subset。字体和上游字形的许可全文随 [licenses.json](src/arcade/entry/licenses.json) 分发。小工具包不包含下列剧情版的字体、图像、录音和 3D 依赖。
 
 ## 随游戏分发的外部材料
 

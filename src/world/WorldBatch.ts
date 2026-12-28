@@ -137,6 +137,7 @@ export class WorldBatch {
   private readonly paint = paintStrokes();
   private readonly material = surfaceMaterial(this.color.texture, this.normal.texture);
   private readonly tiles = new Map<THREE.Source, number>();
+  private readonly tileNames: string[] = [''];
   private readonly buildings: { mesh: THREE.Mesh; x: number; z: number; radius: number; low: number; close: boolean }[] = [];
 
   private tile(m: THREE.MeshStandardMaterial) {
@@ -146,6 +147,7 @@ export class WorldBatch {
     const slot = this.tiles.size + 1;
     if (slot > 15) throw new Error('建筑材质图集已满');
     this.tiles.set(m.map.source, slot);
+    this.tileNames[slot] = m.map.name;
     this.color.add(slot, m.map);
     this.normal.add(slot, m.normalMap);
     return slot;
@@ -231,6 +233,8 @@ export class WorldBatch {
     for (const g of parts) g.dispose();
     if (!geo) throw new Error('建筑批次几何属性不一致');
     const mesh = new THREE.Mesh(geo, this.material);
+    // Shared by the surface inspector and the offline atlas baker.
+    mesh.userData.tileNames = this.tileNames;
     mesh.castShadow = !local; mesh.receiveShadow = true;
     if (building) {
       geo.computeBoundingSphere();

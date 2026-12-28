@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夜班车 · 角色工坊</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091328;color:#ecf7ff;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{display:grid;grid-template-columns:1fr min(335px,34vw);min-height:100vh;min-height:100dvh}
+section{position:relative;background:radial-gradient(ellipse farthest-corner at 54% 44%,#263f62,#081123 95%);min-width:0}
+canvas{position:absolute;inset:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+aside{display:flex;flex-direction:column;justify-content:center;gap:24px;padding:clamp(16px,3vw,35px);background:#0e1e35;border-left:1px solid #284058}
+header{display:flex;align-items:center;gap:.55em;color:#7ef2df;letter-spacing:.1em;font-weight:700}
+header::before{content:'';width:9px;height:9px;background:#ffce55;box-shadow:5px 5px #b16933;margin-right:7px}
+h1{margin:6px 0 0;font-size:clamp(22px,2vw,28px)}
+button,select{font:inherit;cursor:pointer;background:#162b46;color:inherit;border:1px solid #34506e;padding:10px 8px;border-radius:6px}
+select{width:100%}nav{display:flex;gap:8px}nav button{flex:1}
+button:hover{border-color:#8edbd9}button[aria-pressed=true]{background:#ffcf5b;color:#212038;font-weight:bold;border-color:#ffce55}
+label{display:flex;justify-content:space-between;color:#cbdef5}output{color:#7ef2df;font-variant-numeric:tabular-nums}
+input{width:100%;margin:12px 0 0;accent-color:#6be5cd;cursor:pointer}input:disabled{opacity:.25}
+small{position:absolute;bottom:18px;left:0;text-align:center;width:100%;font-size:13px;color:#b6cce3;pointer-events:none}
+#count{position:absolute;top:20px;left:22px;pointer-events:none;font-variant-numeric:tabular-nums}
+@media(max-width:740px),(max-height:530px) and (orientation:portrait){
+ main{display:flex;flex-direction:column}section{flex:auto;min-height:43vh}aside{gap:13px;padding:20px;border:0;border-top:1px solid #284058}
+ aside>div:first-child{display:flex;align-items:center;justify-content:space-between}h1{font-size:18px;margin:0}
+ input{margin-top:6px}small{bottom:9px}#count{left:15px;top:10px}button,select{padding:8px}
+}
+
+aside{gap:17px}
+section{overflow:hidden;background:radial-gradient(ellipse at 52% 52%,#335978,#132a48 54%,#081327)}
+h2{position:absolute;left:5%;top:5%;margin:0;font-weight:600;letter-spacing:.08em;pointer-events:none;font-size:clamp(17px,2vw,24px)}
+h2 span{display:block;font:12px/2 monospace;letter-spacing:.16em;color:#7ef2df}
+#count{position:static;color:#a2bed8;font-size:13px}
+#hint{display:block;font-size:14px;color:#b3cde2;min-height:40px}
+#live{position:absolute;bottom:22px;right:5%;width:110px;height:90px;image-rendering:pixelated;pointer-events:none;background:#06112259;border:1px solid #6bc9ec52}
+#view{width:100%;height:100%}
+button{white-space:nowrap}
+a{color:#7ef2df;text-decoration:none}
+div.row{display:flex;justify-content:space-between;gap:9px}
+#play{color:#ffda75}#play[aria-pressed=true]{color:#102946}
+@media(max-width:740px){aside{gap:11px}section{min-height:43vh}#hint{min-height:auto}#live{width:78px;height:63px;bottom:14px}small{font-size:11px;max-width:60%}}
+</style></head>
+<body>
+<main>
+<section>
+<canvas id="view"></canvas>
+<h2><span id="serial"></span><b id="title"></b></h2>
+<small>拖动旋转 · 双指或滚轮缩放 · 右下为游戏投影</small>
+<canvas width="110" height="90" id="live" style="inset:auto 5% 6% auto"></canvas>
+</section>
+<aside>
+<div><header>第七示范村</header><h1>角色工坊</h1></div>
+<select id="actor" aria-label="角色"></select>
+<div id="hint"></div>
+<div class="row"><select id="pose" aria-label="动作"></select><button id="play">播放</button><button id="next">下一帧</button></div>
+<nav><button id="front">正面</button><button id="side">侧面</button><button id="back">背面</button><button id="reset">复位</button></nav>
+<nav><button id="top">俯视</button><button id="bottom">仰视</button><button id="rig" aria-pressed="false">骨骼</button></nav>
+<div><label for="slice">水平切片<output id="sliceLabel"></output></label><input id="slice" min="1" max="100" type="range" value="100"></div>
+<div id="count"></div>
+<div class="row"><a href="voxel-preview.html">建筑预览 ↗</a><a href="../minitool/index.html">进入游戏 ↗</a></div>
+</aside></main>
+<script src="character-preview.js"></script>
+</body></html>

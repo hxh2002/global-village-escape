@@ -10,10 +10,14 @@ export const depot:Room={name:'乙仓',x0:-9,x1:-2,z0:-15,z1:-6,level:0,north:-6
 export const rooms=[registry,substation,depot];
 export const inside=(b:Rect,x:number,z:number,pad=0)=>
   x>=b.x0-pad&&x<=b.x1+pad&&z>=b.z0-pad&&z<=b.z1+pad;
-export const stairs=rooms.filter(r=>r.level).flatMap(r=>[-1,1].map(sign=>{
-  const x=sign<0?r.north:r.south, lip=sign<0?r.z0:r.z1;
-  return {x0:x-1.5,x1:x+1.5,z0:lip+(sign<0?-6:0),z1:lip+(sign>0?6:0),sign,lip,room:r};
-}));
+// The offline WebView baseline predates Array.flatMap.
+function stairPair(r:Room){
+  return [-1,1].map(sign=>{
+    const x=sign<0?r.north:r.south, lip=sign<0?r.z0:r.z1;
+    return {x0:x-1.5,x1:x+1.5,z0:lip+(sign<0?-6:0),z1:lip+(sign>0?6:0),sign,lip,room:r};
+  })
+}
+export const stairs=stairPair(registry).concat(stairPair(substation));
 export function elevation(x:number,z:number){
   for(const r of rooms)if(inside(r,x,z))return r.level;
   for(const a of stairs)if(inside(a,x,z))return a.room.level*(1-Math.abs(z-a.lip)/6);

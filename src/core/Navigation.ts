@@ -38,12 +38,12 @@ export class Navigation {
     }
   }
 
-  update(s:MatchState,practice?:TaskPoint|ExitPoint):Trail|undefined{
+  update(s:MatchState,practice?:TaskPoint|ExitPoint,patrol?:{site:Point;verb:string}):Trail|undefined{
     const u=s.units.find(o=>o.isLocal);
-    if(!u||!mobile(u)||u.role!=='civilian'||!['idle','walk','run'].includes(u.action)||s.phase!=='playing'){
+    if(!u||!mobile(u)||(!patrol&&u.role!=='civilian')||!['idle','walk','run','carry'].includes(u.action)||s.phase!=='playing'){
       this.reset();return;
     }
-    const target=practice?{site:practice,verb:'实习'}:guideTarget(u,s);
+    const target=patrol??(practice?{site:practice,verb:'实习'}:guideTarget(u,s));
     if(!target){this.reset();return}
     const p=target.site;
     // A lock's remaining seconds change the label, never the destination.
