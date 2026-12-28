@@ -19,8 +19,10 @@ let hudTime=0
 const preload=prepareStation()
 let warm=false
 let screen:'home'|'play'|'paused'|'choice'|'result'='home'
+let dashPointer:number|undefined
 let stick:number|undefined,originX=0,originY=0,mx=0,mz=0
 const keys=new Set<string>()
+const sprintHeld=()=>dashPointer!==undefined||keys.has('ShiftLeft')||keys.has('ShiftRight')
 let input=neutral()
 const host=new Host(()=>{
   if(screen==='home'&&displayed!==host.cleared){
@@ -46,6 +48,7 @@ function resize(){
   const waterSpace=Math.min(.116,Math.max(0,(box.height/box.width-1.36)*.16))
   const track=Math.floor((box.top+box.height*(run ? .77 : .67-waterSpace))/scale)
   ui.classList.toggle('short',box.height<600)
+  ui.classList.toggle('low',box.height<276&&box.width>=460)
   top=Math.round((box.top+Math.max(44+box.height*.046,box.height*.12))/scale)
   if(canvas.width!==w||canvas.height!==h||floor!==track||!city||!chase&&!city.fits(w/detail,h/detail,track)){
     if(canvas.width!==w)canvas.width=w
@@ -69,7 +72,8 @@ function draw(dt=0){
   }
 }
 function reset(){
-  stick=undefined;mx=mz=0;keys.clear();input=neutral()
+  stick=dashPointer=undefined;mx=mz=0;keys.clear();input=neutral()
+  $('sprint')?.setAttribute('aria-pressed','false')
   chase?.release()
   if($('knob'))$('knob').style.transform=''
   frames.clock.reset();hudTime=0
@@ -218,7 +222,7 @@ function tick(dt:number){
   }else if(chase){
     input.mx=mx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
     input.mz=mz+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
-    input.sprint=Math.hypot(input.mx,input.mz)>.83&&!keys.has('ShiftLeft')
+    input.sprint=sprintHeld()
     chase.step(dt,input)
     audio.station(chase.listener,chase.guard||chase.gone?0:chase.state.threat,sx)
     input=neutral()
@@ -238,7 +242,10 @@ function loop(now:number){
     hudTime-=dt
     if(hudTime<=0){
       hudTime=.05
-      if(chase)stationHud(chase)
+      if(chase){
+        stationHud(chase,sprintHeld())
+        if($('sprint')?.hidden)dashPointer=undefined
+      }
       if(run)runHud(run)
     }
   }
@@ -286,7 +293,12 @@ function steer(id:number,x:number,y:number){
   $('knob').style.transform='translate('+mx*r+'px,'+mz*r+'px)'
 }
 function press(id:number,x:number,y:number,target:EventTarget|null){
-  if(screen!=='play'||(target as Element).closest('button'))return
+  if(screen!=='play')return
+  const button=(target as Element).closest('button')
+  if(button){
+    if(button.id==='sprint'&&!button.disabled&&dashPointer===undefined)dashPointer=id
+    return
+  }
   if(run){run.jump();return}
   if(!chase||stick!==undefined)return
   const box=$('joystick').getBoundingClientRect()
@@ -296,6 +308,7 @@ function press(id:number,x:number,y:number,target:EventTarget|null){
   stick=id;steer(id,x,y)
 }
 function release(id:number){
+  if(dashPointer===id)dashPointer=undefined
   if(stick===id){
     mx=mz=0;stick=undefined
     if($('knob'))$('knob').style.transform=''
@@ -314,7 +327,12 @@ function init(){
     wake()
   })
   if(window.PointerEvent){
-    ui.addEventListener('pointerdown',e=>{audio.unlock();press(e.pointerId,e.clientX,e.clientY,e.target)})
+    ui.addEventListener('pointerdown',e=>{
+      audio.unlock();press(e.pointerId,e.clientX,e.clientY,e.target)
+      if(dashPointer===e.pointerId&&e.isTrusted&&typeof ui.setPointerCapture==='function')
+        ui.setPointerCapture(e.pointerId)
+    })
+    ui.addEventListener('lostpointercapture',e=>{if(e.target===ui)release(e.pointerId)})
     window.addEventListener('pointermove',e=>steer(e.pointerId,e.clientX,e.clientY))
     window.addEventListener('pointerup',e=>release(e.pointerId))
     window.addEventListener('pointercancel',e=>release(e.pointerId))
@@ -329,7 +347,7 @@ function init(){
     ui.addEventListener('touchend',e=>changes(e,release))
     ui.addEventListener('touchcancel',e=>changes(e,release))
   }
-  window.addEventListener('resize',()=>{if(stick!==undefined)release(stick);resize();void host.measure()})
+  window.addEventListener('resize',()=>{if(stick!==undefined)release(stick);dashPointer=undefined;resize();void host.measure()})
   window.addEventListener('blur',()=>{reset();pause()})
   window.addEventListener('pagehide',()=>{pause();audio.stop();sleep()})
   window.addEventListener('pageshow',wake)

@@ -7,7 +7,7 @@ import {bosses,runners} from '../game'
 const frames=new Map<string,Picture>()
 const portraits=new WeakMap<Picture,HTMLCanvasElement>()
 
-export const phasesFor=(pose:Pose)=>pose==='idle'?8:pose==='swing'||pose==='vault'?6:3
+export const phasesFor=(pose:Pose)=>pose==='idle'?8:pose==='swing'||pose==='vault'||pose==='scoop'||pose==='throw'?6:3
 export const cycleFor=(pose:Pose)=>pose==='walk'||pose==='run'||pose==='injured'?8:4
 
 export function puppet(id:number,boss:boolean,angle:number,frame:number,pose:Pose='idle',large=false,scale=1,below=false){

@@ -1,7 +1,11 @@
+import {clearGarden} from '../../world/Ground'
+import {stoneSites} from '../../core/Stones'
+import {breeze} from './climate'
+import {drawStones} from './stones'
 import {Canal,bankLimit} from './water'
 import {footprint} from './receivers'
 import {worldAxes} from './projection'
-import {BLOCKS,LAMPS,LOCKERS,hasLineOfSight} from '../../world/MapData'
+import {BLOCKS,LAMPS,LOCKERS,gateFrame,hasLineOfSight} from '../../world/MapData'
 import {elevation,inside,rooms,stairs,substation} from '../../world/Levels'
 import type {Point} from '../../core/Pursuit'
 import type {GameEvent,MatchState} from '../../core/GameLogic'
@@ -10,11 +14,11 @@ import {pool} from './lighting'
 import {point,at,sx,sy,viewRay,basis} from './projection'
 import {cordonRadius} from '../../core/Quick'
 import {building,Cutaway} from './cutaway'
-import {sheets,lights,lamps,mount,rgb,fixture,fixtures} from '../models'
+import {sheets,lights,lamps,mount,rgb,fixture,fixtures,siteVariant} from '../models'
 import {type Stack,unfold} from '../models'
 import {Stage} from '../../engine/render'
 import {project,type Picture} from '../../engine/render'
-import {outskirts,wakes} from './outskirts'
+import {outskirts,wakes,prepareShore} from './outskirts'
 import {prop} from './fixtures'
 import {prepareGround,terrain} from './terrain'
 import {wells,wellWall,pitch} from '../models'
@@ -23,7 +27,7 @@ import {rain} from './weather'
 import {waterLevel,sheltered,exposedAt,reflective,lampReaches,acceptsPatch} from '../surface'
 import {sparks} from './effects'
 import {Fog} from './fog'
-import {reflection} from './reflections'
+import {reflection,wetFixture} from './reflections'
 import {grove,prepareTrees} from './grove'
 
 const warm='#ff9438',red='#ff4265'
@@ -55,9 +59,10 @@ const plants:(Point&{type:number})[]=[]
 const random=dice(34221)
 for(let i=0;i<280;i++){
   const x=(random(780)-390)/10,z=(random(495)-220)/10
-  if(!acceptsPatch('grass',x,z,.58)||BLOCKS.some(b=>inside(b,x,z,.25))||
+  if(!clearGarden(x,z,1.52)||!acceptsPatch('grass',x,z,.6)||BLOCKS.some(b=>inside(b,x,z,.25))||
     rooms.some(b=>inside(b,x,z,.25))||stairs.some(b=>inside(b,x,z,.3)))continue
-  if(!plants.some(p=>Math.abs(x-p.x)<1.5&&Math.abs(z-p.z)<1.4))plants.push({x,z,type:random(9)})
+  if(stoneSites.some(p=>(p.x-x)**2+(p.z-z)**2<1))continue
+  if(!plants.some(p=>Math.abs(x-p.x)<1.5&&Math.abs(z-p.z)<1.4))plants.push({x,z,type:siteVariant(x,z,'bush')})
 }
 
 // Spend at most one small batch per idle lobby frame. The synchronous
@@ -65,15 +70,10 @@ for(let i=0;i<280;i++){
 export function* prepareStation(){
   prepareGround()
   yield
-  for(const size of [.127,.17]){
-    prop('skiff',0,0,size)
-    yield
-  }
-  prop('pier',0,0,.14)
-  yield
+  yield* prepareShore()
   yield* prepareTrees()
-  for(let variant=0;variant<9;variant++){
-    prop('bush',variant,0,.076)
+  for(const p of plants)if(Math.abs(p.x)<12&&p.z>15){
+    prop('bush',p.type)
     yield
   }
   for(const tile of tiles){
@@ -85,7 +85,7 @@ export function* prepareStation(){
     yield
   }
 }
-type Mark=Point&{born:number;type:'step'|'burst'|'hit'|'clang'|'gate';size:number}
+type Mark=Point&{height?:number;born:number;type:'stone'|'step'|'burst'|'hit'|'clang'|'gate';size:number}
 type Frame={x:number;y:number;t:number;dt:number;waterTime:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
 const depth=(p:Point)=>sy(p.x,p.z)+elevation(p.x,p.z)*12
 
@@ -107,7 +107,7 @@ export class Landscape{
     const seen=(id:string)=>s.units.some(u=>u.id===id&&!u.hidden&&(u.isLocal||u.visible))
     const add=(p:Point,type:Mark['type'],size=1)=>{
       if(this.marks.length===54)this.marks.shift()
-      this.marks.push({x:p.x,z:p.z,type,size,born:s.time})
+      this.marks.push({x:p.x,z:p.z,type,size,born:s.time,height:e.type==='clank'?e.height:undefined})
     }
     switch(e.type){
       case 'step':if(seen(e.id))add(e,'step',e.heavy?1.45:1);break
@@ -119,7 +119,7 @@ export class Landscape{
         if(a)add(a,'clang',.52)
         break
       }
-      case 'clank':if(e.source!=='locker')add(e,'clang');break
+      case 'clank':if(e.source!=='locker')add(e,e.source==='stone'?'stone':'clang');break
       case 'hideIn':if(s.units.some(u=>u.isLocal&&u.id===e.id))this.doors.set(e.lockerId,s.time);break
       case 'lockerOpen':this.doors.set(e.lockerId,s.time);break
       case 'gateOpen':{
@@ -173,9 +173,9 @@ export class Landscape{
         const [u,v]=point(l.x,l.z,l.y),z=sy(l.x,l.z)+l.y*12
         if(!visible(u,v,24))continue
         if(fade.opacity>.8)this.stage.illuminate(u,v,z+3,35,0x823307)
-        if(dust&&fade.opacity>.9&&l.y<2.4&&l.dx*viewRay.x+l.dz*viewRay.z>.54){
+        if(fade.opacity>.9&&l.y<2.4&&l.dx*viewRay.x+l.dz*viewRay.z>.54){
           const px=l.x+l.dx*.8,pz=l.z+l.dz*.8
-          reflection(c,px,pz,l.y,t,'#ffaf5f',l.x+l.z,5)
+          reflection(c,px,pz,l.y,dust?t:0,'#ffaf5f',l.x+l.z,5)
         }
         if(fade.opacity>.89)this.stage.glint(u,v,z+5,12+Math.sin(2.7*t+u),0xff892f)
         this.overhead.push(()=>{
@@ -191,10 +191,11 @@ export class Landscape{
       }
     }
     grove(c,this.stage,this.canal,actors,t,dust,visible)
+    const gust=breeze(t)
     for(let i=0;i<plants.length;i++){
       const p=plants[i],{x,y}=at(p)
       if(!visible(x,y,19))continue
-      const wind=dust?Math.sin(t*1.93+p.z*.27+p.x*.12)+.38*Math.sin(t*3.2+p.x*.73):0
+      const wind=dust?gust*(Math.sin(t*1.93+p.z*.27+p.x*.12)+.38*Math.sin(t*3.2+p.x*.73)):0
       let lean=0
       for(const u of s.units){
         if(!(u.isLocal||u.visible)||u.hidden||u.state==='removed'||u.state==='escaped')continue
@@ -231,6 +232,7 @@ export class Landscape{
       const rot=Math.atan2(p.x-pole.x,p.z-pole.z)
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
       const powered=s.exits[0].powered,hue=powered?'#58fddc':warm
+      wetFixture(c,pole,'pole',+powered,rot)
       this.stage.put(prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
       if(p.z>22&&basis.xx>0){
         this.canal.stamp(fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
@@ -261,6 +263,7 @@ export class Landscape{
     for(const p of s.posts){
       const {x,y}=at(p)
       if(!visible(x,y,40))continue
+      wetFixture(c,p,'post',p.occupant?1:0)
       this.stage.put(prop('post',p.occupant?1:0),x,y,depth(p))
       this.beacon(x,y-24,depth(p)+24,red,p.occupant?26:15)
     }
@@ -282,28 +285,44 @@ export class Landscape{
         }
       }
       if(!this.stage.covered(x,y,depth(a)+2))pool(c,x,y,32,21,col+'65')
+      wetFixture(c,a,'cabinet',a.done?1:a.lockedFor?2:0,a.rot)
       this.stage.put(prop('cabinet',a.done?1:a.lockedFor?2:0,a.rot),x,y,depth(a))
       this.stage.illuminate(x,y-13,depth(a)+18,a.workers?52:32,a.done?0x1fa69f:a.lockedFor?0xb32050:0x956820)
       this.beacon(x,y-16,depth(a)+16,col,a.workers?24:12)
     }
     for(const p of s.exits){
-      const {x,y}=at(p),rot=p.id==='exit_a'?0:Math.PI/2
+      const frame=gateFrame(p.id),{turn:rot}=frame,{x,y}=at(frame)
       if(!visible(x,y,76))continue
-      this.stage.put(prop('gate',p.powered?1:0,rot),x,y,depth(p))
+      this.stage.put(prop('gate',p.powered?1:0,rot),x,y,depth(frame))
+      const lever=at(p)
+      this.stage.put(prop('switchbox',p.open?2:p.powered?1:0,rot),lever.x,lever.y,depth(p))
       const slide=p.open?1:p.progress*.86
-      if(!p.open)this.stage.put(prop('bars',0,rot),x,y-28*slide,depth(p)+28*slide)
+      if(!p.open)this.stage.put(prop('bars',0,rot),x,y-28*slide,depth(frame)+28*slide)
       if(p.powered){
-        this.stage.illuminate(x,y-28,depth(p)+34,65,0x27bc90)
+        this.stage.illuminate(x,y-28,depth(frame)+34,65,0x27bc90)
         pool(c,x,y,50,26,'#3efed584')
-        this.beacon(x,y-31,depth(p)+31,mint,27)
-        if(p.open)this.stage.shaft(x,y-29,depth(p)+29,29,rgb(mint))
+        this.beacon(x,y-31,depth(frame)+31,mint,27)
+        if(p.open)this.stage.shaft(x,y-29,depth(frame)+29,29,rgb(mint))
       }
     }
     this.marks=this.marks.filter(m=>t-m.born<.74)
+    drawStones(c,this.stage,s,visible)
     if(!dust)return
     for(const m of this.marks){
       const {x,y}=at(m),age=t-m.born
       if(!visible(x,y,35))continue
+      if(m.type==='stone'){
+        const q=Math.min(1,age/.51)
+        if(q>=1)continue
+        c.save();basis.plane(c,x,m.height===undefined?y:sy(m.x,m.z,m.height))
+        c.globalAlpha=1-q
+        for(let i=0;i<16;i++){
+          const a=i*Math.PI/8
+          rect(c,Math.sin(a)*q*19,Math.cos(a)*q*19,2,1,'#ffde93')
+        }
+        c.restore()
+        continue
+      }
       if(m.type==='step'){
         const material=exposedAt(m.x,m.z)
         if(!material)continue

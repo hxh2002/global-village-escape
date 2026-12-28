@@ -42,16 +42,6 @@ export function approachingWall(u:Point,mx:number,mz:number){
   return !!target&&(target.x-u.x)*mx+(target.z-u.z)*mz>0&&hasLineOfSight(u.x,u.z,x,z);
 }
 
-export function soundTarget(u:Unit) {
-  let target={x:u.x,z:u.z};
-  for(let i=.5;i<=9;i+=.5){
-    const x=u.x+Math.sin(u.rot)*i, z=u.z+Math.cos(u.rot)*i;
-    if(!hasLineOfSight(u.x,u.z,x,z))break;
-    if(isWalkable(x,z))target={x,z};
-  }
-  return target;
-}
-
 export function waypoint(u:Point,target:Point) {
   const path=findPath(u.x,u.z,target.x,target.z);
   let x=u.x,z=u.z,metres=0;

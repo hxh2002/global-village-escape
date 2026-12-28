@@ -121,10 +121,6 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
 #joystick:before,#joystick:after{content:"";position:absolute;background:#b7ffff36;width:95%;height:2px}
 #joystick:after{transform:rotate(90deg)}
 #knob{width:47%;height:47%;display:block;border:3px solid #cff8ff;border-radius:50%;background:#5fa1c8cb;box-shadow:inset 0 -5px #315a95}
-.actionPad{position:absolute;bottom:6%;right:4%;display:flex;flex-direction:column;align-items:flex-end}
-.actionPad .btn{font-size:17px;min-width:69px;min-height:54px;padding:0 10px}
-.actionPad .primary{min-width:100px;min-height:68px;font-size:21px}
-.actionPad .row+.row{margin-top:11px}
 #hearts{display:flex;color:#ff526b;margin-bottom:6px}
 #hearts svg{width:21px;height:21px;margin-right:3px}
 @media(max-width:375px){#hearts svg{width:14px;height:16px;margin-right:1px}.foe{font-size:13px}}
@@ -134,9 +130,6 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
 .track{margin-top:5px;width:100%;background:#141639;border:2px solid var(--black);height:12px}
 #hp{background:#ff536c;height:100%}
 #hint{text-align:center;position:absolute;top:23%;left:0;right:0;color:var(--sun);font-size:18px;text-shadow:1px 2px var(--black);pointer-events:none}
-#jumpPad{bottom:5%;left:5%;right:5%;position:absolute;justify-content:space-between}
-#jumpPad button{min-height:63px;min-width:132px;font-size:20px}
-#jumpPad span{display:block}
 @media(max-width:700px){
   .tag{font-size:18px;letter-spacing:2px}
   .head{top:4.4%}
@@ -148,11 +141,7 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
   .panel{padding:15px 12px 19px}
   #radar{width:98px}
   #joystick{width:104px;height:104px;left:5%}
-  .actionPad .btn{min-width:57px;min-height:51px;padding:0 7px;font-size:15px}
-  .actionPad .primary{min-width:90px;font-size:18px;min-height:60px}
-  .actionPad .row>*+*{margin-left:6px}
   .foe{font-size:14px;min-width:123px}
-  #jumpPad button{min-height:59px;min-width:116px}
 }
 @media(max-height:610px){
   .head{top:5%}.actions{padding-bottom:2px}
@@ -160,10 +149,7 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
   .info{font-size:13px;margin-top:10px}
   #joystick{width:93px;height:93px;bottom:5%}
   #radar{width:84px}
-  .actionPad .btn{min-height:43px;min-width:58px;font-size:15px}
-  .actionPad .primary{min-height:53px;min-width:82px}
   #toast{top:68%}#toast span{font-size:13px}
-  #jumpPad button{min-height:45px;font-size:16px}
   .panel{padding:12px 16px 18px}
   .panel h2{font-size:22px;margin-bottom:9px}
   .panel .mode{margin:9px 0;min-height:58px}
@@ -175,14 +161,12 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
 }
 @media(max-width:460px) and (max-height:610px){
   .grid{grid-template-columns:repeat(3,1fr)}
-  #toast{top:57%}
+  #toast{top:62%}
 }
 @media(max-width:365px){
-  .actionPad .btn{min-width:52px;padding:0 5px;font-size:14px}
   #joystick{width:88px;height:88px}
   #stats{font-size:15px}
   .panel .center .btn{padding:0 8px}
-  #jumpPad .btn{font-size:16px}
 }
 @media(max-width:370px){
   .departures,.launch{grid-gap:6px}
@@ -213,3 +197,116 @@ svg{display:block;width:1.25em;height:1.25em;fill:currentColor;flex-shrink:0;sha
 .stops .mode:disabled b,.stops .mode:disabled svg{color:#a4b1d2}
 .stops .mode:disabled canvas{filter:grayscale(.7)}
 @media(max-width:370px){.stops .mode b{font-size:14px;letter-spacing:0}.stops .mode small{font-size:12px}.stops .mode canvas{width:29px}.departures.complete svg{display:none}}
+
+
+/* Coordinates stay fixed when an action becomes available. The idle
+   bottom strip leaves room above it for the large interaction key. */
+.actionPad{position:absolute;right:5%;bottom:6%;width:166px;height:0;pointer-events:none}
+.actionPad button{position:absolute;pointer-events:auto}
+.keycap{
+  --shape:polygon(10% 0,90% 0,90% 7%,96% 7%,96% 17%,100% 17%,100% 83%,96% 83%,96% 93%,90% 93%,90% 100%,10% 100%,10% 93%,4% 93%,4% 83%,0 83%,0 17%,4% 17%,4% 7%,10% 7%);
+  --rim:#8be6ff;--face:#174574;--base:#102854;
+  background:var(--black);color:#f4fafb;clip-path:var(--shape);-webkit-clip-path:var(--shape);
+  width:68px;height:64px;font-size:14px;letter-spacing:0;line-height:1.05;
+  flex-direction:column;padding-bottom:4px;text-shadow:1px 2px #081432
+}
+.keycap:before,.keycap:after{content:"";position:absolute;-webkit-clip-path:var(--shape);clip-path:var(--shape);pointer-events:none}
+.keycap:before{left:3px;top:3px;right:3px;bottom:5px;background:var(--rim)}
+.keycap:after{left:5px;top:6px;right:5px;bottom:7px;background:var(--face);box-shadow:inset 0 -5px var(--base)}
+.keycap i,.keycap span{position:relative;z-index:1;pointer-events:none}
+.keycap i{margin:0 0 2px;color:var(--rim)}
+.keycap svg{height:23px;width:23px}
+.keycap:focus-visible{--rim:white;filter:brightness(1.3)}
+.keycap:active:not(:disabled){transform:translateY(2px)}
+.keycap:disabled{--face:#2b365c;--rim:#7187b3;--base:#1b2340;color:#d7e5fd;cursor:default}
+.mainKey{
+  --shape:polygon(34% 0,66% 0,66% 5%,77% 5%,77% 11%,86% 11%,86% 19%,93% 19%,93% 30%,100% 30%,100% 70%,93% 70%,93% 81%,86% 81%,86% 89%,77% 89%,77% 95%,66% 95%,66% 100%,34% 100%,34% 95%,23% 95%,23% 89%,14% 89%,14% 81%,7% 81%,7% 70%,0 70%,0 30%,7% 30%,7% 19%,14% 19%,14% 11%,23% 11%,23% 5%,34% 5%);
+  --face:#ffd347;--rim:#fff3ae;--base:#ee8a2e;
+  right:2px;bottom:60px;width:86px;height:86px;font-size:17px;font-weight:700
+}
+.mainKey:not(:disabled),.stone.loaded:not(:disabled){color:#321e3e;text-shadow:0 1px #fff4b6}
+.mainKey:not(:disabled) i{color:inherit}
+.mainKey svg{width:28px;height:28px}
+.mainKey[data-icon=check]{--face:#57ffcc;--rim:#e1fff8;--base:#259b9b}
+.hunter .mainKey[data-icon=blade]{--face:#ff825d;--rim:#ffdd9c;--base:#c24056}
+.route,.assist{
+  --rim:#70fce0;--face:#155265;--base:#0c344a;
+  right:0;bottom:0;width:90px;height:53px;flex-direction:row;font-size:16px
+}
+.route i,.assist i{margin:0 5px 0 0}
+.route svg,.assist svg{width:20px;height:20px}
+.route[data-icon=stop]{--face:#754035;--rim:#ffd272;--base:#4c2937}
+.assist{bottom:153px;--face:#7b254c;--rim:#ffadac;--base:#4d1839;font-size:15px}
+.stone,.scan{right:98px;bottom:0}
+.stone{
+  --shape:polygon(34% 0,75% 0,75% 6%,86% 6%,86% 16%,94% 16%,94% 30%,100% 30%,100% 79%,93% 79%,93% 91%,82% 91%,82% 100%,14% 100%,14% 94%,6% 94%,6% 84%,0 84%,0 36%,7% 36%,7% 24%,16% 24%,16% 13%,25% 13%,25% 6%,34% 6%);
+  --rim:#a7dafa;--face:#2e5077;--base:#1d3358
+}
+.stone svg{width:31px;height:22px}
+.stone.loaded{--face:#ffc653;--rim:#fff2a8;--base:#ce6c27}
+.skill,.seal,.scan{
+  --shape:polygon(38% 0,62% 0,62% 6%,75% 6%,75% 12%,87% 12%,87% 20%,100% 20%,100% 80%,87% 80%,87% 88%,75% 88%,75% 94%,62% 94%,62% 100%,38% 100%,38% 94%,25% 94%,25% 88%,13% 88%,13% 80%,0 80%,0 20%,13% 20%,13% 12%,25% 12%,25% 6%,38% 6%);
+  --face:#49357e;--rim:#e4baff;--base:#2d205f
+}
+.skill,.seal{right:96px;bottom:71px;width:72px;height:72px}
+.seal{--face:#743855;--rim:#ffaead;--base:#492447}
+.scan{--face:#16477a;--rim:#87ddff;--base:#132c52}
+#jumpPad{bottom:5%;left:5%;right:5%;position:absolute;justify-content:space-between}
+#jumpPad button{position:relative;bottom:0;right:0;width:122px;height:69px;flex-direction:row;font-size:18px}
+#jumpPad i{margin:0 6px 0 0}
+#jumpPad #power{width:142px;font-size:16px}
+#jumpPad #power:disabled{font-size:14px}
+@media(max-height:680px),(max-width:365px){
+  .actionPad{bottom:4%;right:4%;width:144px}
+  .keycap{font-size:13px}
+  .keycap svg{width:19px;height:19px}
+  .route,.assist{height:46px;width:79px;font-size:14px}
+  .assist{bottom:135px}
+  .mainKey{width:75px;height:75px;bottom:53px;font-size:15px}
+  .mainKey svg{width:23px;height:23px}
+  .stone,.scan{right:85px;width:61px;height:56px}
+  .stone svg{width:26px;height:18px}
+  .skill,.seal{right:84px;bottom:62px;width:63px;height:63px}
+  #jumpPad button{height:55px;width:103px;font-size:16px}
+  #jumpPad #power{width:136px}
+}
+@media(max-height:500px){
+  .actionPad{right:3%}
+  .assist{right:152px;bottom:0}
+  #radar{width:72px}
+  #toast{top:62%;padding:0 174px}
+  #toast span{line-height:1.2;padding:4px 5px}
+}
+@media(max-height:500px) and (max-width:520px){
+  .assist{right:0;bottom:132px}
+  #toast{top:50%;padding:0 15%}
+}
+
+@media(max-width:520px){
+  .short #toast.assisting{width:calc(100% - 96px);padding:0 4px}
+}
+.low #radar{top:2%;right:calc(3% + 164px);width:64px}
+.low #toast{top:60%}
+@media(max-width:365px){.skill:disabled span,.scan:disabled span,.seal:disabled span{font-size:12px}}
+
+/* Separate movement assistance from the hold-to-sprint control. */
+.guideKey{position:absolute;right:3%;bottom:auto;top:calc(2% + 162px)}
+.dashKey{
+  --shape:polygon(18% 0,100% 0,100% 67%,94% 67%,94% 84%,88% 84%,88% 100%,0 100%,0 33%,6% 33%,6% 16%,18% 16%);
+  --face:#165377;--rim:#83eaff;--base:#103956;
+  right:0;bottom:0;width:90px;height:57px;flex-direction:row;font-size:16px;padding-bottom:9px
+}
+.dashKey>i{margin:0 5px 0 0}
+.dashKey b{position:absolute;z-index:1;bottom:13px;height:4px;width:50px;background:#142449;pointer-events:none}
+.dashKey b i{display:block;height:4px;background:#64fcd6}
+.dashKey.tired b i{background:#ff865f}
+.dashKey[aria-pressed=true]{--rim:#fdffcf;--face:#28c7ae;--base:#147b92;color:#051943;text-shadow:none}
+.dashKey[aria-pressed=true]>i{color:#051943}
+@media(max-width:700px){.guideKey{top:calc(2% + 144px)}}
+@media(max-height:680px),(max-width:365px){
+  .dashKey{width:79px;height:49px;font-size:14px}
+  .dashKey b{bottom:11px}
+}
+@media(max-height:610px){.guideKey{top:calc(2% + 134px)}}
+@media(max-height:500px){.guideKey{top:auto;bottom:calc(5% + 101px);left:6%}}
+.low .guideKey{bottom:4%;left:calc(5% + 105px)}

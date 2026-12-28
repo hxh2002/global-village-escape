@@ -117,11 +117,16 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.set_viewport_size({'width':390,'height':844})
     tap('civilian')
     p.wait_for_timeout(150)
+    assert p.locator('.actionPad button:visible').all_inner_texts()==['疾跑','捡石子'] and p.locator('#route').is_visible()
     shot('station')
     tap('route')
     p.get_by_role('button',name='维修',exact=True).wait_for(timeout=15000)
+    assert p.locator('#talent').is_hidden()
+    action_box=p.locator('#act').bounding_box()
     tap('act')
     p.get_by_role('button',name='维修中').wait_for()
+    assert p.locator('#act').bounding_box()==action_box
+    assert p.locator('#route').is_hidden() and p.locator('#one').is_hidden()
     tap('talent')
     p.wait_for_timeout(180)
     assert p.locator('#talent').is_disabled()
@@ -137,7 +142,25 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     assert p.locator('#best').inner_text()=='000010'
     assert p.locator('.head').bounding_box()['y']>=74
     click('start');step(30)
-    p.keyboard.down('w');step(15);p.keyboard.up('w')
+    assert '捡石子' in p.locator('#one').inner_text()
+    route_box=p.locator('#route').bounding_box()
+    assert p.locator('#act,#two,#talent').evaluate_all('a=>a.every(b=>b.hidden&&b.disabled)')
+    tap('one');step(9)
+    assert '扔石子' in p.locator('#one').inner_text()
+    shot('aim')
+    p.keyboard.press('q');step(6)
+    assert p.locator('#one').is_disabled() and p.locator('#one').is_hidden()
+    shot('throw')
+    step(16)
+    assert p.locator('#one').is_hidden() and p.locator('#route').bounding_box()==route_box
+    assert p.locator('#route').is_enabled()
+    p.keyboard.down('w');step(4)
+    assert p.locator('#stamina').evaluate('e=>e.style.width')=='50px'
+    p.keyboard.down('Shift');step(8)
+    assert p.locator('#sprint').get_attribute('aria-pressed')=='true'
+    assert p.locator('#stamina').evaluate('e=>parseInt(e.style.width)')<50
+    p.keyboard.up('Shift');step(3);p.keyboard.up('w')
+    assert p.locator('#sprint').get_attribute('aria-pressed')=='false'
     p.evaluate("window.dispatchEvent(new Event('blur'))")
     t=p.locator('#timer').inner_text()
     step(200)
@@ -160,6 +183,31 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     step(500)
     assert p.locator('#retry').count()+p.locator('[id^=perk]').count()>0
     p.close()
+    # Keep the left thumb on the stick as a second finger holds sprint.
+    # Exercise both the normal PointerEvent route and the WebView fallback.
+    for fallback in ('',';window.PointerEvent=undefined'):
+        p=setup(390,844,clock+bridge+fallback)
+        click('start');step(4)
+        session=p.context.new_cdp_session(p)
+        def finger(selector,k):
+            r=p.locator(selector).bounding_box()
+            return dict(id=k,x=r['x']+r['width']/2,y=r['y']+r['height']/2)
+        def touch(kind,points):
+            session.send("Input.dispatchTouchEvent",{"type":kind,"touchPoints":points})
+            step(4)
+        stick=finger('#joystick',1)
+        sprint=finger('#sprint',2)
+        touch('touchStart',[stick])
+        stick['x']+=42
+        touch('touchMove',[stick])
+        assert p.locator('#stamina').evaluate("e=>e.style.width")=='50px'
+        touch('touchStart',[stick,sprint])
+        assert p.locator('#sprint').get_attribute('aria-pressed')=='true'
+        assert p.locator('#stamina').evaluate("e=>parseInt(e.style.width)")<50
+        touch('touchEnd',[])
+        assert p.locator('#sprint').get_attribute('aria-pressed')=='false'
+        p.close()
+    print('Hold-to-sprint on multi-touch and touch fallback passed')
     def fight():
         step(25);click('power')
         step(55);click('jump')
@@ -206,10 +254,13 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     click('stop5');step(3)
     assert '强化 园丁' in p.locator('#foe').inner_text()
     shot('elite')
-    for n in range(2):
-        for _ in range(70):
+    # Dodge the opening cone and train, then time double jumps for the
+    # fences. Idling invites the enhanced bosses to repeat ground attacks.
+    for n,jumps in enumerate(((3,4,7,8),(3,4,11,12,16,17))):
+        for i in range(70):
             if p.locator('#retry,[id^=perk]').count():break
             if not p.locator('#power').is_disabled():click('power')
+            if i in jumps:click('jump')
             step(6)
         if n==0:
             p.evaluate("document.querySelector('[id^=perk]').click()")
@@ -222,10 +273,13 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.close()
     # Both routes use public buttons only. A warning gives the civilian AI
     # time to stop before a scan. Two evacuees are a draw, four a win.
-    for seed,expected,outcome in [(93,'势均力敌','draw'),(7,'逃离成功','escaped')]:
+    for seed,expected,outcome in [(13,'势均力敌','draw'),(93,'逃离成功','escaped')]:
         p=setup(390,844,clock+";Date.now=()=>"+str(seed))
         actions=p.evaluate("""() => {
-            const button=id=>document.getElementById(id), tap=id=>button(id).click();
+            const button=id=>document.getElementById(id), tap=id=>{
+                if(button(id).hidden||button(id).disabled)throw Error('unavailable '+id);
+                button(id).click();
+            };
             const actions=[];
             tap('start'); advance(2);
             for(let i=0;i<1100&&!button('retry');i++){
@@ -233,10 +287,11 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
                 if(['维修','拉闸','解救','扶起','快进'].includes(a)){
                     tap('act'); actions.push(a);
                 }else if(a==='校验'){
-                    advance(23); tap('act'); actions.push(a);
+                    advance(23);
+                    if(button('act').textContent===a){tap('act');actions.push(a);}
                 }else if(a==='维修中'&&!button('talent').disabled){
                     tap('talent'); actions.push('校订');
-                }else if(['互动','翻墙','躲藏','包扎'].includes(a)&&button('route').textContent==='带路'){
+                }else if(['互动','翻墙','躲藏','包扎'].includes(a)&&!button('route').hidden&&button('route').textContent==='带路'){
                     tap('route');
                 }
                 advance(2);

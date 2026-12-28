@@ -65,7 +65,9 @@ with sync_playwright() as pw:
     p.get_by_label('剩余时间 08:00').wait_for()
     assert p.evaluate("voices.every(v=>v.stopped)")
     p.keyboard.press('q')
-    p.get_by_text('响片已投出', exact=False).wait_for()
+    p.get_by_role('button',name='扔石子').wait_for()
+    p.keyboard.press('q')
+    p.get_by_text('石子已扔出', exact=False).wait_for()
     p.wait_for_timeout(1250)
     click('暂停')
     with p.expect_download() as dl:

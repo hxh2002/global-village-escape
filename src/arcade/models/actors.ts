@@ -109,7 +109,7 @@ function head(h:Joint,id:number,skin:number,frame:number,eyesClosed:boolean){
     h.ball(0,3.8,10,1.64,2.54,1.36,rim)
   }
 }
-export type Pose='idle'|'walk'|'run'|'injured'|'down'|'carried'|'restrained'|'heal'|'work'|'vault'|'swing'|'carry'|'pickup'|'scan'|'lock'
+export type Pose='scoop'|'throw'|'idle'|'walk'|'run'|'injured'|'down'|'carried'|'restrained'|'heal'|'work'|'vault'|'swing'|'carry'|'pickup'|'scan'|'lock'
 export function model(id:number,boss:boolean,pose:Pose='idle',frame=0,bones?:BoneLine[]){
   const stack=new Sculpture(),root=new Joint(stack,undefined,undefined,undefined,undefined,bones)
   poseModel(root,id,boss,pose,frame)

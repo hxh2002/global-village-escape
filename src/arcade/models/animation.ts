@@ -19,7 +19,21 @@ export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number
   for(const [i,p] of rig.bind.entries()){
     const [x,y,z]=p.offset,j=1+i*3,up=nodes[p.parent]||root
     let rx=key[j],ry=key[j+1],rz=key[j+2],lift=0
-    if(clip==='swing'){
+    if(clip==='scoop'){
+      if(p.name==='torso')rx+=.92*arc
+      if(p.name==='head')rx-=.45*arc
+      if(p.name==='armR')rx-=1.34*arc
+      if(p.name==='armL')rz-=.7*arc
+      if(p.name==='legR'||p.name==='legL')rx-=.63*arc
+      if(p.name==='kneeR'||p.name==='kneeL')rx+=1.12*arc
+    }else if(clip==='throw'){
+      const release=Math.sin(Math.PI*Math.sqrt(beat))
+      if(p.name==='torso'){rx+=.33*release;ry+=.48*arc}
+      if(p.name==='armR'){rx-=1.98*release;rz+=.25*arc}
+      if(p.name==='elbowR')rx-=.42*release
+      if(p.name==='armL')rx+=.75*arc
+      if(p.name==='head')ry-=.36*arc
+    }else if(clip==='swing'){
       if(p.name==='torso'){rx+=.25*follow-.17*arc;ry+=.85*follow-.24*arc;rz+=.18*follow}
       if(p.name==='armR'){rx+=.95*(1-arc)+1.28*follow;ry-=.7*follow}
       if(p.name==='elbowR')rx-=.51*arc

@@ -26,6 +26,15 @@ export interface Spot { id: string; x: number; z: number; rot?: number; label?: 
 
 export const WORLD = { min: -40, max: 40, north:-29, south:29 } as const;
 
+// The railway continues past the north fence. Its centreline and the
+// playable limit are distinct from the edge of the ground texture.
+export const NORTH_FENCE=WORLD.north+1.6
+export const RAIL_Z=-25.4
+export const WAGONS=[-11,-.5,10,20.5].map(x=>{
+  const flat=x===20.5,dx=flat?4:4.2,dz=flat?1.3:1.4
+  return {x,flat,x0:x-dx,x1:x+dx,z0:RAIL_Z-dz,z1:RAIL_Z+dz}
+})
+
 // ── 实心障碍 ────────────────────────────────────────────────────────
 const B = (kind: BlockKind, x0: number, z0: number, x1: number, z1: number, h: number, blocksSight = true, seed = 0): Block =>
   ({ kind, x0, z0, x1, z1, h, blocksSight, seed });
@@ -37,38 +46,37 @@ export const BLOCKS: Block[] = [
   B('warehouse', -23, -15, -13, -6, 5.0, true, 2),
   // 乙仓改成双向穿堂，东西两区为错层建筑
   ...partitions.map(p=>B('partition',p.x0,p.z0,p.x1,p.z1,p.style==='wall'?3.2:1.15,true)),
-  B('wagon',-14.5,-26.5,13.5,-24.5,3.2),
-  B('wagon',14.5,-26.5,23.5,-24.5,1,false),
+  ...WAGONS.map(w=>B('wagon',w.x0,w.z0,w.x1,w.z1,w.flat?1.2:3.9,!w.flat)),
   B('house',-37,-19,-31,-13,3.4,true,19),
   B('house',31,-19,37,-14,3.3,true,20),
   B('house',-36,-9,-31,-4,3,true,22),
   B('house',30,-8,36,-4,3,true,23),
-  B('crates',-33,4,-31,5.5,1.6,true,37),
-  B('crates',36,21,37.5,22.5,1.6,true,38),
+  B('crates',-35.5,5,-33.5,6.5,1.6,true,37),
+  B('crates',36.5,21,38,22.5,1.6,true,38),
   B('lowWall',-38,-11,-33,-10.5,1.1,false),
   B('lowWall',27,-17,27.5,-12,1.1,false),
   B('lowWall',-31,21,-26,21.5,1.1,false),
   B('lowWall',31,23,35,23.5,1.1,false),
   // 村委会（后院在其南侧）
-  B('committee',   6,   3,  14,  8, 4.0, true, 4),
+  B('committee',   6, 4.6,  14,  8, 4.0, true, 4),
   // 维修车间：只有北墙与西墙，南侧敞开
   // （西墙从 z=3.6 起，与北墙首尾相接而不重叠：重叠会让两块墙的侧面/顶面共面，渲染时互相闪烁；
   //   两者的并集与原来完全一致，碰撞、寻路、视线都不受影响）
   B('shedWall',  -21,   3, -11, 3.6, 3.2, true),
   B('shedWall',  -21, 3.6, -20.4, 11, 3.2, true),
   // 民居
-  B('house', -27,  -3, -22,   2, 3.0, true, 11),
-  B('house',  18,  -7,  24,  -2, 3.0, true, 12),
+  B('house', -28, -10, -23.8, -5, 3.0, true, 11),
+  B('house',  18, -8.7,  24, -3.7, 3.0, true, 12),
   B('house',  18,  14,  23,  19, 3.0, true, 13),
-  B('house',  -7,  14,  -2,  19, 3.0, true, 14),
-  B('house',   3,  15,   8,  20, 3.0, true, 15),
-  B('house', -27,  14, -22,  19, 3.0, true, 16),
+  B('house',  -8.5,14, -3.5, 19, 3.0, true, 14),
+  B('house',  3.6, 15, 8.6, 20, 3.0, true, 15),
+  B('house', -24,  14.5, -19, 19.5, 3.0, true, 16),
   B('house', -16,  21, -11,  26, 3.0, true, 17),
-  B('house',  12,  22,  17,  27, 3.0, true, 18),
+  B('house',  12,  22.5, 17, 26.5, 3.0, true, 18),
   // 地标
-  B('waterTower', -28, -21, -25, -18, 8.0, true),
+  B('waterTower', -21.5,-22,-18.5,-19, 8.0, true),
   B('tower',       24,  22,  26,  24, 10.0, false),
-  B('kiosk',       -4,   4,  -2,   6, 2.4, true, 21),
+  B('kiosk',       -5.8,4.8,-3.8,6.8, 2.4, true, 21),
   // 矮墙：挡路不挡视线（村委会后院围墙、车站隔离墙）
   B('lowWall',  6,   8,  6.4, 13, 1.1, false),
   B('lowWall', 13.6, 8,  14,  13, 1.1, false),
@@ -76,19 +84,14 @@ export const BLOCKS: Block[] = [
   B('lowWall',  6.4, 12.6, 8.5, 13, 1.1, false),
   B('lowWall', 11.5, 12.6, 13.6, 13, 1.1, false),
   B('lowWall', -14, -19, -6, -18.6, 1.1, false),
-  B('lowWall', 21, -11, 27, -10.6, 1.1, false),
+  B('lowWall', 22, -11, 27, -10.6, 1.1, false),
   // 货箱堆（挡视线的小掩体）
-  B('crates', -12.5, -9.5, -11.2, -8.2, 1.6, true, 31),
-  B('crates',  -0.5, -4.5,  0.8, -3.2, 1.3, true, 32),
-  B('crates',   9.5, -9.5, 11.0, -8.0, 1.6, true, 33),
+  B('crates', -17.5,-4.8,-16.2,-3.5, 1.6, true, 31),
+  B('crates',  4.2, -6.1, 5.5, -4.8, 1.3, true, 32),
+  B('crates',   9.5,-8.9,11,-7.4, 1.6, true, 33),
   B('crates', -14.5,  15.5, -13, 17, 1.4, true, 34),
   B('crates',  21.5,   5, 23, 6.5, 1.5, true, 35),
   B('crates', -24.5,   7, -23, 8.5, 1.4, true, 36),
-];
-
-// 外圈围栏（仅视觉，碰撞用世界边界夹紧）
-export const FENCE_SEGMENTS: [number, number, number, number][] = [
-  [-40,-27,-39.5,29], [39.5,-27,40,-2.5], [39.5,2.5,40,29], [-40,28.5,40,29],
 ];
 
 // ── 可交互点 ────────────────────────────────────────────────────────
@@ -102,19 +105,37 @@ export const TASKS: Spot[] = [
 ];
 
 export const EXITS: Spot[] = [
-  { id: 'exit_a', x: -26, z: -24.5, label: '货运便门' },
-  { id: 'exit_b', x:  38.6, z: 0,   label: '东镇公路闸口' },
+  { id: 'exit_a', x: -26, z: NORTH_FENCE+1.3, label: '货运便门' },
+  { id: 'exit_b', x: WORLD.max-1.3, z: 0,   label: '东镇公路闸口' },
 ];
 
+// The lever is inside the playable area. The leaves and fence meet on
+// the actual collision limit, so a closed gate has no walkable rear side.
+export const GATE_HALF=2.6
+export function gateFrame(id:string){
+  const e=EXITS.find(e=>e.id===id)!
+  return id==='exit_a'?{x:e.x,z:NORTH_FENCE,turn:0}:{x:WORLD.max,z:e.z,turn:Math.PI/2}
+}
+const {min:west,max:east,south}=WORLD
+const north=gateFrame('exit_a'),side=gateFrame('exit_b')
+export const FENCE_SEGMENTS:[number,number,number,number][]=[
+  [west,NORTH_FENCE,north.x-GATE_HALF,NORTH_FENCE],
+  [north.x+GATE_HALF,NORTH_FENCE,east,NORTH_FENCE],
+  [east,NORTH_FENCE,east,side.z-GATE_HALF],
+  [east,side.z+GATE_HALF,east,south],
+  [west,NORTH_FENCE,west,south],
+  [west,south,east,south],
+]
+
 export const LOCKERS: Spot[] = [
-  { id: 'locker_0', x: -5.5, z: -5.3, rot: Math.PI },
-  { id: 'locker_1', x:  15,  z:  2.4, rot: Math.PI },
-  { id: 'locker_2', x: -21.4, z: 2.6, rot: Math.PI },
-  { id: 'locker_3', x:  24.6, z: -4.5, rot: -Math.PI / 2 },
-  { id: 'locker_4', x:  -1.4, z: 13.4, rot: Math.PI },
-  { id: 'locker_5', x: -12.4, z: -16, rot: 0 },
-  { id:'locker_6', x:34.8,z:14,rot:Math.PI },
-  { id:'locker_7', x:-28.2,z:16.7,rot:Math.PI },
+  { id: 'locker_0', x:-7.4,z:-5.05,rot:0 },
+  { id: 'locker_1', x:13.6,z:-3.7,rot:0 },
+  { id: 'locker_2', x:-22.1,z:4.2,rot:Math.PI },
+  { id: 'locker_3', x:25.1,z:-6.2,rot:Math.PI/2 },
+  { id: 'locker_4', x:-5.4,z:13, rot: Math.PI },
+  { id: 'locker_5', x:-14.2,z:-15.8,rot:Math.PI },
+  { id:'locker_6', x:34.55,z:12.8,rot:Math.PI },
+  { id:'locker_7', x:-25.2,z:16.7,rot:-Math.PI/2 },
   { id:'locker_8', x:-7.75,z:-8,rot:Math.PI/2 },
 ];
 
@@ -128,27 +149,42 @@ export const RESTRAINTS: Spot[] = [
 export const LAMPS: Spot[] = [
   { id:'l10',x:-35,z:3.4 }, { id:'l11',x:35,z:3.4 },
   { id:'l12',x:30.5,z:24.6 }, { id:'l13',x:-32,z:24.6 },
-  { id:'l14',x:29,z:-11 }, { id:'l15',x:-29,z:-10 },
+  { id:'l14',x:29,z:-11 }, { id:'l15',x:-26.7,z:-3.5 },
   { id: 'l0', x:  3.4, z: -3.4 }, { id: 'l1', x: -3.4, z: 3.4 },
-  { id: 'l2', x:  3.4, z: -15 },  { id: 'l3', x: -11, z: -4.6 },
-  { id: 'l4', x:  12,  z:  0.4 }, { id: 'l5', x: -3.4, z: 11 },
-  { id: 'l6', x:  20,  z: -11.8 },{ id: 'l7', x: -19, z: -4.6 },
+  { id: 'l2', x:  3.4, z: -14 },  { id: 'l3', x:-13.35,z:-4.1 },
+  { id: 'l4', x: 11.8, z: -3.5 }, { id: 'l5', x: -3.4, z: 11 },
+  { id: 'l6', x:20.8,z:-13.5 },{ id: 'l7', x: -19, z: -4.6 },
   { id: 'l8', x:  3.4, z: 24 },   { id: 'l9', x: 24,  z: 3.4 },
 ];
 
 export const CIV_SPAWNS: [number, number][] = [[-4, 26], [-1, 27.5], [2, 26], [6, 27.5]];
 export const CUSTODIAN_SPAWN: [number, number] = [4, -17];
 
-// 道路（视觉）
-export const ROADS: { x0: number; z0: number; x1: number; z1: number; kind: 'cobble' | 'gravel' }[] = [
-  { x0: -2.6, z0: -18, x1: 2.6, z1: 29, kind: 'cobble' },
-  { x0: -40, z0: -2.6, x1: 40, z1: 2.6, kind: 'cobble' },
-  { x0: -13, z0: -18, x1: -9, z1: -6, kind: 'gravel' },  // 装卸巷
-  { x0: 2.6, z0: -12.6, x1: 22, z1: -9.4, kind: 'gravel' },
-  { x0: -24, z0: -27, x1: -22, z1: -18, kind: 'gravel' },
-];
+// 一条贯通的东西主街。北段让出乙仓外墙，西北货道绕开民居，
+// 南侧三条步道分别接车间、中庭和广播站。路口共享边界。
+const gravel=(x0:number,z0:number,x1:number,z1:number)=>({x0,z0,x1,z1,kind:'gravel' as const})
+export const ROADS: { x0:number; z0:number; x1:number; z1:number; kind:'cobble'|'gravel' }[]=[
+  {x0:-2.6,z0:-4,x1:2.6,z1:29,kind:'cobble'},
+  {x0:-1.5,z0:-19.4,x1:2.6,z1:-4,kind:'cobble'},
+  {x0:-40,z0:-2.6,x1:40,z1:2.6,kind:'cobble'},
+  gravel(-12.1,-18,-9.6,-2.6),
+  gravel(-22.5,-18,-1.5,-16.55),
+  gravel(2.6,-12.45,10,-9.65),
+  gravel(10,-10.9,21.25,-9.65),
+  gravel(-30.5,-12.8,-28.5,-2.6),
+  gravel(-28.5,-12.8,-24.8,-10.65),
+  gravel(-27.2,NORTH_FENCE,-24.8,-12.8),
+  gravel(-10.3,2.6,-8.3,11.6),
+  gravel(-25.35,11.6,-6.4,13.4),
+  gravel(-18.5,13.4,-16.55,27.4),
+  gravel(15,2.6,17.1,20),
+  gravel(15,20,22.2,21.8),
+  gravel(20.1,21.8,22.2,23.8),
+  gravel(9.1,12.75,10.9,20.85),
+  gravel(2.6,20.85,10.9,22.65),
+]
 export const PLATFORM = { x0: -16, z0: -23, x1: 10, z1: -19.4, h: 0.55 };
-export const RAIL_Z = -25.4;
+
 
 // ── 碰撞 ────────────────────────────────────────────────────────────
 export const UNIT_RADIUS = 0.38;
@@ -175,7 +211,7 @@ export function resolveCollision(x: number, z: number, r = UNIT_RADIUS): [number
     }
   }
   x = Math.max(WORLD.min + r, Math.min(WORLD.max - r, x));
-  z = Math.max(WORLD.north + 1.6 + r, Math.min(WORLD.south - r, z));
+  z = Math.max(NORTH_FENCE + r, Math.min(WORLD.south - r, z));
   return [x, z];
 }
 
@@ -189,7 +225,7 @@ const sight = new Uint8Array(N * N);  // 1 = 挡视线
   const pad = UNIT_RADIUS + 0.05;
   for (let gz = 0; gz < N; gz++) for (let gx = 0; gx < N; gx++) {
     const x = WORLD.min + (gx + 0.5) * CELL, z = WORLD.min + (gz + 0.5) * CELL;
-    let ok = z > WORLD.north + 1.6 + pad && x > WORLD.min + pad && x < WORLD.max - pad && z < WORLD.south - pad;
+    let ok = z > NORTH_FENCE + pad && x > WORLD.min + pad && x < WORLD.max - pad && z < WORLD.south - pad;
     let blk = false;
     for (const b of BLOCKS) {
       if (x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) ok = false;
@@ -227,6 +263,19 @@ function clearWalk(ax: number, az: number, bx: number, bz: number): boolean {
     const t = i / steps;
     if (!walk[toG(az + dz * t) * N + toG(ax + dx * t)]) return false;
   }
+  // An open grid sample can sit up to half a cell nearer a wall than
+  // its centre. Reject shortcuts whose swept shoulders graze a corner.
+  return clearsBlocks(ax,az,bx,bz,UNIT_RADIUS);
+}
+
+function clearsBlocks(ax:number,az:number,bx:number,bz:number,pad:number){
+  const x0=Math.min(ax,bx),x1=Math.max(ax,bx),z0=Math.min(az,bz),z1=Math.max(az,bz);
+  const nx=bz-az,nz=ax-bx;
+  for(const b of BLOCKS){
+    if(x1<=b.x0-pad||x0>=b.x1+pad||z1<=b.z0-pad||z0>=b.z1+pad)continue;
+    const offset=nx*(b.x0+b.x1-2*ax)+nz*(b.z0+b.z1-2*az);
+    if(Math.abs(offset)<=Math.abs(nx)*(b.x1-b.x0+2*pad)+Math.abs(nz)*(b.z1-b.z0+2*pad))return false;
+  }
   return true;
 }
 
@@ -254,15 +303,7 @@ export function cornerAim(x:number, z:number, corner:[number,number], next:[numb
   // 前瞄点保持在 moveTo 的 0.35 米到达圈内，不能绕过尚未消费的路径点。
   const t = Math.min(1,.28/len,(1.2-distance)*.6/len);
   const tx = cx+dx*t, tz = cz+dz*t;
-  const pad = UNIT_RADIUS+.04;
-  for (const b of BLOCKS) {
-    if (Math.max(x,tx)<b.x0-pad || Math.min(x,tx)>b.x1+pad ||
-        Math.max(z,tz)<b.z0-pad || Math.min(z,tz)>b.z1+pad) continue;
-    const nx = tz-z, nz = x-tx;
-    const offset = nx*(b.x0+b.x1-2*x)+nz*(b.z0+b.z1-2*z);
-    if (Math.abs(offset) <= Math.abs(nx)*(b.x1-b.x0+2*pad)+Math.abs(nz)*(b.z1-b.z0+2*pad))
-      return corner;
-  }
+  if(!clearsBlocks(x,z,tx,tz,UNIT_RADIUS+.04))return corner;
   return [tx,tz] as [number,number];
 }
 

@@ -103,8 +103,9 @@ with sync_playwright() as pw:
         shot('start')
         page.get_by_text('查周三的客车名单', exact=True).wait_for()
         page.get_by_label('剩余时间 08:00').wait_for()
-        page.get_by_role('button',name='投响片').click()
-        page.get_by_label('任务与方向').get_by_text('响片已投出',exact=False).wait_for()
+        page.get_by_role('button',name='捡石子').click()
+        page.get_by_role('button',name='扔石子').click()
+        page.get_by_label('任务与方向').get_by_text('石子已扔出',exact=False).wait_for()
         sound=page.evaluate('()=>({engines,contexts:ctxs.map(c=>c.state)})')
         print('Audio',sound,flush=True)
         assert 'running' in sound['contexts'] and sound['engines'].get('createConvolver',0)>=3

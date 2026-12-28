@@ -1,3 +1,4 @@
+import {breeze} from './climate'
 import {type Ctx,oval,rect,line} from './pixel'
 import type {Stage} from '../../engine/render'
 import {prop} from './fixtures'
@@ -5,14 +6,16 @@ import type {Prop} from '../models'
 import {point,sy,basis} from './projection'
 import {pool} from './lighting'
 import {plane} from './projection'
-import {rgb,fixture,mount} from '../models'
+import {rgb,fixture,mount,siteVariant} from '../models'
 import {type Canal,bankDepth} from './water'
 import {waterLevel} from '../surface'
+import {FENCE_SEGMENTS,WORLD} from '../../world/MapData'
 import {dice} from '../../engine/random'
 
 type Scenery={kind:Prop;x:number;z:number;size:number;turn:number;variant:number}
 const objects:Scenery[]=[],rand=dice(502)
 function place(kind:Prop,x:number,z:number,size:number,turn=0,variant=0){
+  if(kind==='skiff'||kind==='reeds'||kind==='pier')variant=siteVariant(x,z,kind)
   objects.push({kind,x,z,size,turn,variant})
 }
 // All solid scenery is outside the collision limits. Keep the two gates
@@ -29,12 +32,18 @@ for(const d of [-1,1]){
     if(z<0)place('cargo',d*44,z+3.3,.16,Math.PI/2,rand(2))
     else place('reeds',d*41,z+1.5,.145)
   }
-  for(let z=-25;z<29;z++){
-    if(d===1&&Math.abs(z)<3)continue
-    place(z%9?'barrier':'bollard',40*d,z,.064,Math.PI/2)
-  }
-  for(const z of [-27.4,-23.6])place('signal',d*39.9,z,.14,0,1)
+  for(const z of [-27.4,-23.6])place('signal',d*41.2,z,.14,0,1)
   for(const z of [-3.4,3.4])place('signal',d*42,z,.125,Math.PI/2,1)
+}
+// Place complete rail spans, including the half pitch beside each gate.
+// The southern edge has its own lower rail, reflected in the canal.
+for(const [x0,z0,x1,z1] of FENCE_SEGMENTS){
+  if(z0===WORLD.south&&z1===z0)continue
+  const length=Math.hypot(x1-x0,z1-z0),count=Math.ceil(length/1.92)
+  for(let i=0;i<count;i++){
+    const k=(i+.5)/count
+    place('fence',x0+(x1-x0)*k,z0+(z1-z0)*k,length/count/16,z0===z1?0:Math.PI/2,i%5===0?1:0)
+  }
 }
 for(const x of [-36,-19,-7,10,27,39]){
   place('pier',x,31.4,.14)
@@ -64,6 +73,16 @@ export function beyond(c:Ctx){
   c.restore()
 }
 
+// The ferry keeps its original berth seed for its entire crossing.
+const ferrySeed=siteVariant(-66,46,'skiff')
+export function* prepareShore(){
+  for(const o of objects)if(Math.abs(o.x)<12&&o.z>29&&(o.kind==='skiff'||o.kind==='pier')){
+    prop(o.kind,o.variant,o.turn,o.size)
+    yield
+  }
+  prop('skiff',ferrySeed,0,.17)
+  yield
+}
 const ferryX=(t:number)=>(t*2.7+49)%132-66
 
 export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:number,y:number,r:number)=>boolean,
@@ -77,13 +96,14 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
     const depth=sy(x,z)+height*12
     const state=kind==='signal'&&powered?0:variant
     const img=prop(kind,state,turn,size)
-    if(z<29&&kind!=='barrier'){
+    if(z<29&&kind!=='fence'){
       const a=kind==='shed'?45:10
       c.save();plane(c,u,v+2)
       oval(c,0,0,a,Math.floor(a*.48),'#040f2e8f')
       c.restore()
     }
-    stage.put(img,u,v,depth,1,0,Infinity,z>29?bankDepth:undefined)
+    const sway=kind==='reeds'&&dust?breeze(t)*Math.sin(t*1.9+z*.37+x*.46)*1.45:0
+    stage.put(img,u,v,depth,1,sway,Infinity,z>29?bankDepth:undefined)
     if(kind==='shed'){
       pool(c,u,v,51,29,'#ff935b45')
       if(dust)for(let j=0;j<5;j++){
@@ -95,7 +115,7 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
       }
     }
     if(z>29){
-      canal.stamp(fixture(kind,state),x,z,size,turn,height)
+      canal.stamp(fixture(kind,state),x,z,size,turn,height,sway)
       if(kind==='skiff'||kind==='pier'){
         const lamp=(a:number,b:number)=>{
           const lx=x+(a*Math.cos(turn)+b*Math.sin(turn))*size
@@ -118,7 +138,7 @@ export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:numb
   for(const obj of objects)draw(obj)
   // A ferry beyond the channel markers, with a trailing double wake.
   const x=ferryX(t)
-  draw({kind:'skiff',x,z:46,turn:0,size:.17,variant:0})
+  draw({kind:'skiff',x,z:46,turn:0,size:.17,variant:ferrySeed})
 }
 
 // The moorings heave in place. Only the passing ferry leaves a V wake.

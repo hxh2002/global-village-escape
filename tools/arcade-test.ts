@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import './layout-test'
+import {actionSlots,type Slot} from '../src/arcade/actions'
 import {GameLogic} from '../src/core/GameLogic'
 import {Run,bosses,runners,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
 import {BoxGeometry,BufferAttribute,Mesh} from 'three'
@@ -13,7 +15,9 @@ import {wellWall,wells,pitch} from '../src/arcade/models'
 import {basement} from '../src/arcade/render/stairwell'
 import {waterLevel,sheltered,materialAt,reflective,exposedAt,acceptsPatch,receivers,surfaces} from '../src/arcade/surface'
 import {patches,locate,acoustics,stationEvent,type Sound} from '../src/arcade/audio'
-import {Stack,fixtures,fixture,mount,type Prop} from '../src/arcade/models'
+import {Stones,stoneSites} from '../src/core/Stones'
+import {openGrass} from '../src/world/Ground'
+import {Stack,siteVariant,fixtures,fixture,mount,type Prop} from '../src/arcade/models'
 import {SightField} from '../src/arcade/render/fog'
 import {projectionLength} from '../src/world/WindowLight'
 import {cordon} from '../src/core/Quick'
@@ -24,7 +28,7 @@ import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/render'
 import {obstructs} from '../src/world/Occlusion'
 import {key,voxelise} from './voxel-surface'
 import {lamps,sheets} from '../src/arcade/models/atlas.json'
-import {LAMPS} from '../src/world/MapData'
+import {CIV_SPAWNS,LAMPS,WORLD} from '../src/world/MapData'
 // An address is independent of insertion order. Check actual geometry as
 // well as seeds, so a template that ignores its seed cannot pass.
 assert.equal(new Set(trees.map(p=>p.seed)).size,trees.length)
@@ -120,6 +124,33 @@ for(const kind of Object.keys(fixtures) as Prop[]){
   assert(geo.cells.length>0)
   assert(mount(kind)<=geo.limits()[4]*fixtures[kind][0])
 }
+for(const [x,z] of CIV_SPAWNS){
+  const stones=new Stones()
+  assert(stones.view({x,z,rot:0},true).nearby,'no reachable grass pickup at spawn')
+}
+// A ricochet can stop between any two original sites. Cross-check the
+// simulation's placement predicate against the renderer, including roofs.
+for(let x=WORLD.min;x<WORLD.max;x+=.25)for(let z=WORLD.north;z<WORLD.south;z+=.25){
+  if(openGrass(x,z))assert.equal(exposedAt(x,z),'grass')
+}
+for(const p of stoneSites){
+  assert.equal(exposedAt(p.x,p.z),'grass')
+  // A single lawn can be split into multiple adjacent atlas rectangles.
+  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)
+    assert.equal(exposedAt(p.x+i*.07,p.z+j*.07),'grass','pebble crosses a material boundary')
+}
+for(const kind of ['bush','reeds','pier','skiff'] as const){
+  const signatures=new Set<number>()
+  for(let i=0;i<16;i++){
+    const seed=siteVariant(i*1.7,29,kind),m=fixture(kind,seed)
+    assert.equal(fixture(kind,siteVariant(i*1.7,29,kind)),m)
+    let hash=0
+    for(const p of m.cells)hash=Math.imul(hash^p.col^p.x*11^p.y*17^p.z*23,16777619)
+    signatures.add(hash)
+  }
+  assert.equal(signatures.size,16,kind+' must have distinct site models')
+}
+console.log('Grass sites and stable scenery variants',stoneSites.length)
 // Probe the actual water buffer without requiring a DOM or GPU. Check the
 // high and low lips independently, including near edge-on transition frames.
 {
@@ -164,6 +195,11 @@ for(const kind of Object.keys(fixtures) as Prop[]){
       if(land<=29)assert(Math.abs(hit.y)<1e-6)
       else if(river>=29)assert(Math.abs(hit.y-waterLevel)<1e-6)
       else assert(Math.abs(hit.z-29)<1e-6&&hit.y>=waterLevel&&hit.y<=0)
+    }
+    if(angle===0){
+      const calm=water.filter(r=>r!==0)
+      const flat=calm.filter(r=>r===0xff3f2210)
+      assert(flat.length>calm.length*.56,'clear water must dominate the open canal')
     }
     const hull=paint(2,true)
     assert(hull.some((v,n)=>v!==water[n]),'hull reflects at every heading')
@@ -309,16 +345,16 @@ for(let i=0;i<8;i++){
 orient(0)
 const heard:string[]=[]
 const field=new SightField()
-const eye={id:'first',x:-5,z:5,role:'civilian' as const}
+const eye={id:'first',x:-6.7,z:5.8,role:'civilian' as const}
 field.update(0,eye)
 assert.equal(field.at(eye.x,eye.z),2)
-assert.equal(field.at(-3,5),2,'the first obstacle stays lit')
-assert.equal(field.at(-1,5),0,'the kiosk blocks the street behind it')
+assert.equal(field.at(-5.65,5.8),2,'the first obstacle stays lit')
+assert.equal(field.at(-2.6,5.8),0,'the kiosk blocks the street behind it')
 field.update(.04,{...eye,x:0,z:0})
-assert.equal(field.at(-1,5),2,'moving past the corner reveals the street')
+assert.equal(field.at(-2.6,5.8),2,'moving past the corner reveals the street')
 field.update(.04,eye)
-assert.equal(field.at(-1,5),1,'occluded streets retain memory')
-assert.equal(new SightField().at(-1,5),0,'no memory survives a new match')
+assert.equal(field.at(-2.6,5.8),1,'occluded streets retain memory')
+assert.equal(new SightField().at(-2.6,5.8),0,'no memory survives a new match')
 field.update(.04,{...eye,x:-12,z:0})
 assert.equal(field.at(10,0),2,'civilian sees the open road out to 24')
 field.update(.001,{...eye,x:-12,z:0,id:'guard',role:'custodian'})
@@ -455,6 +491,53 @@ assert(cordon(2,closed,{x:6,z:0})&&!cordon(4,closed,{x:6,z:0}))
 assert(cordon(4,closed,{x:4,z:0})&&!cordon(1,closed,{x:4,z:0}))
 closed[0].lockedFor=0
 assert(!cordon(2,closed,{x:1,z:0}))
+// Button availability comes from the same state as the simulation.
+// Exercise cases that the two input-only browser routes may never visit.
+{
+  function pad(guard=false,pilot=0){
+    const engine=new GameLogic(guard?'custodian':'civilian',19,false,undefined,rules(pilot))
+    const state=engine.getState(),me=state.units.find(u=>u.isLocal)!
+    const scene={guard,pilot,boss:pilot,state,engine,me,gone:false,target:undefined}
+    const shown=()=>{
+      const buttons:Partial<Record<Slot,string>>={}
+      actionSlots(scene,(id,name,_icon,show)=>{if(show)buttons[id]=name})
+      return buttons
+    }
+    return {scene,state,me,shown}
+  }
+  const {state,me,shown,scene}=pad()
+  assert.deepEqual(shown(),{sprint:'疾跑',one:'捡石子'})
+  state.stones.nearby=null
+  state.canVault=true
+  assert.deepEqual(shown(),{sprint:'疾跑',act:'翻墙'})
+  state.canVault=false
+  state.prompt='操作 · 电箱'
+  assert.deepEqual(shown(),{sprint:'疾跑',act:'维修'})
+  state.prompt=null;me.action='work'
+  assert.deepEqual(shown(),{act:'维修中',talent:'校订'})
+  me.action='idle'
+  state.units[1].state='restrained'
+  assert.equal(shown().two,'救援')
+  state.order={helper:me.id,target:state.units[1].id}
+  assert.equal(shown().two,'取消')
+  scene.gone=true;me.state='escaped'
+  assert.deepEqual(shown(),{act:'快进'})
+  const medic=pad(false,3)
+  assert.equal(medic.shown().talent,undefined)
+  medic.me.state='down';medic.state.stones.nearby=null
+  assert.deepEqual(medic.shown(),{two:'求援',talent:'急救'})
+  const hunter=pad(true)
+  hunter.state.tasks=[{...hunter.state.tasks[0],x:hunter.me.x+20,z:hunter.me.z}]
+  assert.deepEqual(hunter.shown(),{act:'攻击',one:'点名'})
+  hunter.scene.boss=5
+  assert.equal(hunter.shown().two,'封锁')
+  hunter.state.exits[0].powered=true
+  assert.equal(hunter.shown().two,undefined)
+  hunter.me.carrying='civ_1'
+  assert.equal(hunter.shown().act,undefined)
+  hunter.state.prompt='登记拘束'
+  assert.equal(hunter.shown().act,'登记')
+}
 const original=new GameLogic('civilian',19)
 assert.equal(original.getState().timeLeft,480)
 assert.equal(original.getState().inquiry,null)
@@ -511,6 +594,16 @@ for(let i=0;i<6;i++){
   assert.equal(g.cleared,3)
   assert(g.score>0&&g.tickets>0)
   assert.equal(g.stage,3);assert.equal(g.phase,'run')
+}
+// An established pattern can respond to repeated jumps, never mutate
+// a hazard already announced to the player.
+{
+  const r=new Run(0,1,undefined,()=>0)
+  r['spawn']();r['spawn']()
+  const first=r.hazards[0].kind
+  r.jump();r.jump();r['spawn']()
+  assert.equal(r.hazards[0].kind,first)
+  assert(hit[r.hazards[2].kind][0]>26)
 }
 const noInput=new Run(0,0)
 for(let i=0;i<1800;i++)noInput.step(1/60)

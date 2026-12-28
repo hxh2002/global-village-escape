@@ -276,16 +276,13 @@ float eevNoise(vec2 p){
 }`)
       .replace('#include <lights_fragment_begin>', `float eevCloudK = 1.0;
 {
-  // 云影：沿月光方向把世界坐标投到云层高度取噪声，云随风缓慢移动。
-  // 云遮住月亮时平行光与天光一起变暗，地面与墙面上出现缓慢游走的阴影。
-  // 尺度取 ~7 个世界单位一格：一屏里始终能看到两三块云影在走，太大就看不出"动"了
+  // 夜间只让大块云缓慢改变月光，不影响窗灯和道路灯。
   vec2 eevCp = vEevWP.xz + vec2(-0.5334, -0.3334) * (14.0 - vEevWP.y);
-  vec2 eevCq = eevCp * 0.14 + vec2(uTime * 0.112, uTime * 0.066);
-  float eevCn = eevNoise(eevCq) * 0.62 + eevNoise(eevCq * 2.7 + 4.0) * 0.38;
-  eevCloudK = mix(1.0, 0.34, smoothstep(0.56, 0.74, eevCn) * uCloud);
+  vec2 eevCq = eevCp / 30.0 + vec2(uTime * 0.012, uTime * 0.006);
+  float eevCn = eevNoise(eevCq) * 0.9 + eevNoise(eevCq * 1.8 + 4.0) * 0.1;
+  eevCloudK = mix(1.0, 0.955, smoothstep(0.36, 0.82, eevCn) * uCloud);
 }
-// 天光（半球光 + HDRI）也一起压暗：月光只占画面亮度的一小部分，只压它云影几乎看不出来
-float eevCloudAmb = 0.5 + 0.5 * eevCloudK;
+float eevCloudAmb = mix(1.0, eevCloudK, 0.2);
 ${LIGHTS_BEGIN}
 #if defined( RE_IndirectDiffuse )
   irradiance *= eevCloudAmb;

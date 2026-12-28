@@ -1,3 +1,5 @@
+import {workboat,shrub,reedBed} from './shore'
+import {dice} from '../../engine/random'
 import {Stack,ModelLibrary,glow} from '../../engine/model'
 
 const navy=0x1a2450,steel=0x486aaa,edge=0x92ceed,black=0x0c1330
@@ -7,10 +9,10 @@ const cyan=glow+0x72ffed,amber=glow+0xffc353,rose=glow+0xff4168
 export const fixtures={
   cabinet:[.13,'metal',12],locker:[.13,'metal'],hatch:[.13,'metal',6],
   post:[.13,'metal',17],gate:[.13,'metal',20],bars:[.13,'metal'],
-  pole:[.146,'metal',24],cover:[.15,'metal',21],barrier:[.064,'metal'],
+  switchbox:[.105,'metal'],fence:[.12,'metal'],pole:[.146,'metal',24],cover:[.15,'metal',21],barrier:[.064,'metal'],
   bollard:[.064,'metal',9],signal:[.14,'metal',20],cargo:[.16,'metal'],
   skiff:[.127,'timber',12],pier:[.14,'timber',18],shed:[.19,'timber',9],buoy:[.105,'metal',8],
-  bush:[.076,'foliage'],reeds:[.125,'foliage'],
+  pebble:[.083,'matte'],bush:[.076,'foliage'],reeds:[.125,'foliage'],
 } as const
 export type Prop=keyof typeof fixtures
 export function mount(kind:Prop,pitch:number=fixtures[kind][0]){
@@ -19,28 +21,20 @@ export function mount(kind:Prop,pitch:number=fixtures[kind][0]){
 
 function construct(kind:Prop,state:number){
   const s=new Stack()
-  if(kind==='skiff'){
-    // A varnished workboat, wheelhouse and a brass storm lantern.
-    for(let i=-18;i<=18;i++){
-      const w=7-Math.max(0,Math.floor((Math.abs(i)-9)*.6))
-      // Extend the keel below the maximum heave. The water-plane clip
-      // keeps it immersed throughout a wave, even at the highest crest.
-      s.box(i,-2,-w,1,2,w*2,0x482843)
-      s.box(i,0,-w,1,4,w*2,0x813f4f).box(i,4,-w,1,1,w*2,0xc57757)
-      for(const z of [-w,w-1])s.box(i,1,z,1,5,1,0x482843).box(i,5,z,1,1,1,0xf9b179)
-    }
-    for(const x of [5,11])s.box(x,5,-6,2,1,12,0x814b48)
-    s.box(-13,5,-5,13,5,10,0x374f79).box(-12,10,-5,11,4,10,amber)
-      .box(-14,14,-6,15,2,12,navy).box(-13,16,-5,13,1,10,steel)
-    for(const z of [-6,5])for(const x of [-13,-7,-1])s.box(x,9,z,1,5,1,navy)
-    s.box(-8,17,-1,1,7,1,black).box(-7,21,-1,5,3,1,0xef5852)
-      .box(13,5,0,1,6,1,black).box(12,11,-1,3,3,3,amber)
+  if(kind==='pebble'){
+    if(state)s.ball(0,1,0,2,1,2,0x364268).box(-1,2,-1,2,1,2,0x90a8ba)
+    else s.ball(0,1,0,3,1,2,0x242d53).ball(0,2,0,2,1,2,0x829eb7)
+      .box(-2,3,-1,3,1,2,0xe6f5ea).put(-1,3,1,0xffdb8c)
+  }else if(kind==='skiff'){
+    workboat(s,state)
   }else if(kind==='pier'){
+    const roll=dice(state)
     for(const x of [-6,5])s.box(x,2,-17,2,3,34,0x482644)
     for(let i=-5;i<=5;i++){
       s.box(-7,5,i*3,14,1,3,i%2?0x915764:0x865268)
       s.box(-7,6,i*3,14,1,2,i%2?0xbb7b69:0xa96d64)
-      s.put(i%3,6,i*3,0x653c50)
+      s.put(roll(12)-6,6,i*3,0x653c50)
+      s.box(roll(7)-6,6,i*3+1,2+roll(5),1,1,roll(2)?0xaa6663:0xc8896d)
     }
     for(const x of [-7,6])for(const z of [-15,0,15]){
       s.box(x-1,0,z-1,3,10,3,0x503043).box(x-1,10,z-1,3,1,3,0xf8b774)
@@ -51,11 +45,7 @@ function construct(kind:Prop,state:number){
     s.ball(0,1,0,4,2,4,0xb33852).ball(0,2,0,3,1,3,0xff9769)
       .box(-1,2,-1,2,5,2,navy).box(-1,7,-1,2,2,2,state?cyan:rose)
   }else if(kind==='reeds'){
-    for(let i=0;i<8;i++){
-      const x=(i*3)%11-6,z=(i*5)%7-3,h=4+i%5
-      s.box(x,0,z,1,h,1,i%2?0x2f807c:0x235765)
-      if(i%2)s.box(x,h,z,1,2,1,0xe4a067)
-    }
+    reedBed(s,state)
   }else if(kind==='signal'){
     s.box(-2,0,-2,4,3,4,steel).box(-1,3,-1,2,20,2,0x323354)
       .box(-3,17,-2,6,12,4,navy).box(-4,29,-3,8,1,6,steel)
@@ -115,17 +105,23 @@ function construct(kind:Prop,state:number){
     s.box(-1,3,-1,2,12,2,0x734764).box(-4,14,-2,8,3,4,black)
     s.box(-3,15,-3,6,2,6,rose).box(-2,17,-2,4,1,4,0xff9e96)
     for(const j of [5,9])s.box(-2,j,-2,4,1,4,state?rose:0xc46367)
+  }else if(kind==='switchbox'){
+    s.box(-3,0,-2,6,11,4,navy).box(-3,11,-2,6,1,4,edge)
+    for(const d of [-1,1]){
+      s.box(-2,7,d<0?-3:2,4,2,1,state?cyan:rose).box(-1,3,d<0?-3:2,2,4,1,steel)
+      s.box(-2,state===2?3:6,d<0?-4:2,4,1,2,amber)
+    }
   }else if(kind==='gate'){
-    for(const x of [-12,9]){
+    for(const x of [-22,18]){
       s.box(x,0,-2,4,18,5,navy).box(x,0,-3,4,4,7,steel)
       s.box(x,15,-3,4,2,7,state?cyan:rose)
       s.box(x+1,4,3,1,10,1,edge)
     }
-    s.box(-13,18,-3,27,3,7,steel).box(-12,21,-3,25,1,7,edge)
+    s.box(-23,18,-3,46,3,7,steel).box(-22,21,-3,44,1,7,edge)
     s.box(-9,19,-4,19,1,9,state?cyan:amber)
   }else if(kind==='bars'){
-    for(let x=-8;x<=8;x+=2)s.box(x,0,0,1,18,1,0x8e94b1)
-    for(const j of [0,9,17])s.box(-9,j,-1,19,1,3,navy)
+    for(let x=-17;x<=17;x+=2)s.box(x,0,0,1,18,1,0x8e94b1)
+    for(const j of [0,9,17])s.box(-18,j,-1,36,1,3,navy)
   }else if(kind==='pole'||kind==='cover'){
     const h=kind==='pole'?26:23
     s.box(-2,0,-2,4,3,4,black).box(-1,3,-1,2,h,2,navy)
@@ -138,6 +134,10 @@ function construct(kind:Prop,state:number){
       s.box(-2,19,-1,4,1,2,0x996754).box(0,22,1,1,5,1,steel)
       for(let i=0;i<4;i++)s.put(0,23+i,2+i,0x49577c)
     }else s.box(-1,19,-1,2,4,2,cyan)
+  }else if(kind==='fence'){
+    s.box(-1,0,-1,2,11,2,navy).box(-1,10,-1,2,1,2,edge)
+    for(const y of [3,8])s.box(-8,y,-1,16,2,2,0x3f5377).box(-8,y+1,-1,16,1,2,0x8192aa)
+    if(state)s.box(-1,8,-1,2,2,2,amber)
   }else if(kind==='barrier'){
     s.box(-2,0,-2,4,5,4,navy).box(-2,5,-2,4,1,4,steel)
     s.box(-1,6,-1,2,1,2,0xafd3ed).box(-8,3,-1,16,1,2,0x495286)
@@ -145,17 +145,7 @@ function construct(kind:Prop,state:number){
     s.box(-2,0,-2,4,10,4,navy).box(-2,7,-2,4,3,4,amber)
     s.box(-3,10,-3,6,1,6,steel)
   }else if(kind==='bush'){
-    const a=state%3,bend=Math.floor(state/3)-1
-    const colors=[[0x103849,0x185559,0x277975,0x48aa87],[0x3c2445,0x753458,0xae5166,0xf69068],[0x173450,0x185070,0x288096,0x46aeba]][a]
-    for(let j=0;j<9;j++){
-      const y=3+Math.floor(j/3)
-      const x=Math.sin(7.82*j)*3+bend*y/5
-      const z=Math.cos(j*3.18)*2.5
-      const r=2+(j%2)
-      s.ball(x,y,z,r,r-1,r,colors[j%2])
-      s.ball(x-1,y+1,z,r-1,r-1,r-1,colors[j%2+2])
-      if(j%3===0)s.put(x,y+r,z+1,0xffbe72)
-    }
+    shrub(s,state)
   }
   return s.finish()
 }

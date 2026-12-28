@@ -18,7 +18,7 @@ import { roadside } from './Roadside';
 import { canopy } from './Canopy';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  BLOCKS, TASKS, EXITS, LOCKERS, RESTRAINTS, LAMPS, ROADS, PLATFORM, RAIL_Z, FENCE_SEGMENTS, type Block,
+  BLOCKS, TASKS, EXITS, LOCKERS, RESTRAINTS, LAMPS, ROADS, PLATFORM, RAIL_Z, WAGONS, FENCE_SEGMENTS, gateFrame, GATE_HALF, type Block,
 } from './MapData';
 import { MP, mat, glow } from '../art/Mat';
 import { WorldBatch, bakeOcclusion } from './WorldBatch';
@@ -308,14 +308,15 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
       road(90, 3, MP.gravel(), 0, 0.012, zz, 3);
     }
     // 货运车厢（关闭的转运车——设定集 §7.5「不肯停下的转运车」）
-    for(const x of [-10,-.5,9,19]){
+    for(const wagon of WAGONS){
+      const {x,flat}=wagon;
       const car=new THREE.Group();
-      if(x===19)flatcar(car,x,RAIL_Z);
+      if(flat)flatcar(car,x,RAIL_Z);
       else boxcar(car,x,RAIL_Z,x===-.5?0x3d4a50:0x5a3328,R);
       if(x===-.5)box(car,.16,.16,.08,glow(0x9fe0dc,2),x,3.15,RAIL_Z+1.35);
       const mesh=batch.bake(car,true);
       root.add(mesh);
-      const cover=cutaway(mesh,{x0:x-4.2,x1:x+4.2,z0:RAIL_Z-1.4,z1:RAIL_Z+1.4});
+      const cover=cutaway(mesh,wagon);
       cover.sill=1.16; // the chassis and wheels remain visible
       occluders.push(cover);
     }
@@ -702,17 +703,27 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         break;
       }
       case 'crates': {
-        const n = 2 + Math.floor(r() * 3);
-        for (let i = 0; i < n; i++) {
-          const s = 0.6 + r() * 0.25;
-          const x = b.x0 + s / 2 + r() * Math.max(0.01, w - s), z = b.z0 + s / 2 + r() * Math.max(0.01, d - s);
-          box(g, s, s, s, MP.crate(), x, s / 2, z, r() * 0.4);
-          if (r() < 0.6) box(g, s * 0.8, s * 0.8, s * 0.8, MP.crate(), x + (r() - 0.5) * 0.1, s + s * 0.4, z, r() * 0.6);
+        // Fill the footprint with a pallet and aligned, strapped crates.
+        // Adjacent cases share seams, never the same volume.
+        box(g,w,.16,d,MP.woodDark(),cx,.08,cz);
+        const stack=Math.floor(r()*4);
+        for(let i=0;i<4;i++){
+          const x=cx+(i%2?1:-1)*w/4,z=cz+(i<2?-1:1)*d/4;
+          const height=(b.h-.2)/2;
+          for(let k=0;k<(i===stack||i===(stack+1)%4?2:1);k++){
+            const y=.18+(k+.5)*height;
+            box(g,w/2-.04,height-.025,d/2-.04,MP.crate(),x,y,z);
+            box(g,.066,height-.016,d/2-.025,MP.iron(),x-.08,y,z);
+          }
         }
-        if (r() < 0.5) barrel(g, b.x1 + 0.1, b.z1 - 0.2);
         break;
       }
       case 'waterTower': {
+        // A locked pump housing explains the solid, opaque tower base.
+        box(g,w,1.96,d,MP.brick(1,1),cx,.98,cz);
+        box(g,w+.06,.14,d+.06,MP.concrete(),cx,2.02,cz);
+        box(g,1.15,1.8,.08,MP.iron(),cx,.9,b.z1);
+
         for (const [x, z] of [[b.x0 + 0.3, b.z0 + 0.3], [b.x1 - 0.3, b.z0 + 0.3], [b.x0 + 0.3, b.z1 - 0.3], [b.x1 - 0.3, b.z1 - 0.3]]) cyl(g, 0.1, 0.14, 5.2, 6, MP.woodDark(), x, 2.6, z);
         for (const y of [1.5, 3.4]) { box(g, w, 0.1, 0.1, MP.woodDark(), cx, y, b.z0 + 0.3); box(g, w, 0.1, 0.1, MP.woodDark(), cx, y, b.z1 - 0.3); }
         const rustic = variant % 2 === 0;
@@ -736,6 +747,9 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         break;
       }
       case 'tower': {
+        box(g,w,.57,d,MP.concrete(),cx,.285,cz);
+        box(g,w,.08,d,MP.color(0xdaa04e),cx,.6,cz);
+
         // 广播塔：桁架 + 喇叭 + 红色航标灯
         for (const [x, z] of [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]]) {
           const leg = cyl(g, 0.05, 0.09, 10, 4, MP.iron(), x + (cx - x) * 0.35, 5, z + (cz - z) * 0.35);
@@ -822,11 +836,12 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   for (const [x0, z0, x1, z1] of FENCE_SEGMENTS) {
     const alongX = x1 - x0 > z1 - z0;
     const len = alongX ? x1 - x0 : z1 - z0;
-    const n = Math.floor(len / 1.6);
+    const n = Math.ceil(len / 1.6);
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const x = alongX ? x0 + t * len : (x0 + x1) / 2, z = alongX ? (z0 + z1) / 2 : z0 + t * len;
-      // 桩宽 0.08：与货运便门砖柱的侧面（x=-28.8）错开 1cm，否则两者共面会闪烁
+      // 门洞两侧由砖柱收口，栏杆延伸到柱心。
+      if((i===0||i===n)&&EXITS.some(e=>{const a=gateFrame(e.id);return Math.abs(Math.hypot(a.x-x,a.z-z)-GATE_HALF)<.01}))continue;
       box(statics, 0.08, 1.2, 0.08, MP.woodDark(), x, 0.6, z);
     }
     // 东西向的横杆略低 3cm：与南北向横杆在转角处十字相交，同高会共面闪烁
@@ -1097,11 +1112,11 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   for (const e of EXITS) {
     const axis: 'x' | 'z' = e.id === 'exit_b' ? 'z' : 'x';     // 闸门横跨的方向
     const g = new THREE.Group();
-    const gx = axis === 'z' ? 39.7 : e.x, gz = axis === 'z' ? e.z : -27.2;
+    const {x:gx,z:gz}=gateFrame(e.id);
     g.position.set(gx, 0, gz); if (axis === 'z') g.rotation.y = Math.PI / 2;
     for (const s of [-1, 1]) {
-      box(g, 0.4, 3.2, 0.4, MP.brick(1, 1), s * 2.6, 1.6, 0);
-      box(g, 0.5, 0.15, 0.5, MP.concrete(1, 1), s * 2.6, 3.27, 0);
+      box(g, 0.4, 3.2, 0.4, MP.brick(1, 1), s * GATE_HALF, 1.6, 0);
+      box(g, 0.5, 0.15, 0.5, MP.concrete(1, 1), s * GATE_HALF, 3.27, 0);
     }
     box(g, 5.6, 0.35, 0.3, MP.iron(), 0, 3.5, 0);
     box(g, 2.2, 0.5, 0.05, MP.sign(), 0, 3.5, 0.18);

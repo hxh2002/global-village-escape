@@ -5,7 +5,7 @@ import { ParticleSystem } from '../src/art/Particles';
 
 // 广场能平滑转向，货箱边缘必须先走到拐角。
 deepStrictEqual(cornerAim(0,0,[.7,0],[.7,2]),[.7,.28]);
-deepStrictEqual(cornerAim(-1,-4,[-1,-4.6],[1,-4.6]),[-1,-4.6]);
+deepStrictEqual(cornerAim(3.7,-5.6,[3.7,-6.2],[5.7,-6.2]),[3.7,-6.2]);
 for (const [x,z] of [...CIV_SPAWNS,CUSTODIAN_SPAWN]) {
   for (const goal of [...TASKS,...EXITS]) {
     const path=findPath(x,z,goal.x,goal.z);

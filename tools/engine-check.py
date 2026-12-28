@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parent.parent
 os.chdir(root)
 js = root / 'node_modules' / '.bin' / ('esbuild.cmd' if os.name == 'nt' else 'esbuild')
 for filename, namespace, entry in [('depth','DEPTH','engine/index'),('sfx','SFX','arcade/audio/index'),
+                                    ('street','STREET','arcade/render/reflections'),
                                     ('sky','SKY','arcade/render/sky'),('rain','RAIN','arcade/render/weather'),
                                     ('viaduct','WATER','arcade/render/viaduct')]:
     subprocess.run([str(js), 'src/'+entry+'.ts','--bundle','--global-name='+namespace,
@@ -18,6 +19,30 @@ with sync_playwright() as pw:
  p.add_script_tag(path='.sim/sfx.js')
  p.add_script_tag(path='.sim/viaduct.js')
  p.add_script_tag(path='.sim/sky.js')
+ p.add_script_tag(path='.sim/street.js')
+ print(p.evaluate("""()=>{
+   const c=DEPTH.layer(200,200),view=new DEPTH.Projection()
+   const actor={x:3.1,z:22.2},x=view.sx(actor.x,actor.z),y=view.sy(actor.x,actor.z)
+   const p={w:32,h:66,top:-66,left:-16,pixels:new Uint32Array(32*66).fill(0xffffffff)}
+   const probe=paint=>{
+     c.save()
+     c.clearRect(0,0,200,200)
+     c.translate(100-x,100-y)
+     paint()
+     c.restore()
+     const a=new Uint32Array(c.getImageData(0,0,200,200).data.buffer)
+     let count=0
+     for(let i=0;i<a.length;i++)if(a[i]){
+       const q=view.unproject(x+i%200-99.5,y+Math.floor(i/200)-99.5)
+       if(q.x>2.7)throw Error('reflection escaped onto the grass')
+       count++
+     }
+     if(count<12)throw Error('dry origin suppressed a wet receiver')
+     return count
+   }
+   return {unoccupiedStreet:probe(()=>STREET.reflection(c,actor.x,actor.z,3,4,'#ffab43',1,10)),
+           fromVerge:probe(()=>STREET.wetPortrait(c,p,actor,4,0))}
+ }"""))
  p.add_script_tag(path='.sim/rain.js')
  print(p.evaluate("""()=>{
    const sky=new SKY.NightSky(240,276),rain=new RAIN.PlatformRain(240,518,286)

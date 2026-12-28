@@ -1,5 +1,6 @@
+import {workshop,track,porch} from '../world/Ground'
 import {inside,rooms,stairs} from '../world/Levels'
-import {BLOCKS,PLATFORM,RAIL_Z,ROADS,WORLD,hasLineOfSight} from '../world/MapData'
+import {BLOCKS,PLATFORM,ROADS,WORLD,hasLineOfSight} from '../world/MapData'
 import {SurfaceMap,type Rect} from '../engine/world'
 import {sheets} from './models'
 import type {Point} from '../core/Pursuit'
@@ -18,8 +19,7 @@ export const surfaces={
 } as const
 export type Material=keyof typeof surfaces
 export const reflective=(m:Material)=>surfaces[m].glint>0
-export const workshop={x0:-21,x1:-11,z0:3.6,z1:11}
-export const track={x0:WORLD.min,x1:WORLD.max,z0:RAIL_Z-21/16,z1:RAIL_Z+21/16}
+export {workshop,track}
 export const roofs=sheets.filter(b=>b.roof)
 export function sheltered(p:Point){return roofs.some(b=>inside(b,p.x,p.z))}
 
@@ -31,6 +31,7 @@ for(const road of ROADS)paint(road,road.kind)
 paint(track,'metal')
 paint(PLATFORM,'wood')
 paint(workshop,'concrete')
+paint(porch,'concrete')
 paint({x0:-90,x1:90,z0:WORLD.south,z1:100},'water')
 for(const r of rooms)ground.paint(r,r.level<0?'metal':'wood')
 for(const a of stairs)ground.paint(a,a.room.level<0?'concrete':'wood')

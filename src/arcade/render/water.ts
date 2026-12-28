@@ -12,26 +12,21 @@ const drop=-12*waterLevel
 const edge=WORLD.south
 const pad=3
 
-// Periodic value noise. Long swells, broken crests and a slow
-// cloud layer share one small, seamless lattice. No random draws per frame.
-function makeWaves(){
-  const random=dice(3701),grid=new Int8Array(65536),map=new Int8Array(65536)
-  for(let i=0;i<grid.length;i++)grid[i]=random(255)-127
-  const noise=(x:number,y:number,w:number,h:number)=>{
-    const i=x/w|0,j=y/h|0,u=x/w-i,v=y/h-j
-    const a=i+256*j,b=(i+1)%(256/w),c=256*((j+1)%(256/h))
-    return (grid[a]*(1-u)+grid[b+256*j]*u)*(1-v)+(grid[i+c]*(1-u)+grid[b+c]*u)*v
+// A calm field with isolated, tapered wavelets. Only the wavelets bend
+// the mirror. The blue between them is one flat ink at every camera angle.
+function wavelets(){
+  const roll=dice(3701),tile=new Int8Array(256*256)
+  for(let i=0;i<260;i++){
+    const x=roll(256),z=roll(256),w=3+roll(9),sign=roll(2)?1:-1
+    for(let j=0;j<w;j++){
+      const k=Math.min(1,(1+Math.min(j,w-j-1))*.47)
+      tile[index(x+j,z)]=sign*110*k
+      if(j>1&&j<w-1)tile[index(x+j,z+1)]=sign*48*k
+    }
   }
-  clouds=new Int8Array(65536)
-  for(let v=0;v<256;v++)for(let u=0;u<256;u++){
-    map[u+256*v]=noise(u,v,32,8)*.42+noise(u,v,16,2)*.36+noise(u,v,8,1)*.22
-    // Stationary sky at half map density, also periodic across X/Z zero.
-    const x=(u+64)&255,z=(v+192)&255
-    clouds[u+256*v]=noise(x,z,64,16)*.42+noise(x,z,32,4)*.36+noise(x,z,16,2)*.22
-  }
-  return map
+  return tile
 }
-let waves:Int8Array,clouds:Int8Array
+let ripples:Int8Array
 const index=(x:number,y:number)=>(x&255)+((y&255)<<8)
 
 const mirrors=new WeakMap<Stack,{angle:number;views:Map<string,Picture>}>()
@@ -63,11 +58,7 @@ export function bankDepth(u:number,v:number){
   return v-2*above/xx
 }
 
-const inks=[
-  [tint(9,20,41),tint(13,26,48),tint(17,34,57),tint(22,44,66),tint(34,57,77)],
-  [tint(13,24,49),tint(18,32,60),tint(24,40,72),tint(33,49,83),tint(44,62,96)]
-]
-const quayInks=[tint(8,14,31),tint(11,18,37),tint(14,22,43),tint(17,26,48),tint(21,31,52)]
+const clearWater=tint(16,34,63),quayInk=tint(13,24,42)
 // The scratch mirror has no translucent pixels. Reserve one alpha value
 // for actual luminous faces. A bright plank or a foam crest cannot emit.
 const emitted=254,portrait=253
@@ -98,7 +89,7 @@ export class Canal{
     this.end=xx<0?Math.min(h,Math.ceil(dy+cut/xx)):h
     this.active=this.first<this.end&&(xx!==0||cut<=0)
     if(!this.active)return
-    if(!waves)waves=makeWaves()
+    if(!ripples)ripples=wavelets()
     if(!this.image||w!==this.image.width||h!==this.image.height){
       this.ctx=this.create(w,h)
       this.image=this.ctx.createImageData(w,h)
@@ -178,10 +169,9 @@ export class Canal{
     const {xx,xz,yx,yz}=basis,{width:w}=this.image,stride=w+2*pad
     const dst=this.pixels,mirror=this.mirror,t=this.time
     const stepX=yz*.08,stepZ=-yx*.08,lip=(bankLimit()-edge)*16
-    // Each wave field drifts on one axis. Interpolate its two phases
-    // instead of fetching four neighbours per field per screen pixel.
-    const wind=drift(t),along=wind*4.5,cross=t*2.2+wind*.32
+    const wind=drift(t),along=wind*3.5,cross=t*1.9
     const dx0=Math.floor(along),dz0=Math.floor(cross),tx=along-dx0,tz=cross-dz0
+    const tile=ripples
     this.bulbs.length=0
     for(let j=this.first;j<this.end;j++){
       const v=j+.5-this.oy-drop
@@ -190,19 +180,12 @@ export class Canal{
       for(let i=0;i<w;i++,x+=stepX,z+=stepZ){
         const n=i+w*j
         if(z<lip){dst[n]=0;continue}
-        // Both trains of waves travel in world X/Z. Their broken edges
-        // follow the quay through a turn. No noise indexed by screen row.
         const a=Math.floor(x),b=Math.floor(z)
-        const waveX=Math.floor(x*.59)+dx0,waveZ=Math.floor(z*.68)
-        const q=Math.floor(z*1.52)-dz0
-        const swell=waves[index(waveX,waveZ)]*(1-tx)+waves[index(waveX+1,waveZ)]*tx
-        const chop=waves[index(a+91,q)]*(1-tz)+waves[index(a+91,q-1)]*tz
-        const sky=clouds[index(a>>1,b>>1)]
-        const crest=chop+swell*.48
-        const mass=sky+swell*.51+chop*.18
-        const tone=mass<-35?0:mass<-9?1:mass<17?2:mass<43?3:4
-        const open=z+swell*.38+sky*.21>62?1:0
-        let color=inks[open][tone]
+        const u=a+dx0,q=b-dz0
+        const swell=tile[index(u,b)]*(1-tx)+tile[index(u+1,b)]*tx
+        const chop=tile[index(a+91,q)]*(1-tz)+tile[index(a+91,q-1)]*tz
+        const crest=chop+swell*.6
+        let color=clearWater
         // Suppress displacement at contact. Slopes bend the sampled ray,
         // never the boundary of the water or the position of a real object.
         const center=(j+pad)*stride+i+pad
@@ -222,24 +205,23 @@ export class Canal{
           if(wall&&wx>=0&&wx<1280){
             const wy=Math.floor((1-bank/drop)*16.999),brick=wall[wy*1280+wx]
             color=tint((brick&255)*.44+4,(brick>>8&255)*.47+7,(brick>>16&255)*.5+11)
-          }else color=quayInks[tone]
+          }else color=quayInk
           path=bank
         }else if(col){
           const r=col&255,g=col>>8&255,b=col>>16&255
           hot=(col>>>24)===emitted
           path=Math.min(126,Math.max(0,distance))
-          const deep=(col>>>24)===portrait?.68:path>32?.51:path>16?.58:.65
+          const deep=(col>>>24)===portrait?.69:path>32?.52:path>16?.60:.66
           const k=(hot?.88:deep)*(crest>55?.78:crest< -52?.9:1)
           color=tint(r*k+(color&255)*.28,g*k+(color>>8&255)*.37,b*k+(color>>16&255)*.47)
         }
         this.crests[n]=crest>0?crest:0
         this.travel[n]=path+(hot?128:0)
         if(hot)this.bulbs.push(n)
-        else if(crest>46){
-          const light=(crest>77?86:crest>60?46:20)*(col&&!wallHit?.48:1)
+        else if(crest>60){
+          const light=(crest>99?38:crest>78?21:10)*(col&&!wallHit?.45:1)
           color=tint((color&255)+light*.68,(color>>8&255)+light,(color>>16&255)+light*1.13)
         }
-        if(z<1.2&&swell>3)color=tint(62,103,127)
         dst[n]=color
       }
     }

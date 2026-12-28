@@ -1,3 +1,4 @@
+import {actionSlots,talentIcons,type Present} from './actions'
 import {avatar,puppet,texture,oval,pool} from './render'
 import {perks,bosses,runners,Run,stops,canPlay} from './game'
 import {talents,traits} from '../core/Quick'
@@ -7,6 +8,18 @@ export type Mode='civilian'|'custodian'|'express'|'challenge'
 export const $=(id:string)=>document.getElementById(id)!
 export const ui=$('ui'),overlay=$('overlay')
 const symbols:Record<string,string>={
+  dash:'M1 4H8V2H13V7H15V10H16V13H6V11H4V9H6V6H1ZM1 7H5V8H1ZM0 10H3V11H0ZM8 4V5H11V4ZM7 14H16V15H7Z',
+  compass:'M1 7H3V6H5V5H7V4H9V3H11V2H13V1H15V5H14V8H13V11H12V14H11V16H9V13H8V10H6V9H3V8H1ZM7 7H10V10H11V7H12V5H11V6H7Z',
+  stop:'M3 2H13V3H14V13H13V14H3V13H2V3H3Z',
+  wrench:'M10 1H13V2H12V3H11V4H10V6H12V5H13V4H14V3H15V7H14V9H10V8H9V10H8V11H7V12H6V13H5V15H2V14H1V11H3V10H4V9H5V8H6V7H7V3H8V2H10ZM3 12V13H4V12Z',
+  check:'M1 7H4V9H6V8H7V7H8V6H9V5H10V4H11V3H12V2H15V5H14V6H13V7H12V8H11V9H10V10H9V11H8V12H7V13H4V12H3V11H2V10H1Z',
+  switch:'M2 11H6V9H7V7H8V5H7V2H8V1H13V2H14V6H13V7H10V9H9V11H14V12H15V15H1V12H2Z',
+  cross:'M6 1H10V6H15V10H10V15H6V10H1V6H6Z',
+  page:'M2 1H11V3H13V5H14V15H2ZM4 4V6H9V4ZM4 8V9H12V8ZM4 11V12H10V11Z',
+  door:'M2 15V1H14V15H12V3H9V15ZM6 8V10H8V8Z',
+  blade:'M12 1H15V5H14V6H13V7H12V8H11V9H10V10H9V11H8V12H10V14H8V13H6V12H5V13H4V15H1V12H3V11H4V10H3V8H2V6H4V7H5V8H6V7H7V6H8V5H9V4H10V3H11V2H12Z',
+  signal:'M1 5H3V11H1ZM3 3H5V5H3ZM3 11H5V13H3ZM6 6H10V10H6ZM13 5H15V11H13ZM11 3H13V5H11ZM11 11H13V13H11Z',
+  fast:'M1 3H3V5H5V7H7V9H5V11H3V13H1ZM8 3H10V5H12V7H14V9H12V11H10V13H8Z',
   lock:'M4 6V3H5V1H11V3H12V6H14V15H2V6ZM6 6H10V3H6ZM7 9V12H9V9Z',
   turnLeft:'M1 6L7 1V4H10V6H7V11ZM10 4H13V6H15V12H13V14H6V12H12V10H13V7H12V6H10Z',
   turnRight:'M15 6L9 1V4H6V6H9V11ZM6 4H3V6H1V12H3V14H10V12H4V10H3V7H4V6H6Z',
@@ -122,7 +135,7 @@ export function pickPerk(s:Run,choose:(i:number)=>void){
 }
 export function instructions(mode:Mode){
   const help={
-    civilian:['四人修好任意四处电箱，拉闸后靠近出口。逃出三人即胜，两人平局。','左手拖动摇杆，或点带路跟随光点。到达后点维修，指针入黄区再点校验。','救援可派队友救人，走近也能亲自救。遇险可翻矮墙、藏柜子或投响片。','WASD 移动 · E 互动 · C 带路 · X 天赋 · Q 响片 · R 救援 · V 翻墙'],
+    civilian:['四人修好任意四处电箱，拉闸后靠近出口。逃出三人即胜，两人平局。','左手拖摇杆，按住疾跑键加速，松开恢复步行。点带路跟随光点。靠近目标时会出现操作键，点维修后等指针入黄区再点校验。','救援可派队友救人，走近也能亲自救。遇险可翻矮墙、藏柜子。在草地捡石子，面朝目标扔出，最远 9 米。撞墙会反弹，撞击声可引开监护者。','WASD 移动 · 按住 Shift 疾跑 · E 互动 · C 带路 · X 天赋 · Q 捡石 / 投石 · R 救援 · V 翻墙'],
     custodian:['阻止四人修电箱逃出车站。最多一人撤离即胜，两人平局。','拖摇杆追人，靠近后攻击两次。点带走，再送到红桩点拘束。','巡逻可沿红点寻路，点名预警后标记移动中的人。封锁会中断附近一台电箱的维修。','WASD 移动 · E 攻击或互动 · C 巡逻 · Q 点名 · R 封锁'],
     challenge:['每关连续击退两名监护者，中途选一项能力。自动奔跑和射击，点按跳跃，空中可连跳。','每周目三关，二周目首领强化。前五关各解锁一位逃生者，全部通关开放 1V4 和无尽模式。','空格 跳跃 · X 绝技'],
     express:['自动奔跑和射击。点屏幕跳过地面攻击，再点一次可在空中连跳。','卷宗和巡线机要贴地躲过。收集车票能加快技能冷却，放技能时短暂无敌。','无限轮战，每击退一位首领就能选一次补给。','空格 跳跃 · X 绝技'],
@@ -130,15 +143,45 @@ export function instructions(mode:Mode){
   if(mode==='civilian'||mode==='custodian')help[mode].push('点右上角旋转箭头，或用 [ ] 键转动镜头。摇杆始终按屏幕方向移动。')
   return help[mode].map((p,i)=>`<p class="detail">${i===3?'<strong>'+p+'</strong>':p}</p>`).join('')
 }
+const pebble=`<svg aria-hidden="true" viewBox="0 0 20 14">
+  <path fill="#0c1737" d="M1 6h2V4h2V2h3V1h7v2h2v2h2v7h-3v2H4v-2H1Z"/>
+  <path fill="#829bbb" d="M3 7h2V5h2V3h7v2h2v2h1v4h-3v1H5v-2H3Z"/>
+  <path fill="#4d648a" d="M8 9h5V7h3v3h-2v2H8Z"/>
+  <path fill="#fff6cb" d="M5 5h2V3h6v2H9v2H5ZM3 7h2v2H3Z"/>
+</svg>`
+function keycap(id:string,kind:string){
+  return `<button class="keycap ${kind}" id="${id}" hidden><i aria-hidden="true"></i><span id="${id}Label"></span></button>`
+}
+// Preserve the button and its pointer target while status text changes.
+const present:Present=(id,name,glyph,show,cd=0,locked=false)=>{
+  const el=$(id) as HTMLButtonElement
+  if(el.hidden===show){
+    el.hidden=!show
+    if(id==='two')$('toast').classList.toggle('assisting',show&&el.classList.contains('assist'))
+  }
+  const disabled=!show||locked||cd>0
+  if(el.disabled!==disabled)el.disabled=disabled
+  if(el.dataset.icon!==glyph){
+    el.dataset.icon=glyph
+    el.firstElementChild!.innerHTML=glyph==='pebble'?pebble:icon(glyph)
+  }
+  text(id+'Label',cd>0?name+' '+Math.ceil(cd):name)
+}
 export function chaseView(s:Station){
-  const group=btn('route',s.guard?'巡逻':'带路')+(s.guard?btn('one','点名')+btn('two','封锁'):btn('one','响片')+btn('two','救援'))
+  const group=(s.guard?keycap('route','route'):keycap('sprint','dashKey'))+keycap('act','mainKey')+
+    (s.guard?keycap('one','scan')+keycap('two','seal'):
+      keycap('one','stone')+keycap('two','assist')+keycap('talent','skill'))
   ui.innerHTML=`<div class="hud"><div class="meters"><div id="stats">${icon('bolt')}<b id="boxes"></b><span id="timer"></span></div>
     <div id="team"></div></div><div class="row viewKeys">${small('turnLeft','向左转动镜头','turnLeft')}${small('turnRight','向右转动镜头','turnRight')}${small('pause','暂停','pause')}</div></div>
     <canvas width="160" height="116" id="radar" aria-label="车站雷达"></canvas>
+    ${s.guard?'':keycap('route','route guideKey')}
     <div id="toast"><span id="message"></span></div>
     <div id="joystick" aria-hidden="true"><i id="knob"></i></div>
-    <div class="actionPad"><div class="row">${group}</div>
-    <div class="row">${s.guard?'':btn('talent',talents[s.pilot][0])}${btn('act',s.guard?'攻击':'互动','primary')}</div></div>`
+    <div class="actionPad ${s.guard?'hunter':''}">${group}</div>`
+  if(!s.guard){
+    $('sprint').setAttribute('aria-label','按住疾跑')
+    $('sprint').insertAdjacentHTML('beforeend','<b aria-hidden="true"><i id="stamina"></i></b>')
+  }
   for(const u of s.state.units.slice(0,4)){
     const el=document.createElement('span')
     el.appendChild(avatar(u.isLocal?s.pilot:u.charIndex))
@@ -147,29 +190,22 @@ export function chaseView(s:Station){
   }
 }
 const states={healthy:'正常',injured:'受伤',down:'倒地',restrained:'拘束',carried:'带走',escaped:'撤离',removed:'出局'}
-function cool(id:string,name:string,cd:number){
-  text(id,cd>0?name+' '+Math.ceil(cd):name)
-  ;($(id) as HTMLButtonElement).disabled=cd>0
-}
-export function stationHud(s:Station){
-  const m=s.me,v=s.state,time=Math.ceil(v.timeLeft)
+export function stationHud(s:Station,held=false){
+  const v=s.state,time=Math.ceil(v.timeLeft)
   text('boxes',v.tasksDone+'/4');text('timer',pad(Math.floor(time/60))+':'+pad(time%60))
   for(const u of v.units.slice(0,4)){
     text(u.id,u.action==='work'?'维修':u.state==='healthy'&&u.isLocal?'我':states[u.state])
     $(u.id).style.color=u.state==='healthy'||u.state==='escaped'?'#73ffd9':'#ff8891'
   }
   text('message',s.message)
-  const prompt=v.prompt
-  const act=s.gone?'快进':v.skillCheck?'校验':prompt?
-    prompt.startsWith('操作')?'维修':prompt.includes('封锁')?'封锁中':prompt.includes('柜')?m.hidden?'出来':s.guard?'搜柜':'躲藏':prompt.slice(0,2):
-    s.guard?'攻击':v.canVault?'翻墙':m.action==='work'?'维修中':'互动'
-  text('act',act)
-  text('route',v.trail?.following?'停止':s.guard?(m.carrying?'送往':s.target?.verb==='追击'?'追击':'巡逻'):'带路')
-  $('route').classList.toggle('active',!!v.trail?.following)
-  if(s.guard){
-    cool('one','点名',v.cd.scan);cool('two','封锁',v.cd.lock)
-  }else{
-    cool('talent',talents[s.pilot][0],s.engine.talentLeft);cool('one','响片',v.lureCd)
+  actionSlots(s,present)
+  if(!s.guard){
+    $('one').classList.toggle('loaded',v.stones.held)
+    const dash=$('sprint'),pressed=String(held&&!dash.hidden)
+    if(dash.getAttribute('aria-pressed')!==pressed)dash.setAttribute('aria-pressed',pressed)
+    const stamina=$('stamina'),width=Math.ceil(s.me.stamina*50)+'px'
+    if(stamina.style.width!==width)stamina.style.width=width
+    dash.classList.toggle('tired',s.me.stamina<.23)
   }
   s.map(($('radar') as HTMLCanvasElement).getContext('2d')!)
 }
@@ -177,7 +213,7 @@ export function runView(){
   ui.innerHTML=`<div class="hud"><div class="meters"><div id="hearts"></div><b id="points"></b></div>
     <div class="foe"><div id="foe"></div><div class="track"><div id="hp"></div></div></div>
     ${small('pause','暂停','pause')}</div><div id="hint"></div>
-    <div id="jumpPad" class="row">${btn('jump','跳跃','primary','boot')}${btn('power','绝技')}</div>`
+    <div id="jumpPad" class="row">${keycap('jump','mainKey')}${keycap('power','skill')}</div>`
 }
 export function runHud(s:Run){
   const hearts=$('hearts')
@@ -189,5 +225,6 @@ export function runHud(s:Run){
   text('foe',(s.elite?'强化 ':'')+s.info.name+' '+(s.stage+1)+(s.challenge?'/2':''))
   $('hp').style.width=s.bossHP/s.bossMax*100+'%'
   text('hint',s.challenge&&s.clock<4?s.info.tip:s.clock<3.2?(s.stage===0?'点按跳跃 · 空中再点一次连跳':s.info.tip):s.streak>=5?s.streak+' 连票！':'')
-  cool('power',s.pilot.skill,s.cooldown)
+  present('jump','跳跃','boot',true)
+  present('power',s.pilot.skill,talentIcons[s.hero],true,s.cooldown)
 }

@@ -16,6 +16,7 @@ export const traits=[
   ['押送','搬运时移速提高 25%，封锁距离 30 米'],
 ]
 export type Quick={runner:number;name:string;boss:number;bossName:string}
+export const lockRadius=(boss?:number)=>boss===5?30:12
 export const cordonRadius=(id:number)=>id===2?6:id===4?3.2:0
 export function cordon(id:number,sites:{x:number;z:number;lockedFor:number}[],p:{x:number;z:number}){
   const radius=cordonRadius(id)

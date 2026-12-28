@@ -8,7 +8,7 @@ export const input = {
   mx: 0, mz: 0,              // 摇杆向量（屏幕上方为 -z），长度 ≤ 1
   sprint: false,             // 按住奔跑
   interactQueued: false,     // 交互 / 攻击（按下一次即排队一次）
-  skill1Queued: false,       // 监护者：点名
+  skill1Queued: false,       // 逃生者捡石或投石，监护者点名
   skill2Queued: false,       // 监护者：封锁
   follow:false,route:false,ability:false, exchange:false, send:false,
   vault:false, skip:false,

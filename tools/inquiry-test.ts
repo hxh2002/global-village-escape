@@ -109,18 +109,16 @@ export function playInquiry(seed:number,actor:Investigator){
   }
   throw Error('chapter never concluded');
 }
-// A player who follows only the compass can lose the courier. Exercise
-// both old seeds, all four player roles, and require repeatable full wins.
-
-for(const [seed,actor] of [[7,3],[18,0],[5,2],[93,1],[1,0],[88,0]] as const){
+// Keep the old routes through map revisions, verify all four roles can
+// save the original, and exercise loss with and without a backup telegram.
+for(const [seed,actor,paper,sent,escaped] of [
+  [7,3,'lost',true,1],[18,0,'lost',false,3],[5,2,'safe',true,2],[93,1,'safe',true,3],
+  [1,0,'lost',false,1],[88,0,'safe',true,4],[3,2,'lost',false,3],[6,1,'safe',true,3],
+  [11,2,'safe',true,3],[24,3,'safe',true,4],
+] as const){
   const full=playInquiry(seed,actor);
   assert.equal(full.tasksDone,4);
-  if(seed===7){
-    assert.equal(full.inquiry?.paper,'lost');
-    assert.equal(full.inquiry?.sent,false);
-  }else{
-    assert.ok(full.inquiry?.sent&&full.inquiry.paper==='safe'&&full.stats.escaped>=3,'failed route '+seed);
-  }
+  assert.deepEqual([full.inquiry?.paper,full.inquiry?.sent,full.stats.escaped],[paper,sent,escaped],'route '+seed);
   assert.equal(full.stats.escaped+full.stats.removed,4);
   console.log('Night Shift · input-only route to extraction',seed,actor,full.inquiry?.paper,full.inquiry?.sent,full.stats);
 }

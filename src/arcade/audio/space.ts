@@ -43,7 +43,14 @@ export function stationEvent(s:MatchState,e:GameEvent,play:PlaySound,right:Proje
       else local('swing',u,15,3)
       break
     }
-    case 'clank':local(e.source==='locker'?'latch':'metal',e,e.source==='decoy'?34:e.source==='wall'?17:5);break
+    case 'stone':play(e.action==='picked'?'gravel':'dodge',{gain:.57,rate:1.23});break
+    case 'clank':
+      if(e.source==='stone'){
+        const power=e.strength??34,o=locate(ear,e,power,right)
+        if(o)play('stone',{...o,gain:(o.gain??1)*power/34,rate:power===25?1.24:power===16?.82:1,priority:3})
+        break
+      }
+      local(e.source==='locker'?'latch':'metal',e,e.source==='decoy'?34:e.source==='wall'?17:5);break
     case 'hideIn':if(ear.id===e.id)play('latch');break
     case 'lockerOpen':{
       const door=LOCKERS.find(p=>p.id===e.lockerId)

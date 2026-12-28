@@ -1,3 +1,4 @@
+import { stonePosition } from './Stones';
 /**
  * GameView.ts — 渲染层（只读 MatchState，不改变对局）
  *
@@ -54,6 +55,8 @@ export class GameView {
   private readonly meter?: FrameMeter;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  private stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.19),
+    new THREE.MeshStandardMaterial({color:0xabb8c3,roughness:.7,flatShading:true}),256);
   readonly camera: THREE.OrthographicCamera;
   private post: PostFX;
   private world: World;
@@ -158,6 +161,9 @@ export class GameView {
     const facades = Number(new URLSearchParams(location.search).get('facades'));
     this.world = buildWorld(facades===1 || facades===2 ? facades : 0);
     this.scene.add(this.world.root);
+    this.stones.material.userData.own=true;
+    this.stones.frustumCulled=false;
+    this.scene.add(this.stones);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);
     this.marks=new Waymarks(floor);this.scene.add(this.marks);
@@ -299,6 +305,7 @@ export class GameView {
     }
     for (const e of events) this.onEvent(e, st);
     this.syncUnits(dt, st);
+    this.syncStones(st);
     this.receipt.update(dt,st,this.units);
     this.marks.sync(st,this.settings?.flashes&&!this.reduced.matches?this.time:0);
     this.plume.visible=!!this.settings?.particles && this.focus.z < -4;
@@ -379,6 +386,32 @@ export class GameView {
       if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.h > h) h = s.h;
     }
     return h;
+  }
+
+  private stoneMatrix=new THREE.Matrix4();
+  private stoneColor=new THREE.Color();
+  private syncStones(st:MatchState){
+    const me=st.units.find(u=>u.isLocal);
+    const mesh=this.stones;
+    mesh.visible=me?.role==='civilian'&&this.mode==='play';
+    if(!me||!mesh.visible)return;
+    let i=0;
+    const add=(x:number,y:number,z:number,tone:number)=>{
+      mesh.setMatrixAt(i,this.stoneMatrix.makeScale(1.12,.68,.9).setPosition(x,y+.1,z));
+      mesh.setColorAt(i++,this.stoneColor.setHex(tone));
+    };
+    const {ground,nearby,flight,aim}=st.stones;
+    for(const p of ground){
+      if((p.x-me.x)**2+(p.z-me.z)**2>225)continue;
+      add(p.x,this.groundY(p.x,p.z),p.z,p===nearby?0x57ffbd:0xffffff);
+    }
+    if(flight){
+      const p=stonePosition(flight,st.time);
+      add(p.x,p.y,p.z,0xffec9f);
+    }else if(aim)add(aim.x,this.groundY(aim.x,aim.z),aim.z,0xffb32d);
+    mesh.count=i;
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
   }
 
   private syncUnits(dt: number, st: MatchState) {
@@ -815,10 +848,10 @@ export class GameView {
       }
       case 'clank': {
         if(!play) break;
-        const volume=this.vol(e.x,e.z,e.source==='decoy'?34:e.source==='wall'?17:5);
+        const volume=this.vol(e.x,e.z,e.strength??(e.source==='decoy'?34:e.source==='wall'?17:5));
         if(volume>0){
-          A?.footstep('metal',true,volume,this.pan(e.x,e.z));
-          if(e.source!=='locker')this.particles.emit('spark',e.x,this.groundY(e.x,e.z)+(e.source==='wall'?1:.2),e.z,6);
+          A?.footstep(e.source==='stone'?'gravel':'metal',true,volume,this.pan(e.x,e.z));
+          if(e.source!=='locker')this.particles.emit('spark',e.x,(e.height??this.groundY(e.x,e.z))+(e.source==='wall'?1:.2),e.z,6);
         }
         break;
       }

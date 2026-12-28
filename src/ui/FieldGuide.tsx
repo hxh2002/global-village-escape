@@ -114,7 +114,7 @@ export function FieldGuide({state:s,me,touch,hints,run,onRead}:Props){
   // Reserve a single feedback slot during pursuit. A command failure or
   // exposure takes precedence over chatter; discoveries remain in the book.
   const exposed=civ&&me.revealed>0&&!departed(me);
-  const feedback=s.scanWarning?'校长点名 · 停步避开　'+s.scanWarning.toFixed(1)+' 秒':exposed?'已被点名 · '+Math.ceil(me.revealed)+' 秒':danger!==null?'校长在'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方 · '+(s.canVault?'贴墙翻越':s.lureCd<=0?'可投响片':'绕过街角'):alert;
+  const feedback=s.scanWarning?'校长点名 · 停步避开　'+s.scanWarning.toFixed(1)+' 秒':exposed?'已被点名 · '+Math.ceil(me.revealed)+' 秒':danger!==null?'校长在'+bearings[(Math.round(danger*4/Math.PI)+8)%8]+'方 · '+(s.canVault?'贴墙翻越':s.stones.held?'可扔石子':s.stones.nearby?'可捡石子':'绕过街角'):alert;
   const check=s.skillCheck;
   const work=working&&workSteps[working];
   const step=work?work[Math.min(2,Math.floor(me.actionProgress*3))]:

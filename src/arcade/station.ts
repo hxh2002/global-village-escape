@@ -82,8 +82,11 @@ export class Station{
     if(!this.guard&&s.threat>.5)return '危险！附近有监护者'
     if(m.hidden)return '躲藏中 · 移动离开'
     if(m.action==='work')return '维修中 '+Math.floor(m.actionProgress*100)+'%'
+    if(m.action==='rescue')return '解救中 '+Math.floor(m.actionProgress*100)+'%'
+    if(m.action==='heal')return '治疗中 '+Math.floor(m.actionProgress*100)+'%'
     if(m.action==='lever')return '拉闸中 '+Math.floor(m.actionProgress*100)+'%'
     if(s.prompt)return s.prompt
+    if(!this.guard&&s.canVault)return '点翻墙越过矮墙'
     if(this.guard)return m.carrying?'送往红色拘束桩':this.target?.verb==='追击'?'靠近攻击 · 两次命中击倒':s.heard?'附近有动静！':'点巡逻沿红点走 · 点名找人'
     return s.trail?.following?'自动带路 · 移动取消':s.exits[0].powered?'前往出口，拉闸撤离':'点带路找电箱 · 停下点维修'
   }

@@ -5,12 +5,11 @@ import {range,departed} from '../../core/Pursuit'
 import {observer} from '../../core/Sight'
 import {bosses,runners} from '../game'
 import {footprint} from './receivers'
-import {wetPortrait} from './reflections'
+import {wetPortrait,nearStreet} from './reflections'
 import type {Pose} from '../models'
 import {puppet} from './puppets'
 import {texture} from '../../engine/render'
 import {elevation} from '../../world/Levels'
-import {exposedAt,reflective} from '../surface'
 import {type Ctx,viewport,rect,star,label,ink,gold,mint,white,oval} from './pixel'
 import {Landscape} from './landscape'
 import {at,Camera,sx,sy,basis} from './projection'
@@ -34,6 +33,7 @@ export class StationView{
   readonly camera=new Camera()
   private atmosphere=new Atmosphere()
   private gesture:{start:number;pose:'scan'|'lock'}|null=null
+  private hand:{pose:'scoop'|'throw';start:number}|null=null
   private pulse=0
   private ring:{x:number;z:number;r:number;age:number}|null=null
   private hasActed=false
@@ -49,6 +49,10 @@ export class StationView{
   event(e:GameEvent){
     const {me,state}=this.match
     this.scene.event(e,state)
+    if(e.type==='stone'){
+      this.hand={pose:e.action==='picked'?'scoop':'throw',start:state.time}
+      this.hasActed=true
+    }
     if(e.type==='scan'||e.type==='lock')this.gesture={pose:e.type,start:state.time}
     if(e.type==='scan')this.ring={x:e.x,z:e.z,r:e.r,age:0}
     if(e.type==='hit'&&e.id===me.id)this.pulse=.28
@@ -58,6 +62,7 @@ export class StationView{
     const key=this.scene.key(u),id=bad?this.match.boss:me?this.match.pilot:u.charIndex
     const walking=u.speedNow>.18,swing=this.scene.swing(u.id,t),carry=u.state==='carried'
     const gesture=bad&&this.gesture&&t-this.gesture.start<.55?this.gesture:null
+    const hand=me&&this.hand&&t-this.hand.start<.36?this.hand:null
     const action=u.action
     const pose:Pose=bad?(
       swing>0||action==='swing'?'swing':
@@ -66,7 +71,7 @@ export class StationView{
     ):carry?'carried':u.state==='down'?'down':u.state==='restrained'?'restrained':
       u.vault>0?'vault':action==='heal'||action==='rescue'?'heal':
       action==='work'||action==='lever'?'work':
-      walking?u.state==='injured'?'injured':action==='run'?'run':'walk':'idle'
+      hand?hand.pose:walking?u.state==='injured'?'injured':action==='run'?'run':'walk':'idle'
     // Keep gait phase through walk/run transitions. A step is tied to
     // travel speed, while one-shots follow the simulation's actual timer.
     const yaw=(me&&!this.hasActed&&!bad?0:u.rot)+(u.cornerLook??0)
@@ -81,6 +86,7 @@ export class StationView{
     m.stride+=dt*Math.min(19,u.speedNow*(bad?2.65:3.38))
     m.phase+=dt*(pose==='idle'?2.8:7)
     const frame=pose==='swing'?(1-swing)*3:pose==='vault'?u.vault*3:
+      hand&&pose===hand.pose?Math.min(3,(t-hand.start)*8.33):
       gesture&&pose===gesture.pose?Math.min(3,(t-gesture.start)*6):
       stride?m.stride:m.phase
     const attack=1-swing
@@ -100,14 +106,13 @@ export class StationView{
     }
     const z=sy(u.x,u.z)+12*elevation(u.x,u.z)
     if(!carry){
-      const m=exposedAt(u.x,u.z)
       const river=u.z>24&&this.scene.canal.active&&basis.xx>0
-      const wet=this.atmosphere.particles&&m&&m!=='water'&&reflective(m)
+      const wet=nearStreet(u,4.5)
       if(river||wet){
         // Same joints and heading, viewed from below the reflecting plane.
         const underside=puppet(id,bad,theta,frame,pose,false,1,true)
         if(river)this.scene.canal.figure(underside,u.x,u.z,elevation(u.x,u.z)*12+rise)
-        if(wet)wetPortrait(c,underside,u,t,rise,m)
+        if(wet)wetPortrait(c,underside,u,this.atmosphere.particles?t:0,rise)
       }
       shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }

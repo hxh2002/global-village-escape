@@ -109,6 +109,8 @@ export class Run {
   private fireIn=0
   private spawnIn=0
   private attack=0
+  private recentJumps=0
+  private lastAttack:Attack|null=null
   private shotCount=0
   private buffered=0
   private breakTime=0
@@ -139,6 +141,8 @@ export class Run {
     this.fireIn=.12
     this.spawnIn=this.elite?.52:.88
     this.attack=this.shotCount=this.clock=this.bossFlash=0
+    this.recentJumps=0
+    this.lastAttack=null
     this.invincible=this.cooldown=this.power=this.buffered=0
     this.armor=this.items.includes(5)
     this.loot=[{left:1.1,height:14},{left:1.34,height:14},{left:1.58,height:14}]
@@ -148,6 +152,7 @@ export class Run {
     if(this.jumps===this.jumpMax){ if(this.vy<0)this.buffered=.12;return }
     this.vy=this.jumps===0?235:204
     this.jumps++
+    this.recentJumps=Math.min(3,this.recentJumps+1)
     this.buffered=0
     this.sound('jump')
     this.fx(0,this.y+2,'#bdfff7')
@@ -182,7 +187,18 @@ export class Run {
   }
   private spawn(){
     const pattern=this.elite?enhanced[this.enemy]:this.info.pattern
-    const kind=pattern[this.attack++%pattern.length]
+    let kind=pattern[this.attack%pattern.length]
+    // Keep the tutorial and each boss's opening tells. Respond to the
+    // previous interval only. Once announced, an attack never changes.
+    if(this.stop!==0&&this.attack>=2){
+      const aerial=this.recentJumps>=2
+      const counter=pattern.filter(a=>(hit[a][0]>26)===aerial&&a!==this.lastAttack)
+      const chance=(this.elite?.33:.18)+(this.bossHP<this.bossMax*.35?.08:0)
+      if(counter.length&&this.random()<chance)kind=counter[Math.floor(this.random()*counter.length)]
+    }
+    this.recentJumps=0
+    this.attack++
+    this.lastAttack=kind
     const duration=travel-Math.min(this.difficulty,10)*.036
     this.sound('alert',kind)
     this.hazards.push({left:duration,kind,duration,passed:false})

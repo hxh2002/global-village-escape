@@ -6,7 +6,8 @@ import {type Stack,type Species,treeModel,distantSpruce,treeSeed,species} from '
 import {exposedAt,receivers} from '../surface'
 import {basis,worldAxes,at,plane} from './projection'
 import {type Ctx,rect,layer,oval} from './pixel'
-import {BLOCKS} from '../../world/MapData'
+import {gateFrame,GATE_HALF} from '../../world/MapData'
+import {gardenTrees} from '../../world/Ground'
 import {elevation} from '../../world/Levels'
 import type {Point} from '../../core/Pursuit'
 
@@ -18,14 +19,14 @@ function plant(x:number,z:number,kind:Species,size=.15,far=false){
 }
 // Keep trunks by existing walls or on the embankment.
 // Keep the approach to the gate, both stair openings and the track clear.
-for(const b of BLOCKS)if(b.kind==='house'&&b.seed){
+for(const b of gardenTrees){
   const kind:Species=b.seed%4===0?'maple':b.seed%4===1?'birch':'camphor'
-  plant(b.x0-.38,b.z1+.42,kind)
+  plant(b.x,b.z,kind)
 }
 for(const x of [-32,-23,-14,-9.4,8.55,19,24,35])
   plant(x,28.96,'willow',.141)
 const edge:Species[]=['spruce','birch','camphor','maple','spruce']
-for(let x=-39;x<40;x+=3)plant(x,-30-seedAt(x,-30)%5,edge[seedAt(x,3)%5])
+for(let x=-39;x<40;x+=3)if(Math.abs(x-gateFrame('exit_a').x)>GATE_HALF+1)plant(x,-30-seedAt(x,-30)%5,edge[seedAt(x,3)%5])
 for(let z=-25;z<=28;z+=4)for(const x of [-41,41])if(Math.abs(z)>3)
   plant(x,z,z>=18?'willow':edge[seedAt(x,z)%5])
 

@@ -7,8 +7,8 @@ import {drift,nightInk} from './climate'
 function cloud(width:number,height:number,seed:number,palette:string[]){
   const g=layer(width,height+7),rand=dice(seed)
   const ridge=new Uint8Array(width)
-  for(let j=0;j<12;j++){
-    const x=rand(width*.78)+width*.11,r=(7+rand(14))*width*.01
+  for(let j=0;j<9;j++){
+    const x=rand(width*.78)+width*.11,r=(14+rand(16))*width*.01
     const h=height*(.35+rand(65)*.01)*Math.sin(Math.PI*x/width)
     for(let i=0;i<width;i+=2){
       const d=(i-x)/r
@@ -25,14 +25,12 @@ function cloud(width:number,height:number,seed:number,palette:string[]){
     if(h>3)rect(g,i,top+1,2,Math.floor(h*.36),palette[1])
     if(h>1&&ridge[i-2]<=h+1)rect(g,i,top,2,1,palette[2])
   }
-  for(let j=0;j<width/6;j++){
+  for(let j=0;j<width/20;j++){
     const x=rand(width-12)&~1,h=ridge[x]
     if(h>3)rect(g,x,height-rand(h-2)-1,6+rand(14),1,palette[1])
   }
   rect(g,5,height-1,width*.74,1,palette[1])
   rect(g,8,height,width*.34,1,palette[2])
-  rect(g,width*.52,height+2,width*.43,1,palette[1])
-  rect(g,width*.61,height+3,width*.13,1,palette[2])
   return g.canvas
 }
 
@@ -89,17 +87,17 @@ export class NightSky{
     this.disk=lunarDisk(r)
     const rand=dice(333)
     const band=(list:Bank[],y:number,size:number,rate:number,col:string[])=>{
-      const count=Math.ceil((w+140)/114)
+      const count=Math.max(2,Math.ceil((w+288)/246))
       for(let j=0;j<count;j++){
-        const width=64+rand(66),height=Math.max(4,Math.round((.58+rand(52)*.01)*size))
-        list.push({img:cloud(width,height,rand(100000),col),x:(w+140)*j/count-70+rand(42),
-          y:Math.round(y*h-height+rand(size*.72)),rate:rate+rand(9)*.1})
+        const width=174+rand(106),height=Math.max(8,Math.round((.75+rand(36)*.01)*size))
+        list.push({img:cloud(width,height,rand(100000),col),x:(w+288)*j/count-144+rand(64),
+          y:Math.round(y*h-height+rand(size*.32)),rate:rate+rand(9)*.1})
       }
     }
-    band(this.far,.34,18,1.9,['#1d316d','#263f81','#354e92'])
-    band(this.far,.58,32,2.6,['#434683','#58529a','#8b77b3'])
-    band(this.far,.76,32,3.7,['#a95d8f','#bd709f','#ffa39b'])
-    band(this.near,.706,10,6.1,['#965b91','#b86a92','#ffb19b'])
+    band(this.far,.37,30,1.25,['#1d316d','#263f81','#354e92'])
+    band(this.far,.59,46,1.8,['#434683','#58529a','#8b77b3'])
+    band(this.far,.78,42,2.6,['#a95d8f','#bd709f','#ffa39b'])
+    band(this.near,.754,16,3.4,['#965b91','#b86a92','#ffb19b'])
     const ridge=layer(w,h)
     if(w<h){
       for(let j=0;j<2;j++)for(let i=0;i<w;i++){
@@ -135,19 +133,23 @@ export class NightSky{
     }
     const drawBanks=(list:Bank[])=>{
       for(const b of list){
-        const offset=travel*b.rate+scroll*b.rate*.004,period=w+140
-        const x=(b.x+140-offset%period+period)%period-140
+        const offset=travel*b.rate+scroll*b.rate*.004,period=w+288
+        const x=(b.x+288-offset%period+period)%period-288
         if(x+b.img.width<0)continue
         c.drawImage(b.img,Math.round(x*2)*.5,b.y)
       }
     }
+    c.globalAlpha=.68
     drawBanks(this.far)
+    c.globalAlpha=1
     const compact=w>1.45*h
     const x=w*(compact?.81:.665)+Math.cos(t*.022)*4
     const y=h*(compact?.58:.671)-Math.sin(t*.036)*Math.min(h*.036,9)
     const radius=this.disk.width*.5
     c.drawImage(this.disk,Math.round((x-radius)*2)*.5,Math.round((y-radius)*2)*.5)
+    c.globalAlpha=.18
     drawBanks(this.near)
+    c.globalAlpha=1
     paint(c,this.ridge,0,0)
     if(w<h){
       c.globalAlpha=t%2.8<.42?1:.45

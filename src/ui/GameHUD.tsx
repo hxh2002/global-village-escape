@@ -1,3 +1,4 @@
+import { stoneLabel } from '../core/Stones';
 /**
  * GameHUD.tsx — 对局内 HUD（DOM 覆盖层）
  * 父组件每秒刷新约 20 次，校验和输入即时刷新：所有子块都只接收原始值并用 memo 隔离；
@@ -331,7 +332,7 @@ function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
         label={sendPossible(c,me,s.tasks[0])?'发报':c.dispatch?'取消发报':c.holder===me.id?'去发报':'请队友发报'} fire={()=>input.send=true}/>}
       {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):c.call?'取消召集':'召集'+partner.name} fire={()=>input.exchange=true}/>}
       {c&&mobile(me)&&<Command hotkey="X" label={crew[c.actor].skill+(c.effect>0?' '+Math.ceil(c.effect)+'s':c.checks?' ×'+c.checks:c.skillCd>0?' '+Math.ceil(c.skillCd)+'s':'')} fire={()=>input.ability=true} disabled={c.skillCd>0}/>}
-      {available&&<Command hotkey="Q" label={s.lureCd>0?'响片 '+Math.ceil(s.lureCd)+'s':'投响片'} disabled={s.lureCd>0} fire={()=>input.skill1Queued=true}/>}
+      {available&&<Command hotkey="Q" label={stoneLabel(s.stones)} disabled={!!s.stones.flight} fire={()=>input.skill1Queued=true}/>}
       {s.canVault&&<Command hotkey="V" label="翻越" fire={()=>input.vault=true}/>}
       {helping&&<Command hotkey="R" label={help} fire={()=>input.skill2Queued=true}/>}
     </div>}

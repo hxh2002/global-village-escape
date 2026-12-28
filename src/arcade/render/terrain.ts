@@ -1,5 +1,6 @@
 import {clipReceiver,tint,texture,type Stage} from '../../engine/render'
-import {PLATFORM,RAIL_Z,ROADS} from '../../world/MapData'
+import {porch} from '../../world/Ground'
+import {PLATFORM,RAIL_Z,ROADS,gateFrame} from '../../world/MapData'
 import {elevation,rooms,stairs,type Rect} from '../../world/Levels'
 import {projectionLength} from '../../world/WindowLight'
 import {basement} from './stairwell'
@@ -87,9 +88,11 @@ function ground(){
       }
     }
   }
+  // Draw the edging beneath every surface. Keep junctions open where
+  // a footpath meets a street, including partial-width T junctions.
+  for(const b of ROADS)rect(c,b.x0*16-4,b.z0*16-4,(b.x1-b.x0)*16+8,(b.z1-b.z0)*16+8,'#112341')
   for(const b of ROADS){
     const x=b.x0*16,y=b.z0*16,w=(b.x1-b.x0)*16,h=(b.z1-b.z0)*16
-    rect(c,x-4,y-4,w+8,h+8,'#112341')
     rect(c,x,y,w,h,b.kind==='gravel'?'#38394f':'#293b64')
     if(b.kind==='gravel'){
       for(let j=0;j<w*h/11;j++){
@@ -102,6 +105,8 @@ function ground(){
       const vertical=w<h
       for(const m of [0,1]){
         const u=x+(vertical?m*w-2:a),v=y+(vertical?a:m*h-2)
+        const px=(u+(vertical?2:5))/16,pz=(v+(vertical?5:2))/16
+        if(ROADS.some(r=>r!==b&&px>=r.x0-.09&&px<=r.x1+.09&&pz>=r.z0-.09&&pz<=r.z1+.09))continue
         rect(c,u,v,vertical?4:10,vertical?10:4,'#68729b')
         rect(c,u,v,vertical?1:10,vertical?10:1,'#9facc9')
       }
@@ -128,6 +133,17 @@ function ground(){
       rect(c,x,459*i,6,3,'#fbb551')
     }
   }
+  // A plank crossing connects the freight lane to the perimeter gate.
+  const gate=gateFrame('exit_a')
+  for(let i=-3;i<=3;i++){
+    const x=gate.x*16+i*6-3
+    for(const off of [-19,-6,9]){
+      rect(c,x,RAIL_Z*16+off,5,10,i%2?'#7c5963':'#685366')
+      rect(c,x+1,RAIL_Z*16+off,1,1,'#ffc678')
+    }
+  }
+  for(let x=porch.x0*16;x<porch.x1*16;x+=12)for(let z=porch.z0*16;z<porch.z1*16;z+=8)
+    rect(c,x,z,Math.min(11,porch.x1*16-x),Math.min(7,porch.z1*16-z),'#393751')
   for(let i=0;i<1700;i++){
     const x=rand(784)*.1-39,z=rand(514)*.1-23
     if(!acceptsPatch('grass',x,z,.74))continue
