@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {runners,bosses} from '../src/arcade/game'
-import {model,type Pose} from '../src/arcade/actors'
-import {puppet} from '../src/arcade/puppets'
+import type {Pose} from '../src/arcade/actors'
+import {cycleFor,phasesFor,puppet} from '../src/arcade/puppets'
+import {density,poseSlices} from '../src/arcade/slices'
 import {texture,glow} from '../src/arcade/stack'
 import {traits,talents} from '../src/core/Quick'
 import type {BoneLine} from '../src/arcade/joint'
@@ -20,8 +21,9 @@ light.position.set(-.4,1,.72);rim.position.set(.66,.48,-1)
 const grid=new T.GridHelper(128,32,0x6598b9,0x416686)
 grid.position.y=-.65
 scene.add(grid,light,rim,new T.HemisphereLight(0xdfeaff,0xbc8eea,1.7))
-const cube=new T.BoxGeometry(.99,.99,.99),normal=new T.MeshLambertMaterial(),emission=new T.MeshBasicMaterial()
-const solid=new T.InstancedMesh(cube,normal,30000),hot=new T.InstancedMesh(cube,emission,4000)
+const size=.99/density
+const cube=new T.BoxGeometry(size,size,size),normal=new T.MeshLambertMaterial(),emission=new T.MeshBasicMaterial()
+const solid=new T.InstancedMesh(cube,normal,70000),hot=new T.InstancedMesh(cube,emission,6000)
 solid.frustumCulled=hot.frustumCulled=false
 const lines=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffcc65,depthTest:false,transparent:true,depthWrite:false}))
 const pivots=new T.Points(lines.geometry,new T.PointsMaterial({color:0x8ffff2,size:5,depthTest:false,transparent:true,depthWrite:false,sizeAttenuation:false}))
@@ -37,21 +39,38 @@ function draw(){
   renderer.render(scene,camera)
   // Projection uses the same facing and sprite cache as the in-game gallery.
   const p=puppet(id,guard,-orbit.getAzimuthalAngle(),frame,pose.value as Pose,true)
-  live.clearRect(0,0,110,90)
-  live.drawImage(texture(p),55+p.left,80+p.top)
+  live.clearRect(0,0,220,180)
+  live.drawImage(texture(p),110+p.left,160+p.top)
 }
 function update(){
   const bones:BoneLine[]=[]
-  const stack=model(id,guard,pose.value as Pose,frame,bones)
-  const [x,y,z,w,h,d]=stack.limits()
-  const cut=y+Math.ceil((h-y)*Number(slice.value)/100)
+  const action=pose.value as Pose
+  const {pieces,foot}=poseSlices(id,guard,action,frame,bones)
+  // Keep cube centres AND cube axes in the joint's basis. Only the inspection
+  // plane uses world-space layers, so turning never rebuilds the face.
+  let top=0
+  for(const {joint,shell,a,v,u} of pieces)for(const {data} of shell.surfaces)
+    for(let i=0;i<data.length;i+=3)
+      top=Math.max(top,(joint.origin[1]-foot)*density+a[1]*data[i]+v[1]*data[i+1]+u[1]*data[i+2])
+  const layers=Math.floor(top)+1,cut=Math.ceil(layers*Number(slice.value)/100)
   const m=new T.Matrix4(),color=new T.Color()
   solid.count=hot.count=0
-  for(const p of stack.cells){
-    if(p.y>=cut)continue
-    const mesh=p.col&glow?hot:solid
-    mesh.setMatrixAt(mesh.count,m.makeTranslation(p.x,p.y,p.z))
-    mesh.setColorAt(mesh.count++,color.setHex(p.col&0xffffff))
+  for(const {joint,shell,a,v,u} of pieces){
+    m.makeBasis(new T.Vector3(...a),new T.Vector3(...v),new T.Vector3(...u))
+    const [x,y,z]=joint.origin
+    for(const {data,col} of shell.surfaces){
+      const mesh=col&glow?hot:solid
+      color.setHex(col&0xffffff)
+      for(let i=0;i<data.length;i+=3){
+        const l=data[i],j=data[i+1],k=data[i+2]
+        const height=(y-foot)*density+a[1]*l+v[1]*j+u[1]*k
+        if(height>=cut)continue
+        if(mesh.count>=mesh.instanceMatrix.count)throw Error('Preview instance capacity exceeded')
+        m.setPosition(x+(a[0]*l+v[0]*j+u[0]*k)/density,height/density,z+(a[2]*l+v[2]*j+u[2]*k)/density)
+        mesh.setMatrixAt(mesh.count,m)
+        mesh.setColorAt(mesh.count++,color)
+      }
+    }
   }
   for(const mesh of [solid,hot]){
     mesh.instanceMatrix.needsUpdate=true
@@ -61,10 +80,10 @@ function update(){
     mesh.material.needsUpdate=true
   }
   lines.geometry.dispose()
-  lines.geometry=pivots.geometry=new T.BufferGeometry().setFromPoints(bones.flat().map(p=>new T.Vector3(...p)))
+  lines.geometry=pivots.geometry=new T.BufferGeometry().setFromPoints(bones.flat().map(([x,y,z])=>new T.Vector3(x,y-foot,z)))
   lines.visible=pivots.visible=skeleton
-  $('count').textContent=(solid.count+hot.count).toLocaleString('zh-CN')+' 个表面体素 · '+[w-x,h-y,d-z].join(' × ')+' · 第 '+(frame+1)+' 帧'
-  $('sliceLabel').textContent=(cut-y)+' / '+(h-y)+' 层'
+  $('count').textContent=(solid.count+hot.count).toLocaleString('zh-CN')+' 个表面体素 · 第 '+(Math.round(frame*phasesFor(action))+1)+' 帧'
+  $('sliceLabel').textContent=cut+' / '+layers+' 层'
   draw()
 }
 function angle(x:number,y:number,z:number){
@@ -89,7 +108,8 @@ function select(){
   slice.value='100';frame=0;update();angle(-.57,.32,1)
 }
 function next(){
-  frame=(frame+1)%(['run','walk','injured'].includes(pose.value)?8:4)
+  const action=pose.value as Pose,phases=phasesFor(action)
+  frame=(Math.round(frame*phases)+1)%(cycleFor(action)*phases)/phases
   update()
 }
 for(const [n,p] of [...runners,...bosses].entries())actor.add(new Option((n<6?'逃生者':'监护者')+'  /  '+p.name,String(n)))
@@ -117,4 +137,4 @@ new ResizeObserver(()=>{
   camera.updateProjectionMatrix()
   renderer.setSize(width,height,false);draw()
 }).observe(canvas)
-setInterval(()=>{if(playing&&!document.hidden)next()},105)
+setInterval(()=>{if(playing&&!document.hidden)next()},35)

@@ -2,15 +2,16 @@ import {BLOCKS,LAMPS,LOCKERS} from '../world/MapData'
 import {elevation,inside,rooms,stairs} from '../world/Levels'
 import type {Point} from '../core/Pursuit'
 import type {GameEvent,MatchState} from '../core/GameLogic'
-import {type Ctx,white,gold,mint,rect,line,oval,star} from './pixel'
+import {type Ctx,viewport,white,gold,mint,rect,line,oval,star} from './pixel'
 import {pool,shaft} from './lighting'
-import {at,sx,sy,viewRay,basis} from './projection'
+import {point,at,sx,sy,viewRay,basis} from './projection'
 import {cordonRadius} from '../core/Quick'
 import {obstructs} from '../world/Occlusion'
 import {sheets,lights,lamps} from './atlas.json'
 import {type Stack,Stage,project,texture,unfold,worldAxes,type Picture} from './stack'
+import {outskirts} from './outskirts'
 import {prop} from './fixtures'
-import {point,terrain} from './terrain'
+import {prepareGround,terrain} from './terrain'
 import {dice} from './city'
 
 const warm='#ff9438',red='#ff4265'
@@ -34,9 +35,34 @@ for(let i=0;i<280;i++){
 for(const b of BLOCKS)if(b.kind==='house'&&b.seed&&b.seed%3!==1){
   plants.push({x:b.x0-.4,z:b.z1+.4,tree:true,type:b.seed%3})
 }
-for(let i=-39;i<40;i+=2)plants.push({x:i,z:-30-random(5),tree:true,type:random(3)})
-for(let z=-25;z<=28;z+=4)for(const x of [-41,41])plants.push({x,z,tree:true,type:random(3)})
+for(let i=-39;i<40;i+=3)plants.push({x:i,z:-30-random(5),tree:true,type:random(3)})
+for(let z=-25;z<=28;z+=4)for(const x of [-41,41])if(Math.abs(z)>3)plants.push({x,z,tree:true,type:random(3)})
 
+// Spend at most one small batch per idle lobby frame. The synchronous
+// path uses the same caches if the player starts before preheating ends.
+export function* prepareStation(){
+  prepareGround()
+  yield
+  for(const size of [.127,.17]){
+    prop('skiff',0,0,size)
+    yield
+  }
+  prop('pier',0,0,.14)
+  yield
+  for(let variant=6;variant<9;variant++){
+    prop('tree',variant,0,.158)
+    prop('bush',variant,0,.076)
+    yield
+  }
+  for(const tile of tiles){
+    const {b}=tile
+    if(b.z1<1||b.x0>15||b.x1< -20||tile.stack)continue
+    tile.stack=unfold(b)
+    tile.pic=project(tile.stack,worldAxes(b.pitch))
+    tile.angle=basis.angle
+    yield
+  }
+}
 type Mark=Point&{born:number;type:'step'|'burst'|'hit'|'clang';size:number}
 type Frame={x:number;y:number;t:number;dt:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
 const depth=(p:Point)=>sy(p.x,p.z)+elevation(p.x,p.z)*12
@@ -76,7 +102,7 @@ export class Landscape{
   swing(id:string,t:number){return Math.max(0,1-(t-(this.strikes.get(id)??-1))/.35)}
   begin(c:Ctx,frame:Frame,s:MatchState,actors:Point[]){
     const {x:dx,y:dy,t,dt,eye,guard,dust,rotating}=frame
-    const {width:w,height:h}=c.canvas
+    const {width:w,height:h}=viewport(c)
     this.overhead.length=0
     this.visible=(x,y,r)=>x+dx>=-r&&x+dx<=w+r&&y+dy>=-r&&y+dy<=h+r
     const visible=this.visible
@@ -86,8 +112,9 @@ export class Landscape{
     // full stamp of margin and cache a complete frame only after settling.
     const clip=rotating?{x0:-dx-15,y0:-dy-15,x1:w-dx+15,y1:h-dy+15}:undefined
     const torch=at(eye)
-    this.stage.begin(c,dx,dy,torch.x,torch.y-12,depth(eye)+12,guard)
+    this.stage.begin(c,dx,dy,torch.x,torch.y-12,depth(eye)+12,guard,actors.map(at))
     this.stage.illuminate(torch.x,torch.y-34,depth(eye)+24,42,guard?0x831035:0x72431c)
+    outskirts(c,this.stage,t,visible,s.exits[0].powered,dust,this.overhead)
     this.sheltered=false
     for(let i=0;i<tiles.length;i++){
       const tile=tiles[i],{b,volume,windows}=tile,fade=this.fades[i]
@@ -97,9 +124,8 @@ export class Landscape{
       if(b.roof&&inside(b,eye.x,eye.z))this.sheltered=true
       const cut=subjects.some(p=>obstructs(volume,p,viewRay,fade.hold>t))
       if(cut)fade.hold=t+.18
-      const opacity=cut||fade.hold>t?(b.roof?0:.10):1
+      const opacity=cut||fade.hold>t?(b.roof?.21:.3):1
       fade.opacity=dt&&!rotating?fade.opacity+(opacity-fade.opacity)*(1-Math.exp(-dt*22)):opacity
-      if(fade.opacity<.03)continue
       if(!tile.pic||basis.angle!==tile.angle){
         if(!tile.stack)tile.stack=unfold(b)
         tile.pic=project(tile.stack,worldAxes(b.pitch),false,clip)
@@ -127,17 +153,23 @@ export class Landscape{
     for(let i=0;i<plants.length;i++){
       const p=plants[i],{x,y}=at(p)
       if(!visible(x,y,p.tree?62:19))continue
-      let wind=dust?Math.round(Math.sin(t*2+p.z*.27+p.x*.12)):0
+      const wind=dust?Math.sin(t*1.93+p.z*.27+p.x*.12)+.38*Math.sin(t*3.2+p.x*.73):0
+      let lean=0
       let alpha=1
       for(const u of s.units){
         if(!(u.isLocal||u.visible)||u.hidden||u.state==='removed'||u.state==='escaped')continue
         const d=(u.x-p.x)**2+(u.z-p.z)**2
-        if(d<1.55&&u.speedNow>.25)wind=u.x>p.x?-2:2
+        if(d<1.55&&u.speedNow>.25)lean=(u.x>p.x?-1:1)*(1.55-d)*2.6
         if(p.tree&&d<9)alpha=.24
       }
-      const pic=prop(p.tree?'tree':'bush',p.type+3*(wind+2),0,p.tree?.158:.076)
+      const pic=prop(p.tree?'tree':'bush',p.type+6,0,p.tree?.158:.076)
       oval(c,x+3,y+1,p.tree?18:7,p.tree?7:3,'#050d2a96')
-      this.stage.put(pic,x,y,depth(p),alpha)
+      this.stage.put(pic,x,y,depth(p),alpha,wind*(p.tree?2.2:1)+lean)
+      if(dust&&p.tree){
+        const q=(t*.23+p.z*.71+p.x*.43+100)%1
+        const a=x+Math.sin(9*q+p.x)*8+q*16,b=y-34+q*36
+        rect(c,a,b,2+Math.cos(q*8),1,p.type===1?'#ffae82':'#8af9ce')
+      }
     }
     for(let i=-40;i<40;i++){
       const [x,y]=point(i,29)
@@ -166,7 +198,7 @@ export class Landscape{
       const pole=LAMPS[i],a=at(pole)
       const rot=Math.atan2(p.x-pole.x,p.z-pole.z)
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
-      this.stage.put(prop('pole',0,rot,.146),a.x,a.y,depth(pole),obstructed?.12:1)
+      this.stage.put(prop('pole',0,rot,.146),a.x,a.y,depth(pole),obstructed?.24:1)
       const hue=s.exits[0].powered?'#58fddc':warm
       this.stage.illuminate(x,y,sy(p.x,p.z)+p.y*12,74,s.exits[0].powered?0x208e85:0xa15d29)
       const streetY=y+p.y*12
@@ -178,9 +210,7 @@ export class Landscape{
       pool(c,x,streetY+14,17,37,hue+'2f')
       this.overhead.push(()=>{
         if(obstructed||this.stage.covered(x,y,sy(p.x,p.z)+p.y*12+14))return
-        const f=Math.sin(t*5+i)
         shaft(c,x,y,0,46,24,hue)
-        pool(c,x,y,23+f,20,hue+'a6')
         star(c,x,y,white,3)
         if(dust)for(let n=0;n<7;n++)rect(c,x+Math.sin(n*12+t)*10,y+39-(n*15+t*7)%35,1,1,'#ffdf8cc9')
       })
@@ -189,7 +219,7 @@ export class Landscape{
       const {x,y}=at(p)
       if(!visible(x,y,35))continue
       const rot=p.rot??0,age=t-(this.doors.get(p.id)??-2)
-      const open=age<.82?Math.round(Math.sin(age*Math.PI/.82)*5)*.31:0
+      const open=age<.82?Math.round(Math.sin(age*Math.PI/.82)*15)*.104:0
       const u=p.x-.52*Math.cos(rot)+.66*Math.sin(rot),v=p.z+.52*Math.sin(rot)+.66*Math.cos(rot)
       this.stage.put(prop('locker',0,rot),x,y,depth(p))
       this.stage.put(prop('hatch',0,rot-open),sx(u,v),sy(u,v,elevation(p.x,p.z)),sy(u,v)+12*elevation(p.x,p.z))
@@ -276,8 +306,8 @@ export class Landscape{
   reflect(c:Ctx,p:Picture,x:number,y:number,t:number){
     const img=texture(p)
     c.save();c.globalAlpha=.24
-    c.translate(x,y);c.scale(1,-.57)
-    for(let j=0;j<p.h;j+=4)c.drawImage(img,0,j,p.w,3,p.left+Math.round(Math.sin(j*.6+t*6)),p.top+j,p.w,3)
+    c.translate(x,y);c.scale(.5,-.285)
+    for(let j=(-p.top)%4;j<p.h;j+=4)c.drawImage(img,0,j,p.w,3,p.left+Math.sin((p.top+j)*.3+t*6)*2,p.top+j,p.w,3)
     c.restore()
   }
   key(p:Point){

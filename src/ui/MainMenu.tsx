@@ -206,6 +206,20 @@ type Props={
   onSettings:()=>void;
 };
 
+export function ArcadeLink(){
+  return <a className="term-arcade" href="./arcade/">
+    <span aria-hidden="true">
+      <svg viewBox="0 0 20 18" width="32" height="29" shapeRendering="crispEdges" fill="currentColor">
+        <path d="M5 1h10v1h2v2h1v9h-2v2H4v-2H2V4h1V2h2z"/>
+        <path fill="#0b2535" d="M4 5h5v4H4zm7 0h5v4h-5zM4 13h12v1H4z"/>
+        <path fill="#ffcf68" d="M8 2h4v2H8zM4 10h3v2H4zm9 0h3v2h-3z"/>
+        <path d="M5 15h3v1H6v1H3v-1h2zm7 0h3v1h2v1h-3v-1h-2z"/>
+      </svg>
+    </span>
+    <b>像素夜班车</b><small>4V1 即玩</small><Mark name="arrow" size={19}/>
+  </a>
+}
+
 export function MainMenu(props:Props) {
   const [tab,setTab]=useState<Tab>('main');
   const [book]=useState(readJournal);
@@ -241,6 +255,7 @@ export function MainMenu(props:Props) {
           <Mark name="arrow" size={28}/>
         </button>
         {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>其他平民视角<Mark name="arrow" size={17}/></button>}
+        <ArcadeLink/>
         <div className="term-links">
           <button className="eev-btn" onClick={()=>setTab('archive')}><Mark name="ledger"/>证据册</button>
           <button className="eev-btn" onClick={()=>setTab('study')}><Mark name="compass"/>行动练习</button>

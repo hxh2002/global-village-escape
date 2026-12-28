@@ -14,7 +14,7 @@ import { GameView } from './core/GameView';
 import { consumeInput, attachKeyboard, input, resetInput } from './core/InputState';
 import { getSettings, subscribeSettings } from './core/Settings';
 import { AudioEngine } from './audio/AudioEngine';
-import { MainMenu } from './ui/MainMenu';
+import { ArcadeLink, MainMenu } from './ui/MainMenu';
 import type { Investigator } from './core/Inquiry';
 import { StoryFilm, type Film } from './ui/StoryFilm';
 import { evidence, canPlayInfinite, readJournal, saveJournal } from './core/NightShift';
@@ -368,7 +368,9 @@ export default function App() {
     <div className="eev-root" style={{ position: 'fixed', inset: 0, background: '#0b1016', overflow: 'hidden', touchAction: 'none' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
 
-      {error && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#E8DFC8', padding: 24, textAlign: 'center', fontSize: 15 }}>{error}</div>}
+      {error && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#E8DFC8', padding: 24, textAlign: 'center', fontSize: 15 }}>
+        <div className="term-deck"><p>{error}</p><ArcadeLink/></div>
+      </div>}
 
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>

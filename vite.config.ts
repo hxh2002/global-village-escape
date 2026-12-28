@@ -19,6 +19,9 @@ export default defineConfig(({ mode }) => mode === 'minitool' ? {
     target: 'es2020',
     outDir: 'dist',
     chunkSizeWarningLimit: 900,
-    rollupOptions: { output: { manualChunks: { three: ['three'], react: ['react', 'react-dom'] } } },
+    rollupOptions: {
+      input: ['index.html', 'arcade/index.html'],
+      output: { manualChunks: { three: ['three'], react: ['react', 'react-dom'] } },
+    },
   },
 });

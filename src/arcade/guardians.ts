@@ -26,7 +26,7 @@ export function guardian(root:Joint,id:number,frame:number,pose:Pose,rig:Paramet
   const [base,coat,trim,metal,pilot]=uniforms[id],lit=pilot+glow
   const j=dress(root,rig,pose,frame,[0,base,coat,trim,metal,lit,black,paper,brass,base,iron])
   const wave=Math.sin(frame*Math.PI/2),strike=pose==='swing',active=strike||pose==='scan'||pose==='lock'
-  const h=j.head.joint(0,8,0,-.09,.06*wave),body=j.torso
+  const h=j.head.joint(0,8,0,-.09,.06*wave).asHead(),body=j.torso
   const hand=(side:number)=>(side<0?j.elbowL:j.elbowR).joint(side*2,-7,1)
   const a=hand(-1),b=hand(1)
   for(const d of sides){
@@ -143,4 +143,5 @@ export function guardian(root:Joint,id:number,frame:number,pose:Pose,rig:Paramet
       }
     }
   }
+  return h
 }

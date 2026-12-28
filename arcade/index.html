@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#101b46">
+  <meta name="description" content="像素夜班车 · 100 秒 4V1 车站追逃。挑战六位监护者，解锁新角色与无尽模式。">
+  <title>像素夜班车 · 逃离地球村</title>
+  <link rel="stylesheet" href="../src/arcade/entry/game.css">
+  <link rel="license" href="../src/arcade/entry/licenses.json">
+  <style>
+    .btn.story-link{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;color:var(--cyan);font-size:16px;text-decoration:none;white-space:nowrap}
+    .story-link:hover,.story-link:focus-visible{outline:2px solid var(--cyan)}
+    @media(max-width:365px){.btn.story-link{font-size:14px;padding:0 6px}.head .row>*+*{margin-left:5px}}
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <main id="ui">
+    <section class="boot">
+      <h1>像素夜班车</h1>
+      <p>修好四处设施，和同伴开闸逃离车站。</p>
+      <p role="status">正在准备车站…</p>
+      <a href="../">返回剧情版</a>
+    </section>
+  </main>
+  <div id="overlay" hidden></div>
+  <script type="module" src="../src/arcade/main.ts"></script>
+</body>
+</html>

@@ -1,4 +1,15 @@
 export type Ctx = CanvasRenderingContext2D
+// World pixels remain chunky. The display buffer includes a second sample
+// per axis for moving silhouettes, subpixel scrolling and fine particles.
+export const detail=2
+export const viewport=(c:Ctx)=>({width:c.canvas.width/detail,height:c.canvas.height/detail})
+export const footMargin=12
+export function drawCast(c:Ctx,img:HTMLCanvasElement,x:number,y:number,k:number){
+  const w=Math.round(img.width*k),h=Math.round(img.height*k)
+  const u=Math.round(x*detail-w/2),v=Math.round(y*detail-h+footMargin*k)
+  c.imageSmoothingEnabled=false
+  c.drawImage(img,u/detail,v/detail,w/detail,h/detail)
+}
 export const ink='#070e2a',white='#fffbe0',gold='#ffd743',mint='#58f7d9'
 export function layer(w:number,h:number){
   const c=document.createElement('canvas')
@@ -7,7 +18,7 @@ export function layer(w:number,h:number){
   g.imageSmoothingEnabled=false
   return g
 }
-export function rect(c:Ctx,x:number,y:number,w:number,h:number,col:string|CanvasGradient){
+export function rect(c:Ctx,x:number,y:number,w:number,h:number,col:string){
   c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
 }
 export function line(c:Ctx,x:number,y:number,u:number,v:number,col:string,size=1){
@@ -25,10 +36,23 @@ export function star(c:Ctx,x:number,y:number,col:string,s=2){
   if(s>=3)rect(c,x-1,y-1,3,3,col)
   rect(c,x,y,1,1,white)
 }
-export function halo(c:Ctx,x:number,y:number,r:number,color:string){
-  const g=c.createRadialGradient(x,y,0,x,y,r)
-  g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00')
-  rect(c,x-r,y-r,2*r,2*r,g)
+// One flat, stepped light footprint. Scale the same pixel mask for street
+// lamps, ability markers and the moon, without interpolating its boundary.
+const spots=new Map<string,HTMLCanvasElement>()
+export function halo(c:Ctx,x:number,y:number,r:number,color:string,ry=r){
+  let spot=spots.get(color)
+  if(!spot){
+    const g=layer(41,41)
+    oval(g,20,20,20,20,color)
+    spot=g.canvas
+    if(spots.size>=64)spots.delete(spots.keys().next().value!)
+    spots.set(color,spot)
+  }
+  const alpha=c.globalAlpha
+  c.globalAlpha=alpha*.40
+  const w=Math.round(r*.76),h=Math.round(ry*.76)
+  c.drawImage(spot,Math.round(x)-w,Math.round(y)-h,2*w+1,2*h+1)
+  c.globalAlpha=alpha
 }
 export function paint(c:Ctx,image:HTMLCanvasElement,x:number,y:number,k=1){
   c.drawImage(image,Math.round(x),Math.round(y),Math.round(image.width*k),Math.round(image.height*k))

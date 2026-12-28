@@ -121,25 +121,25 @@ export function coach(){
   return c.canvas
 }
 export function token(c:Ctx,x:number,y:number,t:number){
-  const a=Math.floor(t*11)%16
-  const img=frame('ticket',a*.392699)
+  const a=Math.floor(t*33)%48
+  const img=frame('ticket',a*Math.PI/24)
   pool(c,x,y,14,12,'#ffb1206d')
   const w=Math.round(img.width*.61)
-  c.drawImage(img,Math.round(x-w/2),Math.round(y)-5,w,10)
-  if(a===0||a===8)star(c,x-4,y-3,white,2)
+  c.drawImage(img,Math.round(2*x-w)/2,Math.round(y*2)/2-5,w,10)
+  if(a===0||a===24)star(c,x-4,y-3,white,2)
 }
 export function obstacle(c:Ctx,x:number,y:number,r:number,h:number,kind:Attack,t:number){
-  const phase=Math.floor(t*9)%4
-  const spin=Math.floor(t*12)%16*Math.PI/8
+  const phase=Math.floor(t*18)%4
+  const spin=Math.floor(t*36)%48*Math.PI/24
   if(kind==='ray'){
-    const g=c.createLinearGradient(0,y,0,y+h)
-    g.addColorStop(0,'#ff2354');g.addColorStop(.45,'#fffcea');g.addColorStop(1,'#df0d64')
-    rect(c,x-r,y,2*r,h,g)
+    rect(c,x-r,y,2*r,h,'#df0d64')
+    rect(c,x-r,y,2*r,Math.ceil(h*.72),'#ff2354')
+    rect(c,x-r,y+h*.28,2*r,Math.max(1,h*.34),white)
     star(c,x-r,y+h/2,white,6)
     return
   }
   const dynamic=kind==='drone'||kind==='speaker'
   const img=frame(kind,kind==='beacon'||kind==='bell'||kind==='book'?spin:-.31,dynamic?phase:0)
-  c.drawImage(img,Math.round(x-r),Math.round(y),Math.round(2*r),h)
+  c.drawImage(img,Math.round((x-r)*2)/2,Math.round(y*2)/2,Math.round(2*r),h)
   if(kind==='beacon'||kind==='speaker')star(c,x,y+h*.5,white,4)
 }

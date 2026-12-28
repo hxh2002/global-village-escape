@@ -1,6 +1,8 @@
 # 逃离地球村 · Escape from the Global Village
 
-**[小红书即玩版 · 像素夜班车](docs/MINITOOL.md)**　运行 `npm run build:mini` 后双击 `output/minitool/index.html`。默认是一键开局的 100 秒 4V1，可选逃生者、监护者或夜车跑酷。支持触屏和键盘。下面的剧情版仍有独立入口和存档。
+**在线试玩**　[剧情版《夜班车》](https://hxh2002.github.io/global-village-escape/)　·　[4V1 即玩版《像素夜班车》](https://hxh2002.github.io/global-village-escape/arcade/)。两个版本可在主菜单互相切换，网页存档彼此独立。
+
+**[小红书即玩版 · 像素夜班车](docs/MINITOOL.md)**　运行 `npm run build:mini` 后双击 `output/minitool/index.html`。默认由林秋参加 100 秒 4V1。追击模式每关连战两位首领，两周目通关后开放 1V4 监护者和无尽模式。支持触屏和键盘。下面的剧情版仍有独立入口和存档。
 
 **体素预览**　运行 `npm run build:voxels` 后打开 `output/inspect/character-preview.html`。可以检查 12 个模型、播放骨骼动作、从任意方向旋转和逐层剖切。建筑原网格与体素对照位于 `output/inspect/voxel-preview.html`。即玩版支持拖动图鉴模型，局内点右上角箭头或按 `[` `]` 转动视角。
 

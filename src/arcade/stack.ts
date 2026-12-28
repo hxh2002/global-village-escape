@@ -1,4 +1,4 @@
-import {type Ctx,layer} from './pixel'
+import {type Ctx,viewport,layer,detail} from './pixel'
 import {basis} from './projection'
 
 // A sprite stack is a sparse set of horizontal images. Each occupied texel
@@ -74,7 +74,7 @@ export function objectAxes(angle:number,size:number,tilt=.35):Axes{
   return {a,b,d:-b*tilt,e:a*tilt,h:size*Math.sqrt(1-tilt*tilt)}
 }
 
-type Stamp={x:number;y:number;z:number;light:number;bit:number;rim:number}
+type Stamp={x:number;y:number;z:number;slot:number;bit:number}
 type Kernel={samples:Stamp[][];visible:number}
 // Rasterize one slice texel and its exposed vertical edges once per basis.
 // A four-by-four subpixel table keeps adjacent slices watertight on turns.
@@ -84,7 +84,7 @@ function kernel({a,b,d,e,h}:Axes,fine:boolean):Kernel{
   const visible=side+front+16
   for(let j=0;j<4;j++)for(let i=0;i<4;i++){
     const stamps:Stamp[]=[]
-    const face=(x:number,y:number,z:number,ux:number,uy:number,uz:number,vx:number,vy:number,vz:number,bit:number,light:number)=>{
+    const face=(x:number,y:number,z:number,ux:number,uy:number,uz:number,vx:number,vy:number,vz:number,bit:number,sideIndex:number)=>{
       const det=ux*vy-uy*vx
       if(Math.abs(det)<.000001)return
       const lip=bit===16?.13:.17
@@ -96,13 +96,13 @@ function kernel({a,b,d,e,h}:Axes,fine:boolean):Kernel{
         const pad=fine?.17:.046
         if(u< -pad||v< -pad||u>1+pad||v>1+pad)continue
         const rim=fine?0:bit===16?(u<lip||v<lip?1:u>.86||v>.86?-1:0):v>.81?1:v<.18||u>.9?-1:0
-        stamps.push({x:p,y:q,z:z+uz*u+vz*v,bit,light,rim})
+        stamps.push({x:p,y:q,z:z+uz*u+vz*v,bit,slot:fine?sideIndex:sideIndex*3+1+rim})
       }
     }
     const x=d>0?1:0,z=e>0?1:0
-    face(x*a,x*d,x*d,b,e,e,0,-h,h,side,fine?.91:.68)
-    face(z*b,z*e,z*e,a,d,d,0,-h,h,front,fine?1:.81)
-    face(0,-h,h,a,d,d,b,e,e,16,fine?1.14:1.08)
+    face(x*a,x*d,x*d,b,e,e,0,-h,h,side,0)
+    face(z*b,z*e,z*e,a,d,d,0,-h,h,front,1)
+    face(0,-h,h,a,d,d,b,e,e,16,2)
     // Partition once for all possible exposed faces at this angle. Shell
     // interiors and the hidden two sides of a wall cost no pixel visits.
     for(let mask=0;mask<32;mask++)if((mask&visible)===mask)
@@ -113,6 +113,29 @@ function kernel({a,b,d,e,h}:Axes,fine:boolean):Kernel{
 const kernels=new Map<string,Kernel>()
 const clamp=(x:number)=>Math.max(0,Math.min(255,x))|0
 const tint=(r:number,g:number,b:number)=>clamp(r)|(clamp(g)<<8)|(clamp(b)<<16)|0xff000000
+// A camera turn changes which sides are visible, but the palette for a
+// given cell and bevel is invariant. Cache once for all intermediate views.
+const paintCache=[new WeakMap<Stack,Uint32Array>(),new WeakMap<Stack,Uint32Array>()]
+function shades(stack:Stack,fine:boolean){
+  const cache=paintCache[+fine],saved=cache.get(stack)
+  if(saved)return saved
+  const stride=fine?3:9
+  const colors=new Uint32Array(stack.cells.length*stride)
+  const gains=fine?[.91,1,1.14]:[.68,.81,1.08]
+  let n=0
+  for(const p of stack.cells){
+    const col=p.col,r=col>>16&255,g=col>>8&255,b=col&255
+    for(let i=0;i<stride;i++){
+      const rim=fine?0:i%3-1,covered=(p.mask&16)!==0
+      const light=gains[fine?i:Math.floor(i/3)]
+      const value=col&glow?1:light+(fine?p.noise*.44:p.noise+rim*.12)-(covered&&!fine?.065:0)
+      const edge=rim>0&&!covered?1:0
+      colors[n++]=tint(r*value+edge*7,g*value+edge*17,b*value+edge*22)
+    }
+  }
+  cache.set(stack,colors)
+  return colors
+}
 export type Picture={w:number;h:number;left:number;top:number;pixels:Uint32Array;z:Float32Array;
   faces:Uint8Array;image?:HTMLCanvasElement}
 export type Clip={x0:number;y0:number;x1:number;y1:number}
@@ -133,23 +156,22 @@ export function project(stack:Stack,ax:Axes,fine=false,clip?:Clip):Picture{
   if(width<=0||height<=0)return empty
   const count=width*height
   const pixels=new Uint32Array(count),depth=new Float32Array(count).fill(-1e6),faces=new Uint8Array(count)
-  for(const p of stack.cells){
+  const colors=shades(stack,fine),stride=fine?3:9
+  for(let idx=0;idx<stack.cells.length;idx++){
+    const p=stack.cells[idx]
     if((k.visible&p.mask)===k.visible)continue
     const q=p.x*d+p.z*e,up=p.y*h
     const x=Math.round((p.x*a+p.z*b)*4),y=Math.round((q-up)*4)
     if(clip&&(x<4*(clip.x0+11)||x>=4*(clip.x1-11)||y<4*(clip.y0+11)||y>=4*(clip.y1-11)))continue
     const list=k.samples[(k.visible&p.mask)*16+(x&3)+4*(y&3)]
     const offset=(x>>2)-left+((y>>2)-top)*width
-    const col=p.col,r=(col>>16)&255,g=(col>>8)&255,blue=col&255,hot=col&glow
+    const hot=p.col&glow,swatch=idx*stride
     for(let i=0;i<list.length;i++){
       const s=list[i]
       const n=offset+s.x+s.y*width,z=q+up+s.z
       if(depth[n]>z)continue
       depth[n]=z
-      const rim=s.rim
-      const value=hot?1:s.light+(fine?p.noise*.44:p.noise+rim*.12)-(p.mask&16&&!fine?.065:0)
-      const edge=rim>0&&!(p.mask&16)?1:0
-      pixels[n]=tint(r*value+edge*7,g*value+edge*17,blue*value+edge*22)
+      pixels[n]=colors[swatch+s.slot]
       faces[n]=hot?32:s.bit
     }
   }
@@ -171,72 +193,89 @@ export function texture(p:Picture){
 
 // The layer stores colour, surface orientation and orthographic depth.
 // Occlusion is per pixel, even when roofs, moving hands and stair rails overlap.
+// Ordered coverage stays attached to the building during camera movement.
+// A soft ellipse only opens around subjects already admitted by game sight.
+const bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
+type Focus={x:number;y:number}
+type Figure={id:string;p:Picture;x:number;y:number;z:number;rim:number;amber:number}
 export class Stage{
   private c=layer(1,1)
   private data=this.c.createImageData(1,1)
   private pixels=new Uint32Array(this.data.data.buffer)
   private depth=new Float32Array(1)
   private normals=new Uint8Array(1)
-  private veil:{p:Picture;x:number;y:number;z:number;opacity:number}[]=[]
+  private focus:Focus[]=[]
+  private figures:Figure[]=[]
+  private outlined=new Set<string>()
+  private front=new Float32Array(1)
+  private actors=layer(1,1)
+  private cast=this.actors.createImageData(1,1)
+  private ink=new Uint32Array(this.cast.data.buffer)
+  private order=new Float32Array(1)
   private sources:{x:number;y:number;z:number;r:number;rgb:number}[]=[]
-  private haze=layer(1,1)
-  private glowMap=this.haze.createImageData(1,1)
   private ox=0
   private oy=0
   private lightX=0
   private lightY=0
   private lightZ=0
   private red=false
-  begin(c:Ctx,x:number,y:number,lx:number,ly:number,lz:number,red:boolean){
-    const {width:w,height:h}=c.canvas
+  begin(c:Ctx,x:number,y:number,lx:number,ly:number,lz:number,red:boolean,focus:Focus[]){
+    this.focus=focus
+    const {width:w,height:h}=viewport(c)
     this.ox=x;this.oy=y;this.lightX=lx+x;this.lightY=ly+y;this.lightZ=lz;this.red=red
     if(this.data.width!==w||this.data.height!==h){
       this.c=layer(w,h);this.data=this.c.createImageData(w,h)
       this.pixels=new Uint32Array(this.data.data.buffer);this.depth=new Float32Array(w*h)
       this.normals=new Uint8Array(w*h)
-      this.haze=layer(Math.ceil(w/8),Math.ceil(h/8))
-      this.glowMap=this.haze.createImageData(this.haze.canvas.width,this.haze.canvas.height)
+      this.front=new Float32Array(w*h)
+      this.actors=layer(w*detail,h*detail)
+      this.cast=this.actors.createImageData(w*detail,h*detail)
+      this.ink=new Uint32Array(this.cast.data.buffer)
+      this.order=new Float32Array(this.ink.length)
     }
     this.depth.fill(-1e6);this.pixels.fill(0);this.normals.fill(0)
-    this.veil.length=this.sources.length=0
+    this.front.fill(-1e6)
+    this.figures.length=this.sources.length=0
   }
   illuminate(x:number,y:number,z:number,r:number,color:number){
     this.sources.push({x:x+this.ox,y:y+this.oy,z,r,rgb:color})
   }
-  put(p:Picture,x:number,y:number,z:number,opacity=1,lit=1){
-    if(opacity<.97){
-      if(opacity>.01)this.veil.push({p,x,y,z,opacity})
-      return
-    }
-    this.blit(p,x,y,z,1,lit)
+  figure(id:string,p:Picture,x:number,y:number,z:number,rim:number,amber:number){
+    this.figures.push({id,p,x,y,z,rim,amber})
   }
-  private blit(p:Picture,x:number,y:number,z:number,opacity:number,lit:number){
+  put(p:Picture,x:number,y:number,z:number,opacity=1,wind=0){
     const w=this.data.width,h=this.data.height
     const x0=Math.round(x+p.left)+this.ox,y0=Math.round(y+p.top)+this.oy
-    const left=Math.max(0,-x0),right=Math.min(p.w,w-x0),end=Math.min(p.h,h-y0)
+    const end=Math.min(p.h,h-y0)
     const depth=this.depth,pixels=this.pixels
     for(let j=Math.max(0,-y0);j<end;j++){
-      const row=j*p.w,screen=(j+y0)*w+x0,dy=j+y0-this.lightY
+      const offset=x0+Math.round(wind*(1-j/p.h)**2)
+      const left=Math.max(0,-offset),right=Math.min(p.w,w-offset)
+      const row=j*p.w,screen=(j+y0)*w+offset,dy=j+y0-this.lightY
       for(let i=left;i<right;i++){
         const n=row+i,col=p.pixels[n]
         if(!col)continue
         const dest=screen+i,d=z+p.z[n]
         if(depth[dest]>d)continue
-        if(opacity<1){
-          const prev=pixels[dest],a=(prev>>>24)/255*(1-opacity),sum=a+opacity
-          const fg=opacity/sum,bg=1-fg
-          pixels[dest]=(tint((prev&255)*bg+(col&255)*fg,
-            ((prev>>8)&255)*bg+((col>>8)&255)*fg,((prev>>16)&255)*bg+((col>>16)&255)*fg)&0xffffff)|
-            (Math.round(255*sum)<<24)
-          continue
+        if(this.front[dest]<d)this.front[dest]=d
+        if(opacity<.98){
+          const u=i+offset-this.ox,v=j+y0-this.oy
+          let r2=1
+          for(const f of this.focus){
+            const dx=(u-f.x)/44,dy=(v-f.y+18)/53
+            r2=Math.min(r2,dx*dx+dy*dy)
+          }
+          const smooth=Math.max(0,(r2-.19)/.81)
+          const coverage=opacity+(1-opacity)*smooth*smooth*(3-2*smooth)
+          if(bayer[(u&3)+4*(v&3)]+.5>=coverage*16)continue
         }
         depth[dest]=d
         this.normals[dest]=p.faces[n]
-        const dx=i+x0-this.lightX,dz=(d-this.lightZ)*.78
+        const dx=i+offset-this.lightX,dz=(d-this.lightZ)*.78
         const fall=1-(dx*dx+dy*dy+dz*dz)/3550
         let out=col
         if(fall>0&&p.faces[n]&&p.faces[n]!==32){
-          const f=fall*fall*(p.faces[n]===16?.44:.84)*lit
+          const f=Math.round(fall*fall*4)*.25*(p.faces[n]===16?.44:.84)
           out=tint((col&255)+103*f,((col>>8)&255)+(this.red?15:58)*f,((col>>16)&255)+18*f)
         }
         pixels[dest]=out
@@ -261,37 +300,72 @@ export class Stage{
         const sign=face===1||face===4?-1:1
         const lambert=face===16?(dz-dy)*.67:sign*(face<4?
           (basis.yz*dx-basis.xz*(dz+dy)*.5):(basis.xx*(dz+dy)*.5-basis.yx*dx))/13
-        const gain=f*f*(.13+Math.min(.85,Math.max(0,lambert/r*1.9)))
+        const gain=Math.round(6*f*f*(.13+Math.min(.85,Math.max(0,lambert/r*1.9))))/6
+        if(!gain)continue
         const col=this.pixels[n]
         this.pixels[n]=tint((col&255)+(rgb>>16)*gain,((col>>8)&255)+((rgb>>8)&255)*gain,((col>>16)&255)+(rgb&255)*gain)
       }
     }
   }
-  private bloom(c:Ctx){
-    const w=this.data.width,h=this.data.height,stride=this.glowMap.width
-    const m=this.glowMap.data
-    m.fill(0)
-    for(let j=0;j<h;j+=2)for(let i=0;i<w;i+=2){
-      const n=j*w+i
-      if(this.normals[n]!==32)continue
-      const p=this.pixels[n],k=4*((j>>3)*stride+(i>>3))
-      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
-        const l=k+4*(a*stride+b)
-        if(l<0||l>=m.length||(i>>3)+b<0||(i>>3)+b>=stride)continue
-        const weight=a&&b?1/88:a||b?1/44:1/25
-        m[l]+=(p&255)*weight;m[l+1]+=((p>>8)&255)*weight;m[l+2]+=((p>>16)&255)*weight;m[l+3]=255
+  // Depth-test limbs against one another at full resolution. Compare against
+  // the *uncut* depth plane for the rim, including the holes in the screen.
+  private drawFigures(c:Ctx){
+    const w=this.data.width,W=this.cast.width,H=this.cast.height
+    let l=W,t=H,r=0,b=0
+    for(const {p,x,y} of this.figures){
+      const u=Math.round((x+this.ox)*detail)+p.left,v=Math.round((y+this.oy)*detail)+p.top
+      l=Math.min(l,Math.max(0,u-2));r=Math.max(r,Math.min(W,u+p.w+2))
+      t=Math.min(t,Math.max(0,v-2));b=Math.max(b,Math.min(H,v+p.h+2))
+    }
+    if(l>=r||t>=b)return
+    const pixels=this.ink,depth=this.order
+    for(let y=t;y<b;y++){
+      pixels.fill(0,y*W+l,y*W+r)
+      depth.fill(-1e6,y*W+l,y*W+r)
+    }
+    for(const {id,p,x,y,z,rim,amber} of this.figures){
+      const u=Math.round((x+this.ox)*detail)+p.left,v=Math.round((y+this.oy)*detail)+p.top
+      const x0=Math.max(0,-u),x1=Math.min(p.w,W-u),y0=Math.max(0,-v),y1=Math.min(p.h,H-v)
+      // Sample the world depth grid on a fixed parity, even when the pose
+      // gains a row or column. Separate on/off thresholds keep the solid
+      // outline from flashing when a single point crosses a building edge.
+      let hidden=0
+      for(let j=y0+((v+y0)&1);j<y1&&hidden<8;j+=2)for(let i=x0+((u+x0)&1);i<x1;i+=2){
+        const n=j*p.w+i
+        if(!p.faces[n])continue
+        const m=((v+j)>>1)*w+((u+i)>>1)
+        if(this.front[m]>z-p.top/2-j/2+4)hidden++
+      }
+      if(hidden>=8)this.outlined.add(id)
+      else if(hidden<=1)this.outlined.delete(id)
+      const highlight=this.outlined.has(id)
+      const warm=Math.round(amber*3)/3
+      for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
+        const n=j*p.w+i,dest=(v+j)*W+u+i
+        const col=p.pixels[n]
+        if(!col)continue
+        const d=z+p.z[n]/detail
+        if(depth[dest]>d)continue
+        depth[dest]=d
+        if(!p.faces[n]){
+          pixels[dest]=highlight?rim:col
+          if(highlight&&i+u>0&&i+u<W-1){
+            for(const q of [dest-1,dest+1,dest-W,dest+W])
+              if(!pixels[q]&&depth[q]<d)pixels[q]=rim
+          }
+          continue
+        }
+        const bounce=p.faces[n]===32?0:warm
+        pixels[dest]=tint((col&255)+36*bounce,((col>>8)&255)+17*bounce,((col>>16)&255)+5*bounce)
       }
     }
-    this.haze.putImageData(this.glowMap,0,0)
-    c.save();c.globalCompositeOperation='lighter';c.imageSmoothingEnabled=true;c.globalAlpha=.26
-    c.drawImage(this.haze.canvas,-this.ox,-this.oy,stride*8,this.glowMap.height*8)
-    c.restore()
+    this.actors.putImageData(this.cast,0,0,l,t,r-l,b-t)
+    c.drawImage(this.actors.canvas,l,t,r-l,b-t,l/detail-this.ox,t/detail-this.oy,(r-l)/detail,(b-t)/detail)
   }
   flush(c:Ctx){
     this.light()
-    for(const v of this.veil)this.blit(v.p,v.x,v.y,v.z,v.opacity,0)
     this.c.putImageData(this.data,0,0)
     c.drawImage(this.c.canvas,-this.ox,-this.oy)
-    this.bloom(c)
+    this.drawFigures(c)
   }
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {GameLogic} from '../src/core/GameLogic'
-import {Run,bosses,runners,hit} from '../src/arcade/game'
+import {Run,bosses,runners,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
 import {BoxGeometry,BufferAttribute,Mesh} from 'three'
+import {portraitFrame,poseSlices,type Portrait} from '../src/arcade/slices'
+import {puppet} from '../src/arcade/puppets'
 import {model} from '../src/arcade/actors'
 import {objectAxes,project} from '../src/arcade/stack'
 import {cordon} from '../src/core/Quick'
@@ -75,6 +77,104 @@ for(const bad of [false,true])for(let i=0;i<6;i++){
   }
 }
 console.log('Passed 12 three-dimensional silhouettes, eight headings, animation and ground support.')
+for(const bad of [false,true])for(let id=0;id<6;id++){
+  const {pieces,head,foot}=poseSlices(id,bad,'idle',0)
+  const skull=pieces.find(p=>p.joint===head)!
+  assert.equal(skull.joint.headOrigin,head.origin)
+  assert(pieces.some(p=>!p.joint.headOrigin))
+  assert(Number.isFinite(foot))
+  const front=puppet(id,bad,0,0)
+  // A pixel can use one of four tones, with or without the cool rim.
+  // Blending adjacent colours would expand this palette by orders of magnitude.
+  const materials=new Set<number>()
+  for(const {shell} of pieces)for(const {col} of shell.surfaces)materials.add(col)
+  assert(new Set(front.pixels).size<=materials.size*8+2)
+  assert(front.pixels.every(c=>c===0||c>>>24===255))
+  assert.equal(front,puppet(id,bad,2*Math.PI,0))
+  assert.notDeepEqual(front.pixels,puppet(id,bad,Math.PI/180,0).pixels)
+  const poses=bad?['walk','swing','scan','carry','lock','pickup'] as const:
+    ['run','injured','vault','work','heal','down','carried','restrained'] as const
+  for(const pose of poses){
+    const img=portraitFrame(id,bad,.51,1.5,pose,false)
+    assert(Number.isInteger(img.headX)&&Number.isInteger(img.headY))
+    assert(img.headX>img.left&&img.headX<img.left+img.w&&img.headY>img.top&&img.headY<img.top+img.h)
+    assert(img.faces.filter(Boolean).length>1450)
+    assert(img.w<215&&img.h<215&&img.top<0)
+  }
+  const frames=new Set<string>()
+  for(let i=0;i<24;i++){
+    const img=portraitFrame(id,bad,.6,i/3,'run',true)
+    frames.add(Buffer.from(img.pixels.buffer).toString('base64'))
+  }
+  assert.equal(frames.size,24)
+}
+// Align the crop on the skull, not the animated bounding box. Keep the
+// original sampling cadence so extra idle frames cannot mask a regression.
+function headChange(a:Portrait,b:Portrait){
+  const center=(p:Portrait)=>(p.headY-p.top)*p.w+p.headX-p.left
+  const x=center(a),y=center(b)
+  let changed=0
+  for(let j=-14;j<=14;j++)for(let i=-14;i<=14;i++){
+    if(i*i+j*j>196)continue
+    const u=a.pixels[x+j*a.w+i],v=b.pixels[y+j*b.w+i]
+    for(let k=0;k<=16;k+=8)if(Math.abs((u>>k&255)-(v>>k&255))>=50){changed++;break}
+  }
+  return changed
+}
+for(const pose of ['idle','walk','run'] as const){
+  const phases=pose==='idle'?4:3,n=pose==='idle'?16:24
+  let sum=0
+  for(let deg=-45;deg<=45;deg+=15){
+    const frames=Array.from({length:n},(_,i)=>portraitFrame(0,false,deg*Math.PI/180,i/phases,pose,false))
+    for(let i=0;i<n;i++)sum+=headChange(frames[i],frames[(i+1)%n])
+  }
+  const avg=sum/(7*n)
+  console.log(pose,avg.toFixed(2),'strong changes per 613 head pixels')
+  assert(avg<(pose==='idle'?47:21))
+}
+const initial=poseSlices(0,false,'idle',0)
+const move=poseSlices(0,false,'run',1.25)
+const anchored=(p:typeof move)=>p.pieces.filter(part=>part.joint.headOrigin===p.head.origin)
+assert(anchored(initial).length>=9) // skull, fringe, ponytail and both lenses
+anchored(initial).forEach(({shell},i)=>assert.equal(shell,anchored(move)[i].shell))
+const reference=portraitFrame(0,false,.2,0,'idle',false)
+portraitFrame(3,true,2.2,1,'swing',true)
+assert.deepEqual(portraitFrame(0,false,.2,0,'idle',false),reference)
+console.log('Passed joint-local head sampling, turn continuity and depth buffer reuse.')
+let pass:number[]=[]
+assert(canPlay(0,0)&&!canPlay(0,1)&&!canPlay(0,0,true))
+assert(!validPass([2,2])&&!validPass([1,9])&&!validPass(6))
+for(let i=0;i<stops.length;i++){
+  let state=523+i
+  const fight=new Run(0,i,undefined,()=>((state=Math.imul(state,1664525)+1013904223)>>>0)/4294967296,pass)
+  assert.equal(fight.elite,i>=3)
+  assert.equal(fight.enemy,i*2%6)
+  if(i>=3)assert(fight.bossHP>new Run(0,i-3).bossHP)
+  assert.deepEqual(fight.items,pass)
+  assert(!canPlay(pass.length,i+1))
+  for(let n=0;n<60*120&&fight.phase!=='won'&&fight.phase!=='lost';n++){
+    if(fight.phase==='pick'){
+      assert.equal(fight.cleared,1)
+      assert.equal(award(pass,fight),pass)
+      assert.equal(fight.choices.length,3)
+      fight.choose(fight.choices[0])
+      assert.equal(fight.enemy,i*2%6+1)
+    }
+    if(fight.cooldown<=0)fight.special()
+    for(const h of fight.hazards)if(hit[h.kind][0]<25&&h.left>.1&&h.left<.5){
+      if(!fight.jumps||h.kind==='fence'&&fight.jumps===1&&h.left<.33)fight.jump()
+    }
+    fight.step(1/60)
+  }
+  assert.equal(fight.phase,'won')
+  assert.equal(fight.cleared,2)
+  pass=award(pass,fight)
+  assert.equal(pass.length,i+1)
+  assert.equal(award(pass,fight),pass)
+  assert(canPlay(pass.length,Math.min(5,i+1)))
+  assert.equal(canPlay(pass.length,0,true),pass.length===6)
+}
+console.log('Passed dense joint surfaces, 24 stride phases, two circuits of paired bosses and cumulative rewards.')
 const closed=[{x:1,z:0,lockedFor:3}]
 assert(cordon(2,closed,{x:6,z:0})&&!cordon(4,closed,{x:6,z:0}))
 assert(cordon(4,closed,{x:4,z:0})&&!cordon(1,closed,{x:4,z:0}))
@@ -108,7 +208,7 @@ for(let i=0;i<6;i++){
   assert.equal(site.lockedFor,i===2?20:15)
   assert.equal(guard['roadClosed'](k),i===2)
   let seed=577+i
-  const g=new Run(i,i,undefined,()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+  const g=new Run(i,null,undefined,()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   assert.equal(new Set(g.sequence).size,6)
   g.jump();g.jump();g.jump()
   assert.equal(Number(g.jumps),2)
@@ -117,24 +217,24 @@ for(let i=0;i<6;i++){
   let used=0
   for(let n=0;n<60*115;n++){
     if(g.phase==='pick'){
-      assert.equal(g.choices.length,3)
+      assert(g.choices.length<=3&&g.choices.length>=1)
       g.choose(-1);assert.equal(g.phase,'pick')
       g.choose(g.choices[0]);used++
+      if(used===3)break
     }
     if(g.phase==='won'||g.phase==='lost')break
     if(g.cooldown<=0)g.special()
     const h=g.hazards[0]
-    if(h&&hit[h.kind][0]===0&&h.left<.39*g.speed&&h.left>.1*g.speed){
-      if(!g.jumps||((h.kind==='fence'||g.speed<1)&&g.jumps===1&&h.left<.22*g.speed))g.jump()
+    if(h&&hit[h.kind][0]<25&&h.left<.5*g.speed&&h.left>.1*g.speed){
+      if(!g.jumps||((h.kind==='fence'||g.speed<1)&&g.jumps===1&&h.left<.33*g.speed))g.jump()
     }
     g.step(1/60)
     assert(g.hp>=0&&g.hp<=g.hearts&&Number.isFinite(g.y)&&g.y>=0)
   }
-  assert.equal(g.phase,'won',g.pilot.name)
-  assert.equal(used,2)
+  assert.equal(g.phase,'run',g.pilot.name)
+  assert.equal(used,3)
   assert.equal(g.cleared,3)
   assert(g.score>0&&g.tickets>0)
-  g.continueRun()
   assert.equal(g.stage,3);assert.equal(g.phase,'run')
 }
 const noInput=new Run(0,0)
@@ -155,4 +255,4 @@ for(let seed=1;seed<=120;seed++){
   tally[s.outcome!]++;duration+=s.time
 }
 assert(Object.values(tally).every(n=>n>0))
-console.log('Passed all six rosters, three-stage runs, defeat, endless and 120 short 4v1 matches.',tally,duration/120)
+console.log('Passed all six rosters, paired runs, defeat, endless and 120 short 4v1 matches.',tally,duration/120)

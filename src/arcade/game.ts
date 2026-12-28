@@ -18,6 +18,18 @@ export const bosses:Boss[] = [
   {name:'园丁',place:'东区粮仓',color:'#b6eb68',tip:'双跳越过护栏，巡线机经过时贴地',pattern:['cone','fence','drone','fence','beacon']},
   {name:'转运员',place:'转运站入口',color:'#ff8f6d',tip:'跳过转运车，注意随后的低位光束',pattern:['train','ray','beacon','train','drone','cone']},
 ]
+// The second circuit pairs the same six guardians with faster mixed attacks.
+export const stops=Array.from({length:6},(_,i)=>({
+  pair:[2*(i%3),2*(i%3)+1], lap:i<3?'一周目':'二周目', number:i%3+1,
+  reward:runners[i+1]?.name??'1V4 监护者'
+}))
+const enhanced:Attack[][]=[
+  ['book','bell','bell','drone','bell'],['ray','drone','cone','beacon','ray'],
+  ['fence','cone','drone','ray','cone'],['speaker','book','ray','speaker','drone'],
+  ['cone','fence','beacon','speaker','fence'],['train','drone','fence','ray','train','beacon']
+]
+export const canPlay=(cleared:number,pilot:number,hunter=false)=>
+  hunter?cleared===stops.length:pilot>=0&&pilot<runners.length&&pilot<=cleared
 export const perks = [
   {name:'汽水补给',tip:'心上限 +1，回复两颗心',icon:'heart'},
   {name:'双响炮',tip:'每两发追加一枚追弹',icon:'bolt'},
@@ -29,6 +41,17 @@ export const perks = [
   {name:'火花芯片',tip:'普通射击伤害 +2',icon:'flame'},
   {name:'连发机关',tip:'普通射击间隔缩短 25%',icon:'star'},
 ]
+// Each entry is the ability taken on first clear. Derive unlocks from the
+// same ticket so a failed write cannot split abilities from level progress.
+export function validPass(pass:unknown):pass is number[]{
+  return Array.isArray(pass)&&pass.length<=stops.length&&new Set(pass).size===pass.length&&
+    pass.every(i=>Number.isInteger(i)&&i>=0&&i<perks.length)
+}
+export function award(pass:number[],fight:Run){
+  if(fight.stop!==pass.length||fight.phase!=='won'||fight.cleared!==2)return pass
+  if(!pass.every((id,i)=>fight.items[i]===id)||fight.items.length!==pass.length+1||!validPass(fight.items))return pass
+  return fight.items.slice()
+}
 // Bounds relative to the track, and horizontal half-width in seconds of travel.
 export const hit:Record<Attack,[number,number,number]> = {
   bell:[0,22,.066],book:[49,67,.09],train:[0,33,.12],beacon:[54,78,.085],
@@ -90,11 +113,17 @@ export class Run {
   private buffered=0
   private breakTime=0
   private sound:(cue:Cue)=>void
-  constructor(public hero:number, first:number, sound:(cue:Cue)=>void = ()=>{},private random=Math.random) {
+  constructor(public hero:number,readonly stop:number|null,sound:(cue:Cue)=>void=()=>{},
+    private random=Math.random,powers:number[]=[]){
     this.sound=sound
-    this.sequence=[first,...mix(bosses.map((_,i)=>i).filter(i=>i!==first),random)]
+    this.sequence=stop===null?mix(bosses.map((_,i)=>i),random):stops[stop].pair
+    this.items=powers.slice()
+    this.hp=this.hearts=maxHeart+Number(this.items.includes(0))
     this.arrive()
   }
+  get challenge(){return this.stop!==null}
+  get elite(){return this.stop===null?this.stage>=6:this.stop>=3}
+  get difficulty(){return this.stop===null?Math.min(10,this.stage+4):this.stop*2+this.stage}
   get enemy(){return this.sequence[this.stage%this.sequence.length]}
   get info(){return bosses[this.enemy]}
   get pilot(){return runners[this.hero]}
@@ -105,9 +134,10 @@ export class Run {
   }
   private arrive(){
     this.phase='run'
-    this.bossHP=this.bossMax=145+this.stage*54
+    this.bossHP=this.bossMax=this.stop===null?290+this.stage*36:
+      Math.round((132+this.enemy*18)*(this.elite?1.65:1))
     this.fireIn=.12
-    this.spawnIn=this.stage===0?.88:.65
+    this.spawnIn=this.elite?.52:.88
     this.attack=this.shotCount=this.clock=this.bossFlash=0
     this.invincible=this.cooldown=this.power=this.buffered=0
     this.armor=this.items.includes(5)
@@ -151,15 +181,15 @@ export class Run {
     this.sound('shot')
   }
   private spawn(){
-    const pattern=this.info.pattern
+    const pattern=this.elite?enhanced[this.enemy]:this.info.pattern
     const kind=pattern[this.attack++%pattern.length]
-    const duration=travel-Math.min(this.stage,7)*.048
+    const duration=travel-Math.min(this.difficulty,10)*.036
     this.hazards.push({left:duration,kind,duration,passed:false})
     const high=hit[kind][0]>26
     for(let i=-2;i<=2;i++){
       this.loot.push({left:duration+i*.15,height:high?14:(kind==='fence'?99:66)-i*i*8})
     }
-    this.spawnIn=(this.stage===0?2.22:2.02)-Math.min(this.stage,7)*.095+(kind==='fence'?.18:0)
+    this.spawnIn=(this.elite?1.76:2.16)-this.difficulty*.046+(kind==='fence'?.18:0)
   }
   private hurt(){
     if(this.invincible>0)return
@@ -191,12 +221,7 @@ export class Run {
       this.hp=Math.min(this.hearts,this.hp+2)
     }
     this.stage++
-    this.arrive()
-  }
-  continueRun(){
-    if(this.phase!=='won')return
-    this.stage++
-    this.hp=this.hearts
+    this.hp=Math.min(this.hearts,this.hp+1)
     this.arrive()
   }
   step(dt:number){
@@ -215,9 +240,9 @@ export class Run {
     if(this.phase==='break'){
       this.breakTime-=dt
       if(this.breakTime<=0){
-        if(this.cleared%3===0)this.phase='won'
+        if(this.challenge&&this.cleared===2)this.phase='won'
         else {
-          this.choices=mix(perks.map((_,i)=>i).filter(i=>i===0||!this.items.includes(i)),this.random).slice(0,3)
+          this.choices=mix(perks.map((_,i)=>i).filter(i=>!this.items.includes(i)||!this.challenge&&i===0),this.random).slice(0,3)
           this.phase='pick'
         }
       }

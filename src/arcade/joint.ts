@@ -81,9 +81,19 @@ function volume(b:Part){
   return v
 }
 
+export type Brush={x:number;y:number;z:number;u:number;v:number;w:number;
+  pixel:(x:number,y:number,z:number)=>number;material:string}
+export type Parts=Map<Joint,Brush[]>
 export class Joint{
-  constructor(readonly skin:Stack,readonly origin:V=[0,0,0],
-    private a:V=[1,0,0],private b:V=[0,1,0],private c:V=[0,0,1],readonly bones?:BoneLine[]){}
+  constructor(readonly skin:Stack|Parts,readonly origin:V=[0,0,0],
+    private a:V=[1,0,0],private b:V=[0,1,0],private c:V=[0,0,1],readonly bones?:BoneLine[],
+    public headOrigin?:V){}
+  // Mark the centre of the skull, not the pivot at the base of the neck.
+  // Descendants keep their own rotations but share one sampling origin.
+  asHead(){
+    this.headOrigin=this.origin
+    return this
+  }
   point(x:number,y:number,z:number,offset=1):V{
     const {origin:o,a,b,c}=this
     return [a[0]*x+b[0]*y+c[0]*z+o[0]*offset,a[1]*x+b[1]*y+c[1]*z+o[1]*offset,a[2]*x+b[2]*y+c[2]*z+o[2]*offset]
@@ -95,10 +105,16 @@ export class Joint{
     return new Joint(this.skin,o,
       this.point(cy*cz,cx*sz+sx*sy*cz,sx*sz-cx*sy*cz,0),
       this.point(-cy*sz,cx*cz-sx*sy*sz,sx*cz+cx*sy*sz,0),
-      this.point(sy,-sx*cy,cx*cy,0),this.bones)
+      this.point(sy,-sx*cy,cx*cy,0),this.bones,this.headOrigin)
   }
-  private scan(x:number,y:number,z:number,u:number,v:number,w:number,pixel:(x:number,y:number,z:number)=>number){
+  private scan(material:string,x:number,y:number,z:number,u:number,v:number,w:number,pixel:(x:number,y:number,z:number)=>number){
     const {a,b,c,skin}=this,[cx,cy,cz]=this.point(x,y,z)
+    if(skin instanceof Map){
+      let group=skin.get(this)
+      if(!group)skin.set(this,group=[])
+      group.push({x,y,z,u,v,w,pixel,material})
+      return this
+    }
     const extent=(i:number)=>Math.abs(a[i])*u+Math.abs(b[i])*v+Math.abs(c[i])*w
     const dx=extent(0),dy=extent(1),dz=extent(2)
     for(let j=Math.ceil(cy-dy);j<=cy+dy;j++)for(let k=Math.ceil(cz-dz);k<=cz+dz;k++){
@@ -116,32 +132,66 @@ export class Joint{
   }
   // Centre and radii in joint-local coordinates.
   ball(x:number,y:number,z:number,u:number,v:number,w:number,col:number){
-    return this.scan(x,y,z,u,v,w,(a,b,c)=>a*a/(u*u)+b*b/(v*v)+c*c/(w*w)<=1.018?col:0)
+    return this.scan('s'+col,x,y,z,u,v,w,(a,b,c)=>a*a/(u*u)+b*b/(v*v)+c*c/(w*w)<=1.018?col:0)
   }
   // Centre and full widths.
   box(x:number,y:number,z:number,u:number,v:number,w:number,col:number){
-    return this.scan(x,y,z,u*.5,v*.5,w*.5,()=>col)
+    return this.scan('b'+col,x,y,z,u*.5,v*.5,w*.5,()=>col)
   }
   link(x:number,y:number,z:number,i:number,j:number,k:number,r:number,col:number){
     const a=i-x,b=j-y,c=k-z,n=a*a+b*b+c*c||1
-    return this.scan(x+a/2,y+b/2,z+c/2,Math.abs(a)/2+r,Math.abs(b)/2+r,Math.abs(c)/2+r,(u,v,w)=>{
+    return this.scan('l'+[a,b,c,r,col],x+a/2,y+b/2,z+c/2,Math.abs(a)/2+r,Math.abs(b)/2+r,Math.abs(c)/2+r,(u,v,w)=>{
       const t=Math.max(-.5,Math.min(.5,(a*u+b*v+c*w)/n))
       return (u-t*a)**2+(v-t*b)**2+(w-t*c)**2<=r*r?col:0
     })
   }
   attach(part:Part,paint:number[]){
     const {lo,hi,w,d,data}=volume(part),h=hi[1]-lo[1]+1
-    this.scan(lo[0]+(w-1)/2,lo[1]+(h-1)/2,lo[2]+(d-1)/2,w/2,h/2,d/2,
+    this.scan('a'+[part.name,paint],lo[0]+(w-1)/2,lo[1]+(h-1)/2,lo[2]+(d-1)/2,w/2,h/2,d/2,
       (a,b,c)=>paint[data[Math.floor(a+w/2)+w*(Math.floor(c+d/2)+d*Math.floor(b+h/2))]])
   }
 }
 
 export function dress(root:Joint,rig:Rig,clip:string,frame:number,palette:number[]){
-  const track=rig.clips[clip]||rig.clips.idle,key=track[frame%track.length]
+  const track=rig.clips[clip]||rig.clips.idle,n=track.length
+  // Interpolate rotations before voxel projection. Clamp one-shot gestures
+  // at the last key so a landing or wind-up never wraps back to its start.
+  const once=clip==='swing'||clip==='vault'||clip==='lock'||clip==='scan'
+  const index=(i:number)=>track[once?Math.max(0,Math.min(n-1,i)):(i+n)%n]
+  const i=Math.floor(frame),t=frame-i
+  const a=index(i-1),b=index(i),c=index(i+1),d=index(i+2)
+  const key=t===0?b:b.map((v,j)=>v+.5*t*(c[j]-a[j]+t*(2*a[j]-5*v+4*c[j]-d[j]+t*(3*(v-c[j])+d[j]-a[j]))))
+  // The source mixer holds a single attack and vault stance. Layer timing
+  // on those joints rather than stretching the completed screen image.
+  const beat=Math.min(1,frame/3)
+  const arc=Math.sin(Math.PI*beat),breath=Math.sin(frame*Math.PI/2)
+  const snap=Math.max(0,Math.min(1,(beat-.53)/.4))
+  const follow=snap*snap*(3-2*snap)
   const nodes:Joint[]=[],joints:Record<string,Joint>={}
   for(const [i,p] of rig.bind.entries()){
     const [x,y,z]=p.offset,j=1+i*3,up=nodes[p.parent]||root
-    const part=up.joint(x,i===0?key[0]:y,z,key[j],key[j+1],key[j+2])
+    let rx=key[j],ry=key[j+1],rz=key[j+2],lift=0
+    if(clip==='swing'){
+      if(p.name==='torso'){rx+=.25*follow-.17*arc;ry+=.85*follow-.24*arc;rz+=.18*follow}
+      if(p.name==='armR'){rx+=.95*(1-arc)+1.28*follow;ry-=.7*follow}
+      if(p.name==='elbowR')rx-=.51*arc
+      if(p.name==='armL')rx-=.8*arc
+      if(p.name==='head'){rx-=.14*follow;ry-=.36*follow}
+      if(p.name==='kneeL')rx+=.45*follow
+    }else if(clip==='vault'){
+      if(p.name==='torso')rx-=.28*(1-arc)
+      if(p.name==='armL')rx+=.75*(beat-.5)
+      if(p.name==='armR')rx-=.85*(beat-.5)
+      if(p.name==='legL')rx+=.95*(1-arc)
+      if(p.name==='legR')rx+=.78*(1-beat)
+      if(p.name==='kneeL')rx-=1.48*(1-arc)
+      if(p.name==='kneeR')rx-=1.12*beat
+    }else if(clip==='idle'){
+      if(p.name==='torso'){lift=.34*breath;rz+=.018*breath}
+      if(p.name==='head'){rx+=.043*breath;ry+=.051*Math.cos(frame*Math.PI/2)}
+      if(p.name==='armR'||p.name==='armL')rx+=.065*breath
+    }
+    const part=up.joint(x,(i===0?key[0]:y)+lift,z,rx,ry,rz)
     nodes.push(part)
     joints[p.name]=part
     if(root.bones&&(p.name.startsWith('knee')||p.name.startsWith('elbow'))){

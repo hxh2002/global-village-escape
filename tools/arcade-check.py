@@ -33,7 +33,7 @@ bridge = """
 window.calls=[];
 window.xhs = {launchOptions:{miniToolEnv:{buildVersion:9550003}},miniTool:{
  getWindowInfo:async()=>({windowWidth:innerWidth,windowHeight:innerHeight,safeArea:{top:29,left:0,right:innerWidth,bottom:innerHeight-20},menuButtons:{capsule:{width:80,height:36,bottom:74}}}),
- getStorage:async()=>({data:'10'}),
+ getStorage:async({key})=>({data:key.endsWith('best.v1')?'10':''}),
  setStorage:async params=>{calls.push(params);return {errMsg:'setStorage:ok'}}
 }};
 """
@@ -82,7 +82,31 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     tap('nextAngle')
     assert p.locator('#portrait').screenshot()!=front
     tap('prevAngle')
-    tap('pick5');tap('confirm')
+    tap('pick5')
+    assert not p.locator('#confirm').count()
+    tap('rival')
+    assert not p.locator('#custodian,#express,#endless').count()
+    assert '可解锁 玛拉' in p.locator('#challenge').inner_text()
+    tap('challenge')
+    assert not p.locator('#endless').count()
+    assert p.locator('#stop1').is_disabled()
+    shot('stops')
+    tap('close');tap('crew');tap('pick4')
+    assert p.locator('#unlock').count()==1 and p.locator('#confirm').count()==0
+    tap('unlock');tap('stop0')
+    assert p.locator('#jump').count()==1
+    tap('pause');tap('exit')
+    p.close()
+    p=setup(390,844,bridge+"xhs.miniTool.getStorage=async({key})=>({data:key.endsWith('chase.v1')?'[7,1,8,0,5,3]':'10'})")
+    tap('challenge')
+    assert p.locator('#endless').count()==1
+    shot('full')
+    tap('endless')
+    assert '1/2' not in p.locator('#foe').inner_text()
+    tap('pause')
+    assert '火花芯片' in p.locator('.powers').inner_text()
+    tap('exit')
+    tap('crew');tap('f2');tap('pick5');tap('confirm')
     assert '转运员出战' in p.locator('body').inner_text()
     tap('start')
     assert p.locator('#act').inner_text()=='攻击'
@@ -90,9 +114,8 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     tap('route');p.wait_for_timeout(200)
     shot('hunter')
     tap('pause');tap('exit')
-    tap('mode');tap('civilian')
     p.set_viewport_size({'width':390,'height':844})
-    tap('start')
+    tap('civilian')
     p.wait_for_timeout(150)
     shot('station')
     tap('route')
@@ -130,12 +153,72 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     shot('result')
     click('retry');step(10)
     assert p.locator('#timer').inner_text()=='01:40'
-    click('pause');click('exit');click('mode');click('express');click('start')
+    click('pause');click('exit');click('challenge');click('stop0')
     step(22);p.keyboard.press('Space');step(5);click('power');step(2)
     assert p.locator('#power').is_disabled()
-    shot('express')
+    shot('challenge')
     step(500)
     assert p.locator('#retry').count()+p.locator('[id^=perk]').count()>0
+    p.close()
+    def fight():
+        step(25);click('power')
+        step(55);click('jump')
+        step(72);click('power')
+        step(145)
+    # Both opponents must fall before the first ticket is earned.
+    p=setup(390,844,clock+bridge)
+    click('challenge');click('stop0');fight()
+    assert p.locator('[id^=perk]').count()==3
+    assert not p.evaluate("calls.some(c=>c.key.endsWith('chase.v1'))")
+    # The idle loss check on stop 1 needs a perk that won't let auto-fire
+    # defeat the first enemy unaided. Three choices always leave one eligible.
+    p.evaluate("document.querySelector('[id^=perk]:not(#perk1):not(#perk7)').click()")
+    step(2)
+    assert '2/2' in p.locator('#foe').inner_text()
+    fight()
+    assert '新解锁 玛拉' in p.locator('.summary').inner_text()
+    assert p.evaluate("calls.some(c=>c.key.endsWith('chase.v1')&&JSON.parse(c.data).length===1)")
+    shot('reward')
+    click('exit');click('crew');click('pick1');click('confirm')
+    assert '玛拉出战' in p.locator('.info').inner_text()
+    click('challenge')
+    assert not p.locator('#stop1').is_disabled() and p.locator('#stop2').is_disabled()
+    click('stop1');step(500)
+    assert '追击失败' in p.locator('#overlay').inner_text()
+    click('exit');click('challenge')
+    assert p.locator('#stop2').is_disabled()
+    p.close()
+    # A corrupt ticket must never be replaced by a smaller local value.
+    p=setup(390,844,clock+bridge+"xhs.miniTool.getStorage=async({key})=>({data:key.endsWith('chase.v1')?'99':'10'})")
+    click('challenge')
+    assert p.locator('#stop1').is_disabled()
+    click('stop0');fight()
+    p.evaluate("document.querySelector('[id^=perk]').click()")
+    fight()
+    assert '仅本次有效' in p.locator('#progress').inner_text()
+    assert not p.evaluate("calls.some(c=>c.key.endsWith('chase.v1'))")
+    p.close()
+    # Restore five abilities, beat the final pair and enter the new side.
+    p=setup(390,844,clock+bridge+"xhs.miniTool.getStorage=async({key})=>({data:key.endsWith('chase.v1')?'[7,1,8,0,5]':'10'})")
+    assert not p.locator('#custodian').count()
+    click('challenge')
+    assert not p.locator('#endless').count()
+    click('stop5');step(3)
+    assert '强化 园丁' in p.locator('#foe').inner_text()
+    shot('elite')
+    for n in range(2):
+        for _ in range(70):
+            if p.locator('#retry,[id^=perk]').count():break
+            if not p.locator('#power').is_disabled():click('power')
+            step(6)
+        if n==0:
+            p.evaluate("document.querySelector('[id^=perk]').click()")
+            step(2)
+            assert '强化 转运员' in p.locator('#foe').inner_text()
+    assert '无尽模式已开放' in p.locator('#overlay').inner_text()
+    assert p.evaluate("calls.some(c=>c.key.endsWith('chase.v1')&&JSON.parse(c.data).length===6)")
+    click('next');step(5)
+    assert p.locator('#act').inner_text()=='攻击'
     p.close()
     # Both routes use public buttons only. A warning gives the civilian AI
     # time to stop before a scan. Two evacuees are a draw, four a win.
@@ -168,7 +251,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
         p=setup(320,568,clock+bridge+bad)
         step(5)
         assert p.locator('#best').inner_text()=='000000'
-        click('mode');click('express');click('start');step(500)
+        click('challenge');click('stop0');step(500)
         assert p.locator('#retry').count()==1 and p.evaluate('calls.length')==0
         p.close()
     # Rotation uses only the production controls. The held player stays at

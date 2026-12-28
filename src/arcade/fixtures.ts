@@ -3,10 +3,75 @@ import {basis} from './projection'
 
 const navy=0x1a2450,steel=0x486aaa,edge=0x92ceed,black=0x0c1330
 const cyan=glow+0x72ffed,amber=glow+0xffc353,rose=glow+0xff4168
-export type Prop='cabinet'|'locker'|'hatch'|'post'|'gate'|'bars'|'pole'|'tree'|'bush'|'barrier'|'bollard'|'cover'
+export type Prop='cabinet'|'locker'|'hatch'|'post'|'gate'|'bars'|'pole'|'tree'|'bush'|'barrier'|'bollard'|'cover'|'skiff'|'buoy'|'pier'|'cedar'|'signal'|'shed'|'cargo'|'reeds'
 function construct(kind:Prop,state:number){
   const s=new Stack()
-  if(kind==='cabinet'){
+  if(kind==='skiff'){
+    // A varnished workboat, wheelhouse and a brass storm lantern.
+    for(let i=-18;i<=18;i++){
+      const w=7-Math.max(0,Math.floor((Math.abs(i)-9)*.6))
+      s.box(i,0,-w,1,4,w*2,0x813f4f).box(i,4,-w,1,1,w*2,0xc57757)
+      for(const z of [-w,w-1])s.box(i,1,z,1,5,1,0x482843).box(i,5,z,1,1,1,0xf9b179)
+    }
+    for(const x of [5,11])s.box(x,5,-6,2,1,12,0x814b48)
+    s.box(-13,5,-5,13,5,10,0x374f79).box(-12,10,-5,11,4,10,amber)
+      .box(-14,14,-6,15,2,12,navy).box(-13,16,-5,13,1,10,steel)
+    for(const z of [-6,5])for(const x of [-13,-7,-1])s.box(x,9,z,1,5,1,navy)
+    s.box(-8,17,-1,1,7,1,black).box(-7,21,-1,5,3,1,0xef5852)
+      .box(13,5,0,1,6,1,black).box(12,11,-1,3,3,3,amber)
+  }else if(kind==='pier'){
+    for(const x of [-6,5])s.box(x,2,-17,2,3,34,0x482644)
+    for(let i=-5;i<=5;i++){
+      s.box(-7,5,i*3,14,1,3,i%2?0x915764:0x865268)
+      s.box(-7,6,i*3,14,1,2,i%2?0xbb7b69:0xa96d64)
+      s.put(i%3,6,i*3,0x653c50)
+    }
+    for(const x of [-7,6])for(const z of [-15,0,15]){
+      s.box(x-1,0,z-1,3,10,3,0x503043).box(x-1,10,z-1,3,1,3,0xf8b774)
+        .box(x-1,8,z-1,3,1,3,0xd48d66)
+      if(z>0)s.box(x,11,z,1,5,1,black).box(x-1,16,z-1,3,4,3,amber).box(x-2,20,z-2,5,1,5,navy)
+    }
+  }else if(kind==='buoy'){
+    s.ball(0,1,0,4,2,4,0xb33852).ball(0,2,0,3,1,3,0xff9769)
+      .box(-1,2,-1,2,5,2,navy).box(-1,7,-1,2,2,2,state?cyan:rose)
+  }else if(kind==='reeds'){
+    for(let i=0;i<8;i++){
+      const x=(i*3)%11-6,z=(i*5)%7-3,h=4+i%5
+      s.box(x,0,z,1,h,1,i%2?0x2f807c:0x235765)
+      if(i%2)s.box(x,h,z,1,2,1,0xe4a067)
+    }
+  }else if(kind==='signal'){
+    s.box(-2,0,-2,4,3,4,steel).box(-1,3,-1,2,20,2,0x323354)
+      .box(-3,17,-2,6,12,4,navy).box(-4,29,-3,8,1,6,steel)
+    for(const z of [-2,2])for(const j of [0,1])
+      s.ball(0,20+j*5,z,2,2,1,j===state?state?rose:cyan:black)
+    s.box(-2,7,-2,4,2,4,0xffc071)
+  }else if(kind==='shed'){
+    s.box(-15,0,-7,30,13,14,0x22274c).box(-16,13,-8,32,2,16,0x42587b)
+    for(let i=0;i<5;i++)s.box(-16,15+i,-8+i,32,1,16-2*i,i%2?0x344b6a:0x384465)
+    for(const z of [-8,7]){
+      s.box(-14,6,z,28,5,1,0x101835)
+      for(let x=-13;x<13;x+=4)s.box(x,7,z,3,3,1,(x+state)%3?0xe2995e:0x446390)
+      s.box(-15,3,z,30,1,1,0x8d4956)
+    }
+    s.box(-12,17,1,3,7,3,0x2d3153).box(-13,24,0,5,1,5,0x8f5a6a)
+  }else if(kind==='cargo'){
+    s.box(-9,0,-5,18,9,10,state?0x894050:0x275375)
+    for(const z of [-6,5])for(let x=-9;x<9;x+=3)s.box(x,0,z,1,9,1,state?0xad5958:0x386483)
+    for(const y of [0,9])s.box(-10,y,-6,20,1,12,state?0xc5755c:0x5887a3)
+    for(const x of [-10,9])for(const z of [-4,0,4])s.box(x,0,z,1,9,1,navy)
+    s.box(2,4,6,4,3,1,0xe4b484)
+  }else if(kind==='cedar'){
+    s.box(-1,0,-1,3,14,3,0x372748)
+    for(let i=0;i<3;i++){
+      const r=7-i
+      for(let j=0;j<6;j++){
+        const a=r-j*.84
+        s.ball(0,8+i*6+j*1.6,0,a,1.5,a,i===0?0x13324b:i===1?0x16465a:0x1d5d6d)
+        if(j===1||j===4)s.ball(-1,8+i*6+j*1.6,-1,a,1,a,i===2?0x317884:0x1a505d)
+      }
+    }
+  }else if(kind==='cabinet'){
     const lit=[amber,cyan,rose][state%3]
     s.box(-6,0,-4,12,2,8,black).box(-5,2,-4,10,9,8,steel)
     s.box(-6,11,-5,12,2,10,navy).box(-5,13,-4,10,1,8,edge)
@@ -83,7 +148,7 @@ export function prop(kind:Prop,state=0,turn=0,scale=.13){
     let model=models.get(key)
     if(!model){model=construct(kind,state);models.set(key,model)}
     pic=project(model,worldAxes(scale,turn),true)
-    if(sprites.size>82)sprites.clear()
+    if(sprites.size>148)sprites.delete(sprites.keys().next().value!)
     sprites.set(k,pic)
   }
   return pic

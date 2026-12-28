@@ -10,7 +10,7 @@ import type {Pose} from './actors'
 import {puppet} from './puppets'
 import {texture} from './stack'
 import {elevation} from '../world/Levels'
-import {type Ctx,rect,halo,star,label,ink,gold,mint,white,oval} from './pixel'
+import {type Ctx,viewport,rect,halo,star,label,ink,gold,mint,white,oval} from './pixel'
 import {Landscape} from './landscape'
 import {at,Camera,worldInput,sx,sy,basis} from './projection'
 import {Atmosphere,pool,shade} from './lighting'
@@ -42,6 +42,7 @@ export class Station{
   private until=0
   private patrolId=''
   private hasActed=false
+  private motion=new Map<string,{pose:Pose;phase:number;yaw:number;time:number;stride:number}>()
   state
   constructor(readonly side:Role,readonly pilot:number,readonly boss:number,private sound:(cue:Cue)=>void){
     this.engine=new GameLogic(side,Date.now()%100000,false,undefined,
@@ -144,7 +145,7 @@ export class Station{
     }
   }
   private figure(c:Ctx,u:Unit,t:number,after:(()=>void)[]){
-    const {x,y}=at(u),stage=this.scene.stage,me=u.isLocal,bad=u.role==='custodian'
+    const x=sx(u.x,u.z),y=sy(u.x,u.z,elevation(u.x,u.z)),stage=this.scene.stage,me=u.isLocal,bad=u.role==='custodian'
     const key=this.scene.key(u),id=bad?this.boss:me?this.pilot:u.charIndex
     const walking=u.speedNow>.18,swing=this.scene.swing(u.id,t),carry=u.state==='carried'
     const gesture=bad&&this.gesture&&t-this.gesture.start<.55?this.gesture:null
@@ -157,11 +158,27 @@ export class Station{
       u.vault>0?'vault':action==='heal'||action==='rescue'?'heal':
       action==='work'||action==='lever'?'work':
       walking?u.state==='injured'?'injured':action==='run'?'run':'walk':'idle'
-    const frame=gesture?Math.min(3,Math.floor((t-gesture.start)*7.2)):
-      Math.floor(t*(walking?pose==='run'?16:11:pose==='idle'?2:7))
-    const theta=Math.atan2(basis.xz,basis.xx)+(me&&!this.hasActed&&!bad?0:u.rot)+(u.cornerLook??0)+swing*.78
+    // Keep gait phase through walk/run transitions. A step is tied to
+    // travel speed, while one-shots follow the simulation's actual timer.
+    const yaw=(me&&!this.hasActed&&!bad?0:u.rot)+(u.cornerLook??0)
+    let m=this.motion.get(u.id)
+    if(!m){m={pose,phase:0,yaw,time:t,stride:0};this.motion.set(u.id,m)}
+    const dt=Math.min(.1,Math.max(0,t-m.time))
+    m.time=t
+    const delta=yaw-m.yaw
+    m.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*23))
+    const stride=pose==='walk'||pose==='run'||pose==='injured'||pose==='carry'
+    if(m.pose!==pose){m.phase=0;m.pose=pose}
+    m.stride+=dt*Math.min(19,u.speedNow*(bad?2.65:3.38))
+    m.phase+=dt*(pose==='idle'?2.8:7)
+    const frame=pose==='swing'?(1-swing)*3:pose==='vault'?u.vault*3:
+      gesture&&pose===gesture.pose?Math.min(3,(t-gesture.start)*6):
+      stride?m.stride:m.phase
+    const attack=1-swing
+    const slash=swing>0?Math.max(0,Math.min(1,(attack-.52)*2.4)):0
+    const theta=Math.atan2(basis.xz,basis.xx)+m.yaw+(swing>0?-.45*Math.sin(attack*Math.PI)+slash*.62:0)
     const p=puppet(id,bad,theta+(carry?Math.PI/2:0),frame,pose)
-    const rise=Math.round(57.6*u.vault*(1-u.vault))+(carry?15:0)
+    const rise=57.6*u.vault*(1-u.vault)+(carry?15:0)+(stride?Math.sin(m.stride*Math.PI/2)*.58:0)
     const rotX=Math.sin(u.rot),rotZ=Math.cos(u.rot)
     if(me){
       const r=52+Math.sin(t*5.3)*2+Math.sin(t*11)
@@ -173,11 +190,11 @@ export class Station{
     const z=sy(u.x,u.z)+12*elevation(u.x,u.z)
     if(!carry){
       if(this.atmosphere.particles&&!this.scene.sheltered)this.scene.reflect(c,p,x,y,t)
-      shade(c,texture(p),x,y,p.h,key.x,key.y)
+      shade(c,texture(p),x,y,bad?52:41,key.x,key.y,p)
     }
     const shoulder=carry?12:0
-    stage.put(p,x+Math.round(Math.cos(theta)*shoulder),y-rise-Math.round(Math.sin(theta)*shoulder*.3),
-      z+rise+(me?15:2)-Math.sin(theta)*shoulder,1,.21+key.amber*.2)
+    stage.figure(u.id,p,x+Math.cos(theta)*shoulder,y-rise-Math.sin(theta)*shoulder*.3,
+      z+rise+(me?3:0)-Math.sin(theta)*shoulder,me?0xff95edff:bad?0xff8570ff:0xffdeff67,key.amber)
     if(bad&&id===1){
       for(let i=1;i<=5;i++){
         const ahead={x:u.x+rotX*i,z:u.z+rotZ*i}
@@ -188,7 +205,7 @@ export class Station{
       }
     }
     after.push(()=>{
-      const tall=u.state==='down'?15:-p.top+rise
+      const tall=u.state==='down'?15:-p.top/2+rise
       if(me){
         rect(c,x-6,y+2,13,1,gold)
         chevron(c,x,y-tall-8+Math.sin(t*5),gold)
@@ -200,10 +217,17 @@ export class Station{
       if(swing>0||u.action==='swing'){
         const dir=Math.atan2(sy(rotX,rotZ),sx(rotX,rotZ))
         c.save();c.translate(x,y-10);c.scale(1,.69)
-        c.beginPath();c.strokeStyle=danger;c.lineWidth=3
+        const edge=dir-1.4+2.8*slash
+        c.beginPath();c.lineWidth=1;c.strokeStyle='#ff617887'
         c.arc(0,0,31,dir-1.4,dir+1.4);c.stroke()
-        c.beginPath();c.lineWidth=1;c.strokeStyle=white
-        c.arc(0,0,33,dir-.7,dir+1);c.stroke();c.restore()
+        if(slash>0){
+          for(let j=0;j<7;j++){
+            c.beginPath();c.lineWidth=1+j*.54;c.globalAlpha=(j+1)/7
+            c.strokeStyle=j===6?white:danger
+            c.arc(0,0,31+j*.48,edge-(7-j)*.31,edge-(6-j)*.31+.05);c.stroke()
+          }
+        }
+        c.restore()
       }
       if(u.state==='injured'||u.state==='down'||u.state==='restrained'){
         rect(c,x+8,y-19,9,3,danger);rect(c,x+11,y-22,3,9,danger)
@@ -213,11 +237,11 @@ export class Station{
     })
   }
   draw(c:Ctx,dt=0){
-    const {width:w,height:h}=c.canvas
+    const {width:w,height:h}=viewport(c)
     const s=this.state,m=observer(s.units)!,t=s.time
-    const {x:dx,y:dy}=this.camera.offset(w,h)
+    const {x:dx,y:dy,fx,fy}=this.camera.offset(w,h)
     this.atmosphere.sample(dt)
-    c.save()
+    c.save();c.translate(fx,fy)
     const target=this.target,active=s.tasks.find(a=>a===target?.site)
     const actors=s.units.filter(u=>!departed(u)&&!u.hidden&&(u.visible||u.isLocal))
     const subjects=actors.map(u=>({x:u.x,z:u.z}))
@@ -241,7 +265,10 @@ export class Station{
       px=xx;pz=zz
     }
     const after:(()=>void)[]=[]
-    for(const u of actors)this.figure(c,u,t,after)
+    for(const u of actors){
+      const p=at(u)
+      if(p.x+dx>=-45&&p.x+dx<=w+45&&p.y+dy>=-30&&p.y+dy<=h+88)this.figure(c,u,t,after)
+    }
     this.scene.finish(c,t)
     for(const p of s.posts)if(m.carrying){
       const {x,y}=at(p)
@@ -285,11 +312,12 @@ export class Station{
     this.atmosphere.finish(c,t,true,0,this.scene.sheltered)
     if(this.pulse)rect(c,0,0,w,h,'#ff33572a')
     if(!this.guard&&s.threat>.25){
-      const border=c.createLinearGradient(0,0,w,0)
-      const col='rgba(255,38,74,'+s.threat*(.35+.15*Math.sin(t*6))+')'
-      border.addColorStop(0,col);border.addColorStop(.12,'#ff374900')
-      border.addColorStop(.88,'#ff374900');border.addColorStop(1,col)
-      rect(c,0,0,w,h,border)
+      const thickness=Math.round(2+s.threat*3)
+      for(const x of [0,w-thickness]){
+        rect(c,x,0,thickness,h,'#aa163a')
+        for(let j=-18+Math.floor(t*26)%18;j<h;j+=18)
+          rect(c,x,j,thickness,10,'#ff5361')
+      }
     }
     if(s.skillCheck){
       const sc=s.skillCheck,x=Math.round(w/2)-63,y=Math.round(h*.56)

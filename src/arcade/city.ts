@@ -1,6 +1,6 @@
 import {coach} from './railway'
-import {type Ctx,ink,white,mint,gold,layer,rect,oval,paint,line,halo,star,wordmark} from './pixel'
-import {cast} from './puppets'
+import {type Ctx,viewport,drawCast,ink,white,mint,gold,layer,rect,oval,paint,line,halo,star,wordmark} from './pixel'
+import {cast,phasesFor} from './puppets'
 import {Atmosphere,lit,poly,pool,shade,shaft} from './lighting'
 
 export function dice(seed:number){
@@ -38,9 +38,20 @@ function skyline(w:number,h:number,far:boolean){
 }
 function night(w:number,h:number){
   const c=layer(w,h)
-  const sky=c.createLinearGradient(0,0,0,h)
-  for(const [i,v] of ['#070f2d','#17295e','#314897','#7158aa','#f1829c','#ffbc83'].entries())sky.addColorStop(i*.2,v)
-  rect(c,0,0,w,h,sky)
+  // Interlocking silhouettes of cloud banks with long, stepped edges.
+  rect(c,0,0,w,h,'#101d4a')
+  const clouds=dice(773)
+  for(const [level,base,edge] of [[.31,'#253d80','#4156a4'],[.56,'#6454a3','#9771c0'],
+    [.72,'#bd6896','#ffad94'],[.85,'#ffac82','#ffdf92']] as const){
+    let y=Math.round(level*h),start=0
+    while(start<w){
+      const n=12+clouds(30)
+      y=Math.round(y*.74+level*h*.26)+2*(clouds(7)-3)
+      rect(c,start,y,n,h-y,base)
+      if(clouds(3)===0)rect(c,start+3,y-3,n-7,1,edge)
+      start+=n
+    }
+  }
   const rand=dice(351)
   for(let i=0;i<w*h/360;i++)rect(c,rand(w),rand(h*.82),1,1,['#455197','#7999e4','#a8e6fa'][rand(3)])
   const x=w*(w<h?.70:.79),y=h*(w<h?.695:.54),s=Math.round(Math.min(h*.16,w*.088))
@@ -87,11 +98,11 @@ function pole(c:Ctx,x:number,y:number,h:number,reverse:boolean){
   }
   rect(c,-3,23,6,9,ink);rect(c,-2,25,3,1,'#4e4778')
   line(c,1,32,13,23,ink,2);rect(c,13,23,10,3,ink)
-  rect(c,14,26,8,2,white);halo(c,18,28,17,'#ffb9328c')
+  rect(c,14,26,8,2,white)
   c.restore()
 }
 function repeat(c:Ctx,img:HTMLCanvasElement,offset:number,y:number){
-  for(let x=-Math.floor(offset)%img.width;x<c.canvas.width;x+=img.width)paint(c,img,x,y)
+  for(let x=-offset%img.width;x<viewport(c).width;x+=img.width)c.drawImage(img,Math.round(x*2)/2,y)
 }
 export class City{
   private sky:HTMLCanvasElement
@@ -105,12 +116,15 @@ export class City{
     this.far=skyline(w,86,true)
     this.near=skyline(w,68,false)
   }
+  fits(w:number,h:number,f:number){return this.w===w&&this.h===h&&this.floor===f}
   draw(c:Ctx,t:number,scroll:number,home:boolean){
     const {w,h,floor:f}=this
     paint(c,this.sky,0,0)
     for(let i=1;i<16;i++){
       const x=(131*i)%w,y=(i*37)%(f*.52)
-      if(Math.sin(i*21+t*2)>.1)star(c,x,y,i%2?mint:gold,i%3===1?2:1)
+      c.globalAlpha=.5+.49*Math.sin(i*21+t*2)
+      star(c,x,y,i%2?mint:gold,i%3===1?2:1)
+      c.globalAlpha=1
     }
     for(let i=0;i<3;i++){
       const x=w-((t*37+w*.37*i)%(w+120)),y=12+(w-x)*.33
@@ -151,9 +165,9 @@ export class City{
         rect(c,a,f-9,10,3,'#ffc86a74');rect(c,a-1,f-5,6,2,'#ffbc755c')
       }
     }
-    const base=c.createLinearGradient(0,f,0,h)
-    base.addColorStop(0,'#283872');base.addColorStop(.55,'#121f4b');base.addColorStop(1,'#0b1537')
-    rect(c,0,f+5,w,h-f,base)
+    rect(c,0,f+5,w,h-f,'#101c43')
+    rect(c,0,f+5,w,21,'#283872')
+    rect(c,0,f+26,w,3,ink)
     rect(c,0,f+5,w,6,ink);rect(c,0,f+5,w,3,'#a34845')
     for(let x=-Math.round(scroll)%10;x<w;x+=10)line(c,x,f+5,x-2,f+7,'#ffda62',2)
     rect(c,0,f+10,w,2,'#596099')
@@ -161,12 +175,13 @@ export class City{
       rect(c,i,f+12,2,12,'#1a234f');rect(c,i+2,f+12,47,1,'#393e79')
       rect(c,i+5,f+14,2,2,'#1b2455');rect(c,i+9,f+14,24,1,'#364475')
       rect(c,i+37,f+12,9,5,ink);rect(c,i+38,f+13,7,2,'#89e8ff')
-      pool(c,i+41,f+14,16,15,'#2bb8ff5e')
+      rect(c,i+36,f+16,11,1,'#459ad2')
+      rect(c,i+39,f+19,5,1,'#376ab2')
     }
     for(const l of [-1,1]){
       const x=l<0?px+18:w-px-18,y=roof+(l<0?23:40)
       shaft(c,x,y,-l*11,f-y,35,'#ffab51')
-      pool(c,x,y,21,21,'#ffae588c')
+      rect(c,x-10,y,20,1,'#ffdd898c')
       if(this.atmosphere.particles)for(let j=0;j<10;j++){
         const a=(j*.13+t*.21)%1
         rect(c,x-l*11*a+Math.sin(j*7+t)*a*27,y+(f-y)*a,1,1,'#ffeacaad')
@@ -180,14 +195,19 @@ export class City{
     if(hunter)pilot=0
     const walk=[0,1,2,3].filter(i=>i!==pilot%4)
     const team=[walk[0],walk[1],pilot,walk[2]]
+    const steps=phasesFor('run')
     for(const [i,id] of team.entries()){
       const x=w/2+(i-1.5)*k*39+19*k
       const y=f-1-(i%2===0?0:3)
       const scale=i===2?k*1.12:k
-      const img=cast(id,false,.43+Math.sin(t*1.8+i)*.32,Math.floor(t*13+i)%8,'run')
+      // Sample the turn at the same instant as the stride. Stagger the
+      // runners' updates to avoid rebuilding all four on the same tick.
+      const step=Math.round(t*13*steps+i/team.length)
+      const time=(step-i/team.length)/(13*steps)
+      const img=cast(id,false,.43+Math.sin(time*1.8+i)*.32,step/steps+i,'run')
       const side=x>w*.5
       shade(c,img,x,y,44*scale,side?-14:14,6)
-      paint(c,lit(img,i===2?.16:.8,side),x-scale*22,y-44*scale,scale)
+      drawCast(c,lit(img,i===2?.16:.8,side),x,y,scale)
       if(i===2&&!hunter){
         const y1=y-51*scale+Math.sin(t*5)*2
         for(let j=0;j<=4;j++)rect(c,x-4+j,y1+j,9-2*j,1,gold)
@@ -197,9 +217,10 @@ export class City{
     const bx=w/2-89*k
     if(hunter)for(let j=0;j<=4;j++)rect(c,bx-4+j,f-78*k+Math.sin(t*4)*3+j,9-2*j,1,gold)
     halo(c,bx,f-44*k,42*k,'#fe426c66')
-    const boss=cast(guard,true,.27+Math.sin(t*1.6)*.36,Math.floor(t*3)%4)
+    const idle=phasesFor('idle'),beat=Math.round(t*3*idle)/idle
+    const boss=cast(guard,true,.27+Math.sin(beat/3*1.6)*.36,beat)
     shade(c,boss,bx,f-1,68*k,18,7)
-    paint(c,lit(boss,.52),bx-34*k,f-73*k+Math.sin(t*4)*3,k*1.08)
+    drawCast(c,lit(boss,.52),bx,f-6*k+Math.sin(t*4)*3,k*1.08)
     this.atmosphere.finish(c,t)
     const size=Math.min((w-14)/126,(f-top)/75,3)
     const y=top+Math.round((f-top-75*k-27*size-14)*(w<h?.27:.42))

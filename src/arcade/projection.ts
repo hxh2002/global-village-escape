@@ -14,6 +14,7 @@ export function orient(angle:number){
 }
 export const sx=(x:number,z:number)=>basis.xx*x+basis.xz*z
 export const sy=(x:number,z:number,y=0)=>basis.yx*x+basis.yz*z-12*y
+export const point=(x:number,z:number,y=0):[number,number]=>[sx(x,z),sy(x,z,y)]
 export const at=(p:Point)=>({x:Math.round(sx(p.x,p.z)),y:Math.round(sy(p.x,p.z,elevation(p.x,p.z)))})
 export function worldInput(i:Input){
   const dx=i.mx,dz=i.mz
@@ -69,6 +70,8 @@ export class Camera{
     }
   }
   offset(w:number,h:number){
-    return {x:Math.round(w*.5-sx(this.x.value,this.z.value)),y:Math.round(h*.47-sy(this.x.value,this.z.value,this.height.value))}
+    const x=w*.5-sx(this.x.value,this.z.value),y=h*.47-sy(this.x.value,this.z.value,this.height.value)
+    const ix=Math.round(x),iy=Math.round(y)
+    return {x:ix,y:iy,fx:Math.round(2*(x-ix))*.5,fy:Math.round(2*(y-iy))*.5}
   }
 }

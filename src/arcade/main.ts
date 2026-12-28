@@ -1,28 +1,39 @@
+import {detail} from './pixel'
 import {City} from './city'
-import {prepareGround} from './terrain'
-import {Run,runners,bosses} from './game'
+import {prepareStation} from './landscape'
+import {Run,runners,bosses,stops,perks,award,canPlay} from './game'
 import {Host,AudioFX} from './host'
 import {Station,neutral} from './station'
 import {express} from './express'
-import {$,ui,on,btn,small,icon,soundButton,modes,overlay,close,dialog,roster,modeList,runHud,runView,
-  text,stationHud,chaseView,instructions,pad,pickPerk,type Mode} from './interface'
+import {$,ui,on,btn,small,icon,soundButton,modes,overlay,close,dialog,roster,stopList,runHud,runView,
+  text,stationHud,chaseView,instructions,pad,pickPerk,powersText,type Mode} from './interface'
 
 const canvas=$('scene') as HTMLCanvasElement
 const ctx=canvas.getContext('2d',{alpha:false})!
 const audio=new AudioFX()
-let mode:Mode='civilian',pilot=0,guard=0
+let mode:Mode='civilian',pilot=0,guard=0,displayed=0
+let stop:number|null=0
 let chase:Station|undefined,run:Run|undefined
 let city:City|undefined,top=0,floor=0,time=0
 let frame=0,previous=0,sim=0,hudTime=0
+const preload=prepareStation()
 let warm=false
 let screen:'home'|'play'|'paused'|'choice'|'result'='home'
 let stick:number|undefined,originX=0,originY=0,mx=0,mz=0
 const keys=new Set<string>()
 let input=neutral()
-const host=new Host(()=>{resize();record()})
+const host=new Host(()=>{
+  if(screen==='home'&&displayed!==host.cleared){
+    if($('stop0'))levels()
+    else if($('portrait'))chooseRole()
+    else if(overlay.hidden){home();return}
+  }
+  resize();record()
+})
 function record(){
   text('best',pad(host.best,6))
   text('status',host.status)
+  text('progress',host.progress)
   text('saved',host.status+'  '+pad(host.best,6))
 }
 function resize(){
@@ -30,16 +41,17 @@ function resize(){
   if(!box.width||!box.height||!innerHeight||!innerWidth)return
   const k=chase?Math.min(box.width/263,box.height/280):run?Math.min(box.width/262,box.height/308):Math.min(box.width/240,box.height/306)
   const scale=Math.max(.75,k,innerHeight/840,innerWidth/1080)
-  const w=Math.round(innerWidth/scale),h=Math.round(innerHeight/scale)
+  const w=Math.round(innerWidth/scale)*detail,h=Math.round(innerHeight/scale)*detail
   const track=Math.floor((box.top+box.height*(run ? .77 : .67))/scale)
   ui.classList.toggle('short',box.height<600)
   top=Math.round((box.top+Math.max(44+box.height*.046,box.height*.12))/scale)
-  if(canvas.width!==w||canvas.height!==h||floor!==track||!city){
+  if(canvas.width!==w||canvas.height!==h||floor!==track||!city||!chase&&!city.fits(w/detail,h/detail,track)){
     if(canvas.width!==w)canvas.width=w
     if(canvas.height!==h)canvas.height=h
+    ctx.setTransform(detail,0,0,detail,0,0)
     ctx.imageSmoothingEnabled=false
     floor=track
-    city=new City(w,h,floor)
+    if(!chase)city=new City(w/detail,h/detail,floor)
   }
   draw()
 }
@@ -68,25 +80,47 @@ function sound(){
     $('sound').setAttribute('aria-label',audio.muted?'开启音效':'关闭音效')
   })
 }
+function levels(){
+  stopList(host.powers,pilot,host.progress,i=>{mode=i===null?'express':'challenge';stop=i;start()})
+}
+function chooseRole(){
+  roster(mode,pilot,guard,host.cleared,(p,b,side)=>{pilot=p;guard=b;mode=side;home()},levels)
+}
 function home(){
+  displayed=host.cleared
+  if(mode==='challenge'||mode==='express')mode='civilian'
+  const hunter=mode==='custodian',unlocked=canPlay(displayed,0,true)
+  const name=hunter?bosses[guard].name:runners[pilot].name
+  const alternate=hunter?'civilian':'custodian'
   reset();close();chase=undefined;run=undefined;screen='home'
   ui.innerHTML=`<div class="edge top"></div><div class="edge bottom"></div>
   <div class="head">
     <div class="record">${icon('cup')}<div><span id="status"></span><b id="best"></b></div></div>
-    <div class="row">${soundButton(audio.muted)}${small('help','玩法说明','help')}</div>
+    <div class="row">
+      ${import.meta.env.MODE==='minitool'?'':'<a class="btn story-link" href="../" aria-label="返回剧情版">剧情版</a>'}
+      ${soundButton(audio.muted)}${small('help','玩法说明','help')}
+    </div>
   </div>
-  <div class="tag" id="tag"><i></i>${mode==='express'?'夜班车 · 极限跑酷':'4V1 夜班车大逃亡'}<i></i></div>
+  <div class="tag" id="tag"><i></i>${hunter?'1V4 夜班车封锁':'4V1 夜班车大逃亡'}<i></i></div>
   <div class="actions"><div class="controls">
-    ${btn('crew','选角色','side','crew')}
-    ${btn('start','开始游戏','primary','play')}
-    ${btn('mode','换模式','side','mode')}
-  </div><div class="info"><strong>${modes[mode]}</strong> · ${mode==='custodian'?bosses[guard].name:runners[pilot].name}出战</div></div>`
+    <div class="launch">
+      ${btn('start',modes[mode],'primary','play')}
+      ${btn('crew',name,'side','crew')}
+    </div>
+    <div class="departures ${unlocked?'complete':''}">
+      <button id="challenge" class="btn quest">${icon('ticket')}<span>追击模式<small>${unlocked?'无尽模式已开放':'可解锁 '+stops[displayed].reward}</small></span></button>
+      ${unlocked?btn(alternate,modes[alternate],'','shield'):''}
+    </div>
+    <div class="info"><strong>${name}出战</strong> · 追击进度 ${displayed} / ${stops.length}</div>
+  </div></div>`
   record();sound()
-  on('crew',()=>roster(mode,pilot,guard,(p,b,side)=>{pilot=p;guard=b;mode=side;home()}))
+  $('crew').setAttribute('aria-label','选角色，当前'+name)
+  on('crew',chooseRole)
   on('help',()=>{
     dialog('玩法说明',instructions(mode)+btn('go','开始游戏','primary wide'),close);on('go',start)
   })
-  on('mode',()=>modeList(pilot,guard,m=>{mode=m;home()}))
+  on('challenge',levels)
+  if(unlocked)on(alternate,()=>{mode=alternate;start()})
   on('start',start)
   resize();wake()
 }
@@ -96,10 +130,12 @@ function act(){
   else input.interact=true
 }
 function start(){
+  if(!canPlay(host.cleared,pilot,mode==='custodian'||mode==='express')||
+    mode==='challenge'&&(stop===null||stop>host.cleared||stop>=stops.length)){levels();return}
   close();reset()
   chase=undefined;run=undefined;screen='play'
-  if(mode==='express'){
-    run=new Run(pilot,guard,audio.play)
+  if(mode==='express'||mode==='challenge'){
+    run=new Run(pilot,stop,audio.play,Math.random,host.powers)
     runView();runHud(run)
     on('power',()=>run?.special());on('jump',()=>run?.jump())
   }else{
@@ -124,7 +160,7 @@ function resume(){
 function pause(){
   if(screen!=='play')return
   reset();screen='paused';sleep()
-  dialog('已暂停',instructions(mode)+`<div class="center">${btn('exit','回首页')}${soundButton(audio.muted)}${btn('resume','继续','primary')}</div>`,resume)
+  dialog('已暂停',instructions(mode)+(run?powersText(run.items):'')+`<div class="center">${btn('exit','回首页')}${soundButton(audio.muted)}${btn('resume','继续','primary')}</div>`,resume)
   on('exit',home);on('resume',resume);sound()
 }
 function result(){
@@ -141,13 +177,29 @@ function result(){
     won=run.phase==='won'
     title=won?'顺利到站':'末班车开走了'
     score=run.score
-    summary=`击退 ${run.cleared} 位首领 · ${run.tickets} 张车票<br>${won?'全员补满生命，可以继续下一程':run.info.name+' · '+run.info.tip}`
+    if(run.stop!==null){
+      const gained=award(host.powers,run)
+      const first=gained.length>host.cleared
+      if(won)host.unlock(gained)
+      const stage=stops[run.stop]
+      title=won?first?'解锁成功':'追击成功':'追击失败'
+      summary=`${stage.lap} · 第 ${stage.number} 关 · 击退 ${run.cleared}/2<br>${won?(first?'新解锁 ':'已解锁 ')+stage.reward:run.info.tip}
+        ${won&&run.stop===stops.length-1?'<br>无尽模式已开放':''}
+        ${first?'<small>能力保留 · '+perks[gained[gained.length-1]].name+'</small>':''}
+        <small id="progress">${host.progress}</small>`
+    }else summary=`无尽模式 · 击退 ${run.cleared} 位首领 · ${run.tickets} 张车票<br>${run.info.name} · ${run.info.tip}`
   }
+  const next=stop===stops.length-1?'进入 1V4':stop===2?'进入二周目':'挑战下一关'
   host.record(score)
   dialog(title,`<div class="score">${pad(score,6)}</div><p id="saved"></p><div class="summary">${summary}</div>
-    <div class="center">${btn('exit','回首页')}${btn('retry','再来一局','primary')}</div>${run&&won?btn('next','继续下一程','wide'):''}`)
+    <div class="center">${btn('exit','回首页')}${btn('retry','再来一局','primary')}</div>${run&&won?btn('next',next,'wide'):''}`)
   on('exit',home);on('retry',start);record()
-  if(run&&won)on('next',()=>{run?.continueRun();resume()})
+  if(run&&won)on('next',()=>{
+    if(stop===null)return
+    if(stop===stops.length-1)mode='custodian'
+    else stop++
+    start()
+  })
 }
 function tick(dt:number){
   if(run){
@@ -173,7 +225,6 @@ function wake(){
 function loop(now:number){
   frame=0
   if(document.hidden)return
-  if(screen==='home'&&previous&&now-previous<32){wake();return}
   const dt=previous?Math.min(.09,(now-previous)/1000):0
   previous=now;time+=dt
   if(screen==='play'){
@@ -189,8 +240,8 @@ function loop(now:number){
     }
   }
   draw(dt)
-  if(!warm&&screen==='home'&&time>.24&&mode!=='express'){
-    warm=true;prepareGround()
+  if(!warm&&screen==='home'&&time>.12&&performance.now()-now<10){
+    warm=!!preload.next().done
   }
   wake()
 }
@@ -207,7 +258,7 @@ function keyDown(e:KeyboardEvent){
     }
     return
   }
-  if(e.key==='Enter'&&screen==='home'&&document.activeElement?.tagName!=='BUTTON'){start();return}
+  if(e.key==='Enter'&&screen==='home'&&!document.activeElement?.matches('button,a')){start();return}
   if(screen!=='play')return
   if(e.key==='Escape'||e.code==='KeyP'){pause();return}
   keys.add(e.code)
@@ -256,6 +307,7 @@ function init(){
       audio.unlock()
       if(screen!=='play')audio.play('click')
     }
+    if(screen==='home'&&overlay.hidden&&displayed!==host.cleared)home()
     wake()
   })
   if(window.PointerEvent){

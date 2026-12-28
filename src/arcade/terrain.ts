@@ -1,12 +1,12 @@
 import {PLATFORM,RAIL_Z,ROADS} from '../world/MapData'
 import {elevation,inside,rooms,stairs,type Rect} from '../world/Levels'
-import {type Ctx,ink,gold,layer,rect,line,oval,paint} from './pixel'
+import {type Ctx,viewport,ink,gold,layer,rect,line,oval,paint} from './pixel'
 import {poly,pool,type XY} from './lighting'
-import {basis,sx,sy} from './projection'
+import {beyond} from './outskirts'
+import {basis,point} from './projection'
 import {dice} from './city'
 import {sheets,lights,lamps} from './atlas.json'
 
-export const point=(x:number,z:number,y=0):XY=>[sx(x,z),sy(x,z,y)]
 const water='#0e2447'
 function slab(c:Ctx,b:Rect,y:number,base:number,top:string,front:string,side:string){
   const {x0,x1,z0,z1}=b
@@ -111,10 +111,8 @@ function ground(){
   for(let x=-13;x<9;x+=7.33)pool(c,...point(x,-21),66,28,'#52eaff45')
   for(const l of lights){
     const a=point(l.x,l.z),b=point(l.x+l.dx*2.6,l.z+l.dz*2.6)
-    const g=c.createLinearGradient(...a,...b)
-    g.addColorStop(0,'#ff963b92');g.addColorStop(1,'#ffb35b00')
     const uv=(q:XY,w:number):XY=>[q[0]+w*l.dz*9,q[1]+w*l.dx*9]
-    for(const s of [-1,1])poly(c,g,uv(a,s*.1),uv(a,s),uv(b,s*1.7),uv(b,s*.15))
+    for(const s of [-1,1])poly(c,'#ff9f4444',uv(a,s*.1),uv(a,s),uv(b,s*1.7),uv(b,s*.15))
     pool(c,...a,40,29,'#ff7a2b5e')
   }
   for(const p of lamps){
@@ -165,21 +163,17 @@ export function prepareGround(){
 }
 export function terrain(c:Ctx,dx:number,dy:number,t:number,rotating:boolean){
   prepareGround()
-  const {width:w,height:h}=c.canvas
-  for(let x=dx%river.width-river.width;x<w;x+=river.width)
-    for(let y=dy%river.height-river.height;y<h;y+=river.height)paint(c,river,x,y)
+  const {width:w,height:h}=viewport(c)
+  for(let x=dx%river.width-river.width;x<w+1;x+=river.width)
+    for(let y=dy%river.height-river.height;y<h+1;y+=river.height)paint(c,river,x,y)
   c.translate(dx,dy)
-  for(let j=0;j<72;j++){
-    const x=(j*137)%1650-800,y=(j*79)%1010-500
-    if(Math.sin(j+t*2)>.75)rect(c,x,y,4,1,'#72dff6')
+  for(let j=0;j<112;j++){
+    const x=(j*137)%1850-920,y=(j*79)%1450-725
+    c.globalAlpha=.33+.32*Math.sin(j+t*2)
+    rect(c,x+Math.sin(t+j)*3,y,4,1,'#72dff6')
   }
-  // The north and side embankments continue beyond the playable boundary.
-  // Keep the southern edge open to the water.
-  poly(c,'#10273b',point(-46,-39),point(46,-39),point(46,29),point(-46,29))
-  for(const x of [-42,42])for(let z=-32;z<28;z+=4){
-    const [u,v]=point(x,z)
-    if(u+dx>=-33&&u+dx<=w+33&&v+dy>=-18&&v+dy<=h+18)oval(c,u,v,32,18,'#123446')
-  }
+  c.globalAlpha=1
+  beyond(c)
   const coast={x0:-40,x1:40,z0:-29,z1:29}
   slab(c,coast,0,-1.45,'#15394e','#183256','#132645')
   c.save()
