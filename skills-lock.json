@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "skills": {
+    "minitool-h5-builder": {
+      "source": "red-minitool/minitool-public-skill",
+      "ref": "main",
+      "sourceType": "github",
+      "skillPath": "src/minitool-h5-builder/SKILL.md",
+      "computedHash": "096ea237c7e997f89339611938c6528f80b9283dc7e6d4522b37aaa2652d259e",
+      "commit": "97fb0ff8328d02c1db15f51d493bde0c7dff23c0"
+    },
+    "minitool-cli": {
+      "source": "red-minitool/minitool-public-skill",
+      "ref": "main",
+      "sourceType": "github",
+      "skillPath": "src/minitool-cli/SKILL.md",
+      "computedHash": "79354cb720e2421ee289889a2f1f453ce2f297b12305b76ccc849a1f6580324d",
+      "commit": "97fb0ff8328d02c1db15f51d493bde0c7dff23c0"
+    }
+  }
+}
