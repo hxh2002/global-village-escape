@@ -2,7 +2,7 @@ import {glow,Stack,ModelLibrary} from '../../engine/model'
 import type {Attack} from '../game'
 
 const yellow=glow+0xffc766,lit=glow+0xfff8bb,nuit=0x151632,blue=0x414370,red=0xe94c50,rose=0xb4334c
-export type Kind=Attack|'ticket'|'coach'
+export type Kind=Attack|'ticket'|'coach'|'clerk'|'kite'
 function vehicle(s:Stack){
   s.box(-72,3,-7,144,24,15,blue).box(-71,2,-7,142,4,15,nuit)
   s.box(-74,6,-6,148,16,13,0x222046)
@@ -31,6 +31,31 @@ function vehicle(s:Stack){
 function build(kind:Kind,phase:number){
   const s=new Stack()
   if(kind==='coach')vehicle(s)
+  if(kind==='clerk'){
+    // A clockwork ticket punch. Its sight slit and loping legs stay facing
+    // the player even while the strike lever snaps up on every other step.
+    s.box(-7,4,-5,14,11,10,rose).box(-8,9,-6,16,6,12,red)
+      .box(-6,9,6,12,5,1,nuit).box(-4,11,7,7,1,1,yellow)
+      .box(-9,15,-6,18,2,14,nuit).box(-6,17,-4,12,3,9,blue)
+      .box(-1,16,7,3,3,1,lit).box(-5,5,5,9,1,1,lit)
+    for(const d of [-1,1]){
+      const stride=d*[0,1,0,-1][phase]
+      s.box(4*d-2,1,2*stride,4,5,4,blue).box(4*d-3,Math.max(0,stride*2),3*stride,6,2,6,nuit)
+      s.box(9*d-2,7+stride*2,1,4,3,6,blue).box(d*10-2,7+stride*2,6,5,4,3,yellow)
+    }
+  }
+  if(kind==='kite'){
+    // Folded dispatch with flapping carbon-copy wings and a luminous seal.
+    s.ball(0,0,0,7,6,5,blue).ball(0,0,4,5,5,2,rose).ball(0,0,6,3,2,1,lit)
+    for(const d of [-1,1]){
+      for(let i=0;i<12;i++){
+        const v=Math.round([0,.58,.2,-.42][phase]*i)
+        s.box((i+5)*d,v-2,0,1,6-Math.floor(i/4),4,i>8?0x62dbff:0xdcdeff)
+        s.put((i+5)*d,v,4,0x8071c9)
+      }
+      s.box(d*4,4,0,2,4,2,lit)
+    }
+  }
   if(kind==='ticket'){
     s.box(-7,-4,-1,15,9,2,0x80394c).box(-6,-3,-2,13,7,4,yellow)
     for(const z of [-3,2]){

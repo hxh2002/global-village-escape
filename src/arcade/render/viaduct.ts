@@ -9,7 +9,7 @@ export class ViaductWater{
   private surface:Ctx
   private line:number
   private ripples:{x:number;y:number;length:number;phase:number;speed:number}[]=[]
-  constructor(private w:number,h:number,private floor:number){
+  constructor(private w:number,private h:number,private floor:number){
     this.line=floor+18
     const width=w*detail,height=Math.max(1,(h-this.line)*detail)
     this.surface=layer(width,height)
@@ -26,11 +26,21 @@ export class ViaductWater{
   }
   // Only the distant pass enters here. Never copy an already shaken or
   // composited gameplay canvas, even for a partial frame at the viewport edge.
-  begin(backdrop:HTMLCanvasElement,rail:(ctx:Ctx)=>void){
+  begin(backdrop:HTMLCanvasElement,rail:(ctx:Ctx)=>void,sky?:HTMLCanvasElement){
     const g=this.plane(15)
     g.fillStyle='#141e48'
     g.fillRect(0,-g.canvas.height/detail,this.w,this.line+g.canvas.height/detail)
     g.drawImage(backdrop,0,0,this.w,backdrop.height/detail)
+    // Reproject the distant sky into the open reach of the canal. Train,
+    // parapet, people and props subsequently occlude it at their own depth.
+    if(sky){
+      g.save()
+      g.setTransform(detail,0,0,-detail,0,0)
+      const height=Math.min(158,Math.max(56,(this.h-this.line)*1.36))
+      g.globalAlpha=.84
+      g.drawImage(sky,0,-height,this.w,height)
+      g.restore()
+    }
     rail(g)
     return this.plane(5)
   }

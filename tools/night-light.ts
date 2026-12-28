@@ -23,20 +23,23 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){audio.stop();frames.stop()}else wake()
 })
 
-const routes:[number,number,number,number,string][]=[
+const routes:[number,number,number,number,string,number?][]=[
   [-5.6,28.42,6.6,28.42,'沿堤行走，观察栏杆下的人影、垂柳、船灯与浮标。暂停后也能转动视角。'],
   [-4,26,5,26,'在离岸稍远处观察船灯和水纹。岸墙会遮住低处的倒影。'],
   [-6,0,6,0,'穿过灯下，留意灯罩、屋顶和墙面的边界。转过街角后，走过的路会留在记忆里。'],
   [-4.5,-3,-4.5,-11.6,'进入乙仓，屋顶和外墙会一起变成网点。实心点挡住衣服，亮边标出被遮挡的轮廓。'],
   [-30,1,-30,15.7,'沿北井口下楼。拖动进度条并转镜，检查街面、踏步与地下管线的遮挡。'],
   [-10,-6.2,-10,-15.5,'装卸巷的碎石使用短笔触，跨过碎石时只扬起几粒砂砾。'],
+  [9,0,30,0,'沿灯市主街穿过东塔和茶楼。拖动滑杆选位置，暂停后可转镜查看檐角、灯笼与砖面倒影。',1],
+  [-5,27.7,30,27.7,'沿夜市河埠穿过柳树与坊屋。转向南岸，观察塔楼、船灯与月影。',1],
 ]
 const canvas=document.querySelector('canvas')!,c=canvas.getContext('2d',{alpha:false})!
 const bar=document.querySelector('input')!,pause=document.querySelector('#pause')!
 const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('nav button'))
 let s:Station,route=0,q=0,dir=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
 let stride=0,turning=0
-function pose(dt:number){
+function pose(dt:number){s.engine.inDistrict(()=>advance(dt))}
+function advance(dt:number){
   const [x,z,u,v]=routes[route],len=Math.hypot(u-x,v-z)
   const m=s.me
   m.x=x+(u-x)*q;m.z=z+(v-z)*q
@@ -62,18 +65,18 @@ function redraw(){
   s.draw(c,0)
 }
 function select(index:number){
-  audio.stop();route=index;q=0;stride=0;dir=1;turning=0
-  bar.value='0'
+  audio.stop();route=index;q=index===6?.46:index===7?.56:0;stride=0;dir=1;turning=0
+  bar.value=String(q*1000)
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
   document.querySelector('p')!.textContent=routes[index][4]
-  s=new Station('civilian',0,0,()=>{})
+  s=new Station('civilian',0,0,()=>{},routes[route][5])
   s.state.units.forEach(u=>{if(!u.isLocal)u.visible=false})
   s.state.trail=undefined
   pose(0);s.view.camera.update(s.state,2)
-  redraw()
+  resize()
 }
 function resize(){
-  const scale=Math.min(canvas.clientWidth/320,canvas.clientHeight/254)
+  const scale=Math.min(canvas.clientWidth/320,canvas.clientHeight/(routes[route][5]?552:254))
   canvas.width=2*Math.round(canvas.clientWidth/scale)
   canvas.height=2*Math.round(canvas.clientHeight/scale)
   c.scale(2,2)
@@ -103,4 +106,4 @@ function frame(t:number){
   wake()
 }
 window.addEventListener('resize',resize)
-resize();stop(paused);select(0);wake()
+stop(paused);select(location.hash==='#market'||location.pathname.endsWith('/east-tower.html')?6:0);wake()

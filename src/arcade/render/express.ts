@@ -1,5 +1,5 @@
 import {obstacle,token} from './railway'
-import {type Run,type Attack,hit,travel} from '../game'
+import {type Run,type Hazard,type Attack,hit,travel} from '../game'
 import {type Ctx,viewport,white,mint,gold,rect,drawCast,line,star,halo,label} from './pixel'
 import {cast} from './puppets'
 import {City} from './city'
@@ -7,11 +7,11 @@ import {sparks} from './effects'
 import {lit,pool,shade} from './lighting'
 
 const red='#ff4265'
-function attack(c:Ctx,x:number,y:number,kind:Attack,t:number,v:number,below=false){
+function attack(c:Ctx,x:number,y:number,kind:Attack,t:number,v:number,below=false,scout?:Hazard['scout']){
   const [low,high,half]=hit[kind],r=half*v
   const a=y-high,b=y-low,m=(a+b)/2,h=(b-a)/2
   halo(c,x,m,h+13,'#ff42657e')
-  obstacle(c,x,a,r,b-a,kind,t,below)
+  obstacle(c,x,a,r,b-a,kind,t,below,scout)
 }
 export function express(c:Ctx,city:City,s:Run,f:number){
   const {width:w,height:h}=viewport(c)
@@ -48,8 +48,8 @@ export function express(c:Ctx,city:City,s:Run,f:number){
       if(!high)rect(c,x0,f-3,Math.max(0,pos-x0),2,ready?red:gold)
     }
     pool(c,pos,f,21,7,'#ff244790')
-    attack(c,pos,f,h.kind,t,span/h.duration)
-    attack(reflection,pos,f,h.kind,t,span/h.duration,true)
+    attack(c,pos,f,h.kind,t,span/h.duration,false,h.scout)
+    attack(reflection,pos,f,h.kind,t,span/h.duration,true,h.scout)
   }
   for(const ticket of s.loot){
     const u=x(ticket.left/travel),v=f-ticket.height
@@ -108,7 +108,7 @@ export function express(c:Ctx,city:City,s:Run,f:number){
   if(s.armor){c.beginPath();c.arc(x0,y-17,23,0,Math.PI*2);c.strokeStyle=mint;c.lineWidth=2;c.stroke()}
   city.finish(c,t,s.distance)
   for(const h of s.hazards)if(h.left>0){
-    const a=hit[h.kind],warn=a[0]>25?'贴地':h.kind==='fence'?'连跳':'起跳'
+    const a=hit[h.kind],warn=h.scout==='clerk'?'踩击':h.scout==='kite'?'贴地':a[0]>25?'贴地':h.kind==='fence'?'连跳':'起跳'
     label(c,Math.max(x0+29,x(h.left/h.duration)),f-a[1]-15,warn,h.left<.52?white:gold)
   }
   for(const e of s.effects){

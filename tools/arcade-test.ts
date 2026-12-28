@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import './layout-test'
 import {actionSlots,type Slot} from '../src/arcade/actions'
 import {GameLogic} from '../src/core/GameLogic'
-import {Run,bosses,runners,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
+import {Run,bosses,runners,perks,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
 import {BoxGeometry,BufferAttribute,Mesh} from 'three'
 import {portraitFrame,type Portrait} from '../src/arcade/render'
 import {poseSlices} from '../src/arcade/models'
@@ -20,7 +20,7 @@ import {openGrass} from '../src/world/Ground'
 import {Stack,siteVariant,fixtures,fixture,mount,type Prop} from '../src/arcade/models'
 import {SightField} from '../src/arcade/render/fog'
 import {projectionLength} from '../src/world/WindowLight'
-import {cordon} from '../src/core/Quick'
+import {cordon,quickTiming} from '../src/core/Quick'
 import {plane,basis} from '../src/arcade/render/projection'
 import {Canal,bankDepth} from '../src/arcade/render/water'
 import {glow} from '../src/engine'
@@ -28,7 +28,8 @@ import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/render'
 import {obstructs} from '../src/world/Occlusion'
 import {key,voxelise} from './voxel-surface'
 import {lamps,sheets} from '../src/arcade/models/atlas.json'
-import {CIV_SPAWNS,LAMPS,WORLD} from '../src/world/MapData'
+import {districts} from '../src/world/Districts'
+import {CIV_SPAWNS,LAMPS,WORLD,withinLayout,RAIL_Z} from '../src/world/MapData'
 // An address is independent of insertion order. Check actual geometry as
 // well as seeds, so a template that ignores its seed cannot pass.
 assert.equal(new Set(trees.map(p=>p.seed)).size,trees.length)
@@ -454,7 +455,7 @@ assert.deepEqual(portraitFrame(0,false,.2,0,'idle',false),reference)
 console.log('Passed joint-local head sampling, turn continuity and depth buffer reuse.')
 let pass:number[]=[]
 assert(canPlay(0,0)&&!canPlay(0,1)&&!canPlay(0,0,true))
-assert(!validPass([2,2])&&!validPass([1,9])&&!validPass(6))
+assert(!validPass([2,2])&&!validPass([1,perks.length])&&!validPass(6))
 for(let i=0;i<stops.length;i++){
   let state=523+i
   const fight=new Run(0,i,undefined,()=>((state=Math.imul(state,1664525)+1013904223)>>>0)/4294967296,pass)
@@ -605,22 +606,55 @@ for(let i=0;i<6;i++){
   assert.equal(r.hazards[0].kind,first)
   assert(hit[r.hazards[2].kind][0]>26)
 }
+assert.deepEqual(quickTiming,{repair:21,gate:9})
+assert.deepEqual(districts.map(d=>d.name),['转运总站','东塔夜市'])
+withinLayout(districts[1].cover,()=>{
+  assert.equal(materialAt(0,RAIL_Z),'cobble')
+  for(const b of districts[1].cover)assert.equal(exposedAt(b.x,b.z),null)
+})
+assert.equal(materialAt(0,RAIL_Z),'metal')
+{
+  const flash=new Run(0,0,undefined,()=>0,[9,12])
+  flash.hazards.push({kind:'bell',left:.4,duration:1,scout:'clerk',passed:false})
+  flash.useKit()
+  assert.equal(flash.charge,6);assert.equal(flash.scouts,1);assert(!flash.hazards.length)
+  flash.hp--;flash.tickets=6
+  flash.loot=Array.from({length:6},()=>({height:14,left:.01}))
+  flash.step(1/60)
+  assert.equal(flash.hp,flash.hearts);assert.equal(flash.charge,0)
+  const bandage=new Run(0,0,undefined,()=>0,[],1)
+  bandage.useKit();assert.equal(bandage.charge,0)
+  bandage.hp--;bandage.useKit()
+  assert.equal(bandage.charge,12);assert.equal(bandage.hp,bandage.hearts)
+  const watch=new Run(0,0,undefined,()=>0,[11],2)
+  assert(!watch.canUse)
+  watch.special();assert.equal(watch.invincible,2.5)
+  watch.useKit();assert.equal(watch.cooldown,0)
+  const jump=new Run(0,0)
+  jump.y=24;jump.vy=-80
+  jump.hazards.push({kind:'bell',left:.01,duration:1,scout:'clerk',passed:false})
+  jump.step(1/60)
+  assert.equal(jump.scouts,1);assert(jump.vy>0)
+  assert.equal(jump.bossHP,jump.bossMax-8)
+}
 const noInput=new Run(0,0)
 for(let i=0;i<1800;i++)noInput.step(1/60)
 assert.equal(noInput.phase,'lost')
-const tally={civilian_win:0,draw:0,custodian_win:0}
-let duration=0
-for(let seed=1;seed<=120;seed++){
-  const g=new GameLogic('civilian',seed,true,undefined,rules(seed%6))
-  let s=g.getState()
-  while(s.phase==='playing'&&s.time<101){
-    g.update(1/30,idle);g.drainEvents();s=g.getState()
+for(const [district,map] of districts.entries()){
+  const tally={civilian_win:0,draw:0,custodian_win:0}
+  let duration=0
+  for(let seed=1;seed<=120;seed++){
+    const g=new GameLogic('civilian',seed,true,undefined,{...rules(seed%6),district})
+    let s=g.getState()
+    while(s.phase==='playing'&&s.time<101){
+      g.update(1/30,idle);g.drainEvents();s=g.getState()
+    }
+    assert.equal(s.units.length,5)
+    assert.equal(s.stats.removed+s.stats.escaped,4)
+    assert.equal(s.outcome,s.stats.escaped>=3?'civilian_win':s.stats.escaped===2?'draw':'custodian_win')
+    if(s.stats.escaped>0)assert(s.tasksDone>=4&&s.exits.some(e=>e.open))
+    tally[s.outcome!]++;duration+=s.time
   }
-  assert.equal(s.units.length,5)
-  assert.equal(s.stats.removed+s.stats.escaped,4)
-  assert.equal(s.outcome,s.stats.escaped>=3?'civilian_win':s.stats.escaped===2?'draw':'custodian_win')
-  if(s.stats.escaped>0)assert(s.tasksDone>=4&&s.exits.some(e=>e.open))
-  tally[s.outcome!]++;duration+=s.time
+  assert(Object.values(tally).every(n=>n>0))
+  console.log(map.name,'Passed all six rosters, paired runs, defeat, endless and 120 short 4v1 matches.',tally,duration/120)
 }
-assert(Object.values(tally).every(n=>n>0))
-console.log('Passed all six rosters, paired runs, defeat, endless and 120 short 4v1 matches.',tally,duration/120)

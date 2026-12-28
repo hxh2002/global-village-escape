@@ -1,3 +1,4 @@
+import type {SkyMirror} from './skyMirror'
 import {drift} from './climate'
 import {detail,project,tint,type Picture} from '../../engine/render'
 import {dice} from '../../engine/random'
@@ -164,7 +165,7 @@ export class Canal{
     }
   }
 
-  draw(c:Ctx,wall?:Uint32Array){
+  draw(c:Ctx,wall?:Uint32Array,sky?:SkyMirror){
     if(!this.active)return
     const {xx,xz,yx,yz}=basis,{width:w}=this.image,stride=w+2*pad
     const dst=this.pixels,mirror=this.mirror,t=this.time
@@ -214,7 +215,7 @@ export class Canal{
           const deep=(col>>>24)===portrait?.69:path>32?.52:path>16?.60:.66
           const k=(hot?.88:deep)*(crest>55?.78:crest< -52?.9:1)
           color=tint(r*k+(color&255)*.28,g*k+(color>>8&255)*.37,b*k+(color>>16&255)*.47)
-        }
+        }else if(sky)color=sky.water(x+dx,z+edge*16+dy,color,crest)
         this.crests[n]=crest>0?crest:0
         this.travel[n]=path+(hot?128:0)
         if(hot)this.bulbs.push(n)

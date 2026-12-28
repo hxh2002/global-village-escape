@@ -1,7 +1,8 @@
 import { Awareness, inView } from './Awareness';
 import { Stones, type StoneView } from './Stones';
 import type { FirstJob } from './CaseNotes';
-import { cordon, lockRadius, type Quick } from './Quick';
+import {districts} from '../world/Districts';
+import { cordon, lockRadius, quickTiming, type Quick } from './Quick';
 import {canSee,observer} from './Sight';
 import { elevation } from '../world/Levels';
 import { finds, telegram } from './NightShift';
@@ -21,7 +22,7 @@ import { createSkillCheck, inBand } from './SkillCheck';
  * 所有坐标读取 world/MapData.ts（碰撞、视线、寻路共用一份数据）。
  */
 import {
-  TASKS, EXITS, LOCKERS, RESTRAINTS, CIV_SPAWNS, CUSTODIAN_SPAWN, LAMPS,
+  withinLayout, LOCKERS, RESTRAINTS, LAMPS,
   resolveCollision, findPath, cornerAim, hasLineOfSight, PLATFORM,
 } from '../world/MapData';
 
@@ -203,7 +204,8 @@ export class GameLogic {
   private time = 0;
   private inquiry:Inquiry|null;
   private order: Order|null=null;
-  private stones=new Stones();
+  private stones:Stones;
+  readonly district:typeof districts[number];
   private approach = new Approach();
   private vaultUntil=0;
   private winded=false;
@@ -234,7 +236,7 @@ export class GameLogic {
   private talentCd=0;
   get talentLeft(){return this.talentCd}
   private get timeLimit(){return this.quick?100:MATCH_TIME}
-  private get gateTime(){return this.quick?7:GATE_TIME}
+  private get gateTime(){return this.quick?quickTiming.gate:GATE_TIME}
   private get scanRange(){return this.quick?.boss===0?17:SCAN_R}
   private get scanDelay(){return this.quick?.boss===3?12:SCAN_CD}
   constructor(localRole: Role, seed = Date.now() % 100000, autopilot = false, actor?:Investigator, readonly quick?:Quick) {
@@ -246,19 +248,23 @@ export class GameLogic {
     let s = seed | 0;
     this.rng = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-    this.tasks = TASKS.map(t => ({ id: t.id, label: t.label ?? '', x: t.x, z: t.z, rot: t.rot ?? 0, progress: 0, done: false, workers: 0, lockedFor: 0 }));
-    this.exits = EXITS.map(e => ({ id: e.id, label: e.label ?? '', x: e.x, z: e.z, powered: false, progress: 0, open: false }));
+    const district=districts[quick?.district??0]??districts[0];
+    this.district=district;
+    this.stones=new Stones(district.cover);
+    this.tasks = district.sites.map(t => ({ id: t.id, label: t.label ?? '', x: t.x, z: t.z, rot: t.rot ?? 0, progress: 0, done: false, workers: 0, lockedFor: 0 }));
+    this.exits = district.exits.map(e => ({ id: e.id, label: e.label ?? '', x: e.x, z: e.z, powered: false, progress: 0, open: false }));
     this.posts = RESTRAINTS.map(p => ({ id: p.id, x: p.x, z: p.z, occupant: null }));
 
-    CIV_SPAWNS.forEach(([x, z], i) => this.units.push(this.mkUnit(`civ_${i}`, 'civilian', NAMES[i], i, x, z)));
-    this.units.push(this.mkUnit('custodian', 'custodian', '校长', 4, CUSTODIAN_SPAWN[0], CUSTODIAN_SPAWN[1]));
+    district.crew.forEach(([x, z], i) => this.units.push(this.mkUnit(`civ_${i}`, 'civilian', NAMES[i], i, x, z)));
+    this.units.push(this.mkUnit('custodian', 'custodian', '校长', 4, ...district.hunter));
     for (const u of this.units) u.isLocal = u.id === this.localId;
     if(quick){
       this.custodian.name=quick.bossName;
-      if(localRole==='civilian') this.unit(this.localId)!.name=quick.name;
+      this.units[quick.runner%4].name=quick.name;
     }
-    this.updateVisibility();
+    this.inDistrict(()=>this.updateVisibility());
   }
+  inDistrict<T>(visit:()=>T){return withinLayout(this.district.cover,visit)}
 
   private mkUnit(id: string, role: Role, name: string, charIndex: number, x: number, z: number): Internal {
     return {
@@ -290,7 +296,8 @@ export class GameLogic {
   private unit(id: string | null) { return id ? this.units.find(u => u.id === id) ?? null : null; }
   private emit(e: GameEvent) { this.events.push(e); }
 
-  update(dt: number, input: Input) {
+  update(dt:number,input:Input){this.inDistrict(()=>this.advance(dt,input))}
+  private advance(dt: number, input: Input) {
     // 渲染预热、重复的帧时间戳不能推进 AI，也不能用零时长计算移动速度。
     if (this.phase !== 'playing' || !(dt > 0)) return;
     dt = Math.min(dt, 0.05);
@@ -1099,7 +1106,7 @@ export class GameLogic {
         if (!u.goal.startsWith('hide')) {
           u.goal = 'flee';
           // 选逃跑点：远离监护者又不太远
-          const cands: [number, number][] = [...LAMPS.map(l => [l.x, l.z] as [number, number]), ...TASKS.map(t => [t.x, t.z] as [number, number])];
+          const cands: [number, number][] = [...LAMPS.map(l => [l.x, l.z] as [number, number]), ...this.tasks.map(t => [t.x, t.z] as [number, number])];
           let best = cands[0], bs = -1e9;
           for (const c of cands) {
             const dx=c[0]-u.x,dz=c[1]-u.z,len=Math.hypot(dx,dz);
@@ -1415,7 +1422,7 @@ export class GameLogic {
       const bonus = 1 + Math.min(t.workers - 1, 2) * 0.35;
       const before = t.progress;
       t.progress = Math.min(1, t.progress + dt / (this.inquiry?
-        (this.unit(this.localId)?.action==='work'&&this.actionTarget.get(this.localId)===t.id?14:22):this.quick?18:TASK_SOLO_TIME) * bonus);
+        (this.unit(this.localId)?.action==='work'&&this.actionTarget.get(this.localId)===t.id?14:22):this.quick?quickTiming.repair:TASK_SOLO_TIME) * bonus);
       if (Math.floor(before * 40) !== Math.floor(t.progress * 40)){
         this.emit({ type: 'taskTick', id: t.id });
         if(!this.custodian.isLocal||this.autopilot)this.custodian.mind.listen(this.custodian,t,6,this.time);
@@ -1517,7 +1524,8 @@ export class GameLogic {
   }
 
   // ── 快照 ──────────────────────────────────────────────────────────
-  getState(): MatchState {
+  getState():MatchState{return this.inDistrict(()=>this.snapshot())}
+  private snapshot(): MatchState {
     const me = this.unit(this.localId)!;
     const cust = this.custodian;
     let threat = 0;

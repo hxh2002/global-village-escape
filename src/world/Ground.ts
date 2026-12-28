@@ -1,4 +1,5 @@
 import {CIV_SPAWNS,CUSTODIAN_SPAWN,LOCKERS,TASKS,RESTRAINTS,LAMPS,EXITS,BLOCKS,PLATFORM,RAIL_Z,ROADS,WORLD,isWalkable} from './MapData'
+import {districts} from './Districts'
 import {inside,rooms,stairs} from './Levels'
 
 // The simulation and the material atlas use identical ground footprints.
@@ -15,7 +16,7 @@ export function openGrass(x:number,z:number,r=.32){
 
 // Set hard reservations before procedural dressing. A gate needs room
 // for two columns, and every locker needs a clear door swing.
-const keepClear=[...LOCKERS,...TASKS,...RESTRAINTS,...LAMPS,...EXITS,
+const keepClear=[...LOCKERS,...TASKS,...districts[1].sites,...RESTRAINTS,...LAMPS,...EXITS,
   ...[...CIV_SPAWNS,CUSTODIAN_SPAWN].map(([x,z])=>({x,z}))]
 export function roomForProp(x:number,z:number,r:number){
   return !keepClear.some(p=>(x-p.x)**2+(z-p.z)**2<r*r)

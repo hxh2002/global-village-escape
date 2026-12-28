@@ -34,7 +34,7 @@ function primary(s:Controls){
     default:return '互动'
   }
 }
-export type Slot='route'|'act'|'one'|'two'|'talent'|'jump'|'power'|'sprint'
+export type Slot='route'|'act'|'one'|'two'|'talent'|'jump'|'power'|'sprint'|'kit'
 export type Present=(id:Slot,label:string,glyph:string,show:boolean,cd?:number,locked?:boolean)=>void
 export function actionSlots(s:Controls,show:Present){
   const v=s.state,m=s.me,t=v.trail

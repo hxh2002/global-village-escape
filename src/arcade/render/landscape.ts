@@ -1,3 +1,6 @@
+import {Market} from './market'
+import {districts} from '../../world/Districts'
+import {SkyMirror} from './skyMirror'
 import {clearGarden} from '../../world/Ground'
 import {stoneSites} from '../../core/Stones'
 import {breeze} from './climate'
@@ -24,7 +27,7 @@ import {prepareGround,terrain} from './terrain'
 import {wells,wellWall,pitch} from '../models'
 import {dice} from '../../engine/random'
 import {rain} from './weather'
-import {waterLevel,sheltered,exposedAt,reflective,lampReaches,acceptsPatch} from '../surface'
+import {waterLevel,marketRoof,sheltered,exposedAt,reflective,lampReaches,acceptsPatch} from '../surface'
 import {sparks} from './effects'
 import {Fog} from './fog'
 import {reflection,wetFixture} from './reflections'
@@ -86,13 +89,15 @@ export function* prepareStation(){
   }
 }
 type Mark=Point&{height?:number;born:number;type:'stone'|'step'|'burst'|'hit'|'clang'|'gate';size:number}
-type Frame={x:number;y:number;t:number;dt:number;waterTime:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number}
+type Frame={x:number;y:number;t:number;dt:number;waterTime:number;dust:boolean;eye:Point;guard:boolean;rotating:boolean;boss:number;district:number}
 const depth=(p:Point)=>sy(p.x,p.z)+elevation(p.x,p.z)*12
 
 export class Landscape{
   readonly stage=new Stage(basis)
   readonly fog=new Fog()
   readonly canal=new Canal()
+  private sky=new SkyMirror()
+  private market=new Market()
   private wall!:Uint32Array
   private waterTime=0
   private dust=false
@@ -146,17 +151,25 @@ export class Landscape{
     this.dust=dust
     this.waterTime=frame.waterTime
     this.canal.begin(w,h,dx,dy,this.waterTime)
-    this.wall=terrain(c,this.stage,dx,dy,rotating,elevation(eye.x,eye.z)<0,this.powered,visible)
+    this.sky.update(eye,this.waterTime)
+    const market=frame.district===1
+    this.wall=terrain(c,this.stage,dx,dy,rotating,elevation(eye.x,eye.z)<0,this.powered,visible,market)
+    this.sky.bricks(c)
     if(elevation(eye.x,eye.z)<0)this.pump(c,t,dust)
     if(dust)rain(c,t,this.powered,false,visible)
     this.stage.illuminate(torch.x,torch.y-34,depth(eye)+24,58,guard?0x9d153a:0x905427)
-    outskirts(c,this.stage,this.canal,this.waterTime,visible,s.exits[0].powered,dust)
+    outskirts(c,this.stage,this.canal,this.waterTime,visible,s.exits[0].powered,dust,market)
     for(const fade of this.fades)fade.update(subjects,t,rotating?0:dt)
     for(let i=0;i<tiles.length;i++){
       const tile=tiles[i],{b,windows}=tile,fade=this.fades[tile.group]
+      if(market&&!b.roof&&!['interior','lowWall-0','shedWall-0','well'].includes(b.id))continue
       const [x,y]=point((b.x0+b.x1)/2,(b.z0+b.z1)/2,(b.height+b.bottom)/2)
       const radius=Math.hypot(b.x1-b.x0,b.z1-b.z0)*9+(b.height-b.bottom)*7+18
       if(!visible(x,y,radius))continue
+      if(market&&b.roof){
+        if(marketRoof(b))this.market.canopy(this.stage,b,fade.opacity)
+        continue
+      }
       if(!tile.pic||basis.angle!==tile.angle){
         if(!tile.stack)tile.stack=tile.build()
         tile.pic=project(tile.stack,worldAxes(b.pitch),false,clip)
@@ -167,6 +180,7 @@ export class Landscape{
         const x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2
         this.stage.illuminate(...point(x,z,-.8),sy(x,z)-9,26,0x096a78)
       }
+      if(market)continue
       for(const l of windows){
         if(fade.opacity<.5)continue
         if(l.dx*viewRay.x+l.dz*viewRay.z<.08)continue
@@ -190,11 +204,13 @@ export class Landscape{
         })
       }
     }
+    const district=districts[frame.district]??districts[0]
+    if(market)this.market.draw(c,this.stage,this.canal,subjects,t,rotating?0:dt,visible)
     grove(c,this.stage,this.canal,actors,t,dust,visible)
     const gust=breeze(t)
     for(let i=0;i<plants.length;i++){
       const p=plants[i],{x,y}=at(p)
-      if(!visible(x,y,19))continue
+      if(!visible(x,y,19)||district.cover.some(b=>inside(b,p.x,p.z,.54)))continue
       const wind=dust?gust*(Math.sin(t*1.93+p.z*.27+p.x*.12)+.38*Math.sin(t*3.2+p.x*.73)):0
       let lean=0
       for(const u of s.units){
@@ -216,7 +232,7 @@ export class Landscape{
       if(!lit)continue
       this.stage.glint(x,y-7,sy(i,29)+9,9,0xff9955)
     }
-    for(const {b,group} of tiles)if(b.roof&&b.z0< -19){
+    if(!market)for(const {b,group} of tiles)if(b.roof&&b.z0< -19){
       for(const x of [b.x0+.24,b.x1-.24])for(const z of [b.z0+.25,b.z1-.25]){
         const [u,v]=point(x,z)
         if(visible(u,v,52))this.stage.put(prop('cover',0,0,.15),u,v,sy(x,z),this.fades[group].opacity)
@@ -231,17 +247,17 @@ export class Landscape{
       const pole=LAMPS[i],a=at(pole)
       const rot=Math.atan2(p.x-pole.x,p.z-pole.z)
       const obstructed=Math.abs(a.x-torch.x)<16&&a.y>torch.y-28&&a.y<torch.y+46
-      const powered=s.exits[0].powered,hue=powered?'#58fddc':warm
-      wetFixture(c,pole,'pole',+powered,rot)
-      this.stage.put(prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
+      const powered=s.exits[0].powered,hue=powered?'#58fddc':frame.district?district.ink:warm
+      if(!market)wetFixture(c,pole,'pole',+powered,rot)
+      this.stage.put(market?this.market.post(powered,rot):prop('pole',+powered,rot),a.x,a.y,depth(pole),obstructed?.24:1)
       if(p.z>22&&basis.xx>0){
-        this.canal.stamp(fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
+        this.canal.stamp(market?this.market.postShape(powered):fixture('pole',+powered),pole.x,pole.z,fixtures.pole[0],rot,0)
       }
-      this.stage.illuminate(x,y,z,74,powered?0x208e85:0xa15d29,'lamp',lampFilters[i])
+      this.stage.illuminate(x,y,z,74,powered?0x208e85:market?0xba4b14:0xa15d29,'lamp',lampFilters[i])
       if(!sheltered(p))reflection(c,p.x,p.z,height/12,dust?t:0,hue,i,10)
       if(obstructed)return
-      this.stage.glint(x,y,z+5,18,powered?0x65efdb:0xffb15e)
-      this.stage.shaft(x,y,z,height,powered?0x58fddc:0xff9e42)
+      this.stage.glint(x,y,z+5,18,powered?0x65efdb:market?0xff8534:0xffb15e)
+      this.stage.shaft(x,y,z,height,powered?0x58fddc:market?0xff883b:0xff9e42)
       if(dust)for(let n=0;n<7;n++){
         const drop=height-3-(n*15+t*7)%35
         rect(c,x+Math.sin(n*12+t)*drop*.4,y+drop,1,1,powered?'#87ffebcb':'#ffdf8cc9')
@@ -293,7 +309,7 @@ export class Landscape{
     for(const p of s.exits){
       const frame=gateFrame(p.id),{turn:rot}=frame,{x,y}=at(frame)
       if(!visible(x,y,76))continue
-      this.stage.put(prop('gate',p.powered?1:0,rot),x,y,depth(frame))
+      this.stage.put(market?this.market.gate(rot):prop('gate',p.powered?1:0,rot),x,y,depth(frame))
       const lever=at(p)
       this.stage.put(prop('switchbox',p.open?2:p.powered?1:0,rot),lever.x,lever.y,depth(p))
       const slide=p.open?1:p.progress*.86
@@ -392,7 +408,7 @@ export class Landscape{
   }
   finish(c:Ctx,dx:number,dy:number){
     if(this.canal.active){
-      this.canal.draw(c,this.wall)
+      this.canal.draw(c,this.wall,this.sky)
       if(this.dust){
         // In reverse views, the upper lip hides part of the lower
         // water plane. Keep impacts and wake fragments off the pavement.

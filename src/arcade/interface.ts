@@ -1,6 +1,6 @@
 import {actionSlots,talentIcons,type Present} from './actions'
 import {avatar,puppet,texture,oval,pool} from './render'
-import {perks,bosses,runners,Run,stops,canPlay} from './game'
+import {kits,perks,bosses,runners,Run,stops,canPlay} from './game'
 import {talents,traits} from '../core/Quick'
 import {type Station} from './station'
 
@@ -60,10 +60,27 @@ export function dialog(title:string,html:string,cancel?:()=>void){
 export function powersText(items:number[]){
   return items.length?`<div class="powers">已累计 · ${items.map(i=>'<span>'+perks[i].name+'</span>').join(' / ')}</div>`:''
 }
-export function stopList(items:number[],pilot:number,progress:string,select:(i:number|null)=>void){
+export function stopList(items:number[],pilot:number,progress:string,select:(i:number|null)=>void,gear:number,equip:(hero:number,gear:number)=>void,editing=false){
   const cleared=items.length
   const full=cleared===stops.length
-  dialog('追击模式',`<p>${runners[pilot].name} · ${runners[pilot].skill}　${cleared} / 6</p>
+  const hero=runners[pilot]
+  if(editing){
+    const back=()=>stopList(items,pilot,progress,select,gear,equip)
+    dialog('追击阵容',`<div class="grid chaseCrew">${runners.map((p,i)=>
+      `<button id="runner${i}" class="choice ${pilot===i?'selected':''} ${i>cleared?'locked':''}" ${i>cleared?'disabled':''}>${i>cleared?icon('lock'):''}${p.name}</button>`).join('')}</div>
+      <div class="summary"><strong>${hero.skill}</strong> · ${hero.cd} 秒<small>${hero.tip}</small></div>
+      ${btn('backToStops','返回追击模式','primary wide')}`,back)
+    runners.forEach((_,i)=>{
+      const b=$('runner'+i)
+      b.insertBefore(avatar(i),b.firstChild)
+      if(i<=cleared)on(b.id,()=>equip(i,gear))
+    })
+    on('backToStops',back)
+    return
+  }
+  dialog('追击模式',`<button id="runCrew" class="btn mode chaseHero"><span><b>${hero.name} · ${hero.skill}</b><small>${hero.tip}</small></span><em>换角色</em></button>
+    <div class="kits">${kits.map((k,i)=>`<button id="kit${i}" aria-pressed="${gear===i}">${icon(k.icon)}${k.name}</button>`).join('')}</div>
+    <p class="kitTip">${kits[gear].tip} · ${items.includes(12)?6:12} 票充能</p>
     ${full?btn('endless','无尽模式','primary wide','flame'):''}
     <div class="stops">${stops.map(({pair,reward,lap,number},i)=>
       `${number===1?'<div class="lap">'+lap+' · '+(i?'强化首领':'两位首领一关')+'</div>':''}
@@ -72,6 +89,9 @@ export function stopList(items:number[],pilot:number,progress:string,select:(i:n
       ${i>cleared?icon('lock'):icon(i===cleared?'play':'star')}</button>`).join('')}</div>
     ${powersText(items)}
     <p id="progress">${progress}</p>`,close)
+  $('runCrew').insertBefore(avatar(pilot),$('runCrew').firstChild)
+  on('runCrew',()=>stopList(items,pilot,progress,select,gear,equip,true))
+  kits.forEach((_,i)=>on('kit'+i,()=>equip(pilot,i)))
   if(full)on('endless',()=>select(null))
   stops.forEach(({pair},i)=>{
     const b=$('stop'+i)
@@ -136,9 +156,9 @@ export function pickPerk(s:Run,choose:(i:number)=>void){
 export function instructions(mode:Mode){
   const help={
     civilian:['四人修好任意四处电箱，拉闸后靠近出口。逃出三人即胜，两人平局。','左手拖摇杆，按住疾跑键加速，松开恢复步行。点带路跟随光点。靠近目标时会出现操作键，点维修后等指针入黄区再点校验。','救援可派队友救人，走近也能亲自救。遇险可翻矮墙、藏柜子。在草地捡石子，面朝目标扔出，最远 9 米。撞墙会反弹，撞击声可引开监护者。','WASD 移动 · 按住 Shift 疾跑 · E 互动 · C 带路 · X 天赋 · Q 捡石 / 投石 · R 救援 · V 翻墙'],
-    custodian:['阻止四人修电箱逃出车站。最多一人撤离即胜，两人平局。','拖摇杆追人，靠近后攻击两次。点带走，再送到红桩点拘束。','巡逻可沿红点寻路，点名预警后标记移动中的人。封锁会中断附近一台电箱的维修。','WASD 移动 · E 攻击或互动 · C 巡逻 · Q 点名 · R 封锁'],
-    challenge:['每关连续击退两名监护者，中途选一项能力。自动奔跑和射击，点按跳跃，空中可连跳。','每周目三关，二周目首领强化。前五关各解锁一位逃生者，全部通关开放 1V4 和无尽模式。','空格 跳跃 · X 绝技'],
-    express:['自动奔跑和射击。点屏幕跳过地面攻击，再点一次可在空中连跳。','卷宗和巡线机要贴地躲过。收集车票能加快技能冷却，放技能时短暂无敌。','无限轮战，每击退一位首领就能选一次补给。','空格 跳跃 · X 绝技'],
+    custodian:['阻止四名逃生者修好电箱、打开闸门。最多一人撤离即胜，两人平局。','拖摇杆追人，靠近后攻击两次。点带走，再送到红桩点拘束。','巡逻可沿红点寻路，点名预警后标记移动中的人。封锁会中断附近一台电箱的维修。','WASD 移动 · E 攻击或互动 · C 巡逻 · Q 点名 · R 封锁'],
+    challenge:['每关连续击退两名监护者，中途选一项能力。自动奔跑和射击，点按跳跃，空中可连跳。','每周目三关，二周目首领强化。前五关各解锁一位逃生者，全部通关开放 1V4 和无尽模式。','踩中小怪可反击。每站可用一次道具，集票可再用。空格跳跃 · X 绝技 · G 道具'],
+    express:['自动奔跑和射击。点屏幕跳过地面攻击，再点一次可在空中连跳。','卷宗和巡线机要贴地躲过。收集车票能加快技能冷却，放技能时短暂无敌。','无限轮战，每击退一位首领就能选一次补给。','踩中小怪可反击。每站可用一次道具，集票可再用。空格跳跃 · X 绝技 · G 道具'],
   }
   if(mode==='civilian'||mode==='custodian')help[mode].push('点右上角旋转箭头，或用 [ ] 键转动镜头。摇杆始终按屏幕方向移动。')
   return help[mode].map((p,i)=>`<p class="detail">${i===3?'<strong>'+p+'</strong>':p}</p>`).join('')
@@ -173,7 +193,7 @@ export function chaseView(s:Station){
       keycap('one','stone')+keycap('two','assist')+keycap('talent','skill'))
   ui.innerHTML=`<div class="hud"><div class="meters"><div id="stats">${icon('bolt')}<b id="boxes"></b><span id="timer"></span></div>
     <div id="team"></div></div><div class="row viewKeys">${small('turnLeft','向左转动镜头','turnLeft')}${small('turnRight','向右转动镜头','turnRight')}${small('pause','暂停','pause')}</div></div>
-    <canvas width="160" height="116" id="radar" aria-label="车站雷达"></canvas>
+    <canvas width="160" height="116" id="radar" aria-label="地图雷达"></canvas>
     ${s.guard?'':keycap('route','route guideKey')}
     <div id="toast"><span id="message"></span></div>
     <div id="joystick" aria-hidden="true"><i id="knob"></i></div>
@@ -184,7 +204,7 @@ export function chaseView(s:Station){
   }
   for(const u of s.state.units.slice(0,4)){
     const el=document.createElement('span')
-    el.appendChild(avatar(u.isLocal?s.pilot:u.charIndex))
+    el.appendChild(avatar(u.charIndex===s.pilot%4?s.pilot:u.charIndex))
     const name=document.createElement('i');name.id=u.id;name.style.fontStyle='normal';el.appendChild(name)
     $('team').appendChild(el)
   }
@@ -213,7 +233,7 @@ export function runView(){
   ui.innerHTML=`<div class="hud"><div class="meters"><div id="hearts"></div><b id="points"></b></div>
     <div class="foe"><div id="foe"></div><div class="track"><div id="hp"></div></div></div>
     ${small('pause','暂停','pause')}</div><div id="hint"></div>
-    <div id="jumpPad" class="row">${keycap('jump','mainKey')}${keycap('power','skill')}</div>`
+    <div id="jumpPad" class="row">${keycap('jump','mainKey')}${keycap('kit','stone')}${keycap('power','skill')}</div>`
 }
 export function runHud(s:Run){
   const hearts=$('hearts')
@@ -226,5 +246,6 @@ export function runHud(s:Run){
   $('hp').style.width=s.bossHP/s.bossMax*100+'%'
   text('hint',s.challenge&&s.clock<4?s.info.tip:s.clock<3.2?(s.stage===0?'点按跳跃 · 空中再点一次连跳':s.info.tip):s.streak>=5?s.streak+' 连票！':'')
   present('jump','跳跃','boot',true)
+  present('kit',s.charge?s.charge+' 票':s.kit.name,s.kit.icon,true,0,!s.canUse)
   present('power',s.pilot.skill,talentIcons[s.hero],true,s.cooldown)
 }

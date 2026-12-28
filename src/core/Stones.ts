@@ -1,6 +1,6 @@
 import {openGrass,clearGarden} from '../world/Ground'
 import {CIV_SPAWNS,WORLD,NORTH_FENCE,isWalkable,hasLineOfSight,BLOCKS} from '../world/MapData'
-import {elevation,inside} from '../world/Levels'
+import {elevation,inside,type Rect} from '../world/Levels'
 import {dice} from '../engine/random'
 import {type Point} from './Pursuit'
 
@@ -111,7 +111,11 @@ export function stonePosition(f:Flight,time:number){
 
 export class Stones{
   // Snapshots can safely share the site array until a stone changes hands.
-  private ground:readonly Point[]=stoneSites
+  private ground:readonly Point[]
+  constructor(private cover:readonly Rect[]=[]){
+    this.ground=cover.length?stoneSites.filter(p=>this.clear(p)):stoneSites
+  }
+  private clear(p:Point){return !this.cover.some(b=>inside(b,p.x,p.z,.42))}
   private held=false
   private flight:Flight|null=null
   private next=1
@@ -148,7 +152,7 @@ export class Stones{
     }
     if(this.next<f.path.length)return null
     this.flight=null
-    if(openGrass(f.to.x,f.to.z))this.ground=[...this.ground,f.to]
+    if(this.clear(f.to)&&openGrass(f.to.x,f.to.z))this.ground=[...this.ground,f.to]
     return f.to
   }
   view(u:Point&{rot:number},active:boolean){

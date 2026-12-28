@@ -1,3 +1,4 @@
+import {districts} from '../world/Districts'
 import {hasLineOfSight} from '../world/MapData'
 import {GameLogic,type Input,type Role} from '../core/GameLogic'
 import {Navigation} from '../core/Navigation'
@@ -18,12 +19,11 @@ export class Station{
   private until=0
   private patrolId=''
   state
-  constructor(readonly side:Role,readonly pilot:number,readonly boss:number,private sound:PlaySound){
+  constructor(readonly side:Role,readonly pilot:number,readonly boss:number,private sound:PlaySound,readonly district=0){
     this.engine=new GameLogic(side,Date.now()%100000,false,undefined,
-      {runner:pilot,boss,name:runners[pilot].name,bossName:bosses[boss].name})
+      {runner:pilot,boss,name:runners[pilot].name,bossName:bosses[boss].name,district})
     this.state=this.engine.getState()
-    this.navigate()
-    this.view.update(0)
+    this.engine.inDistrict(()=>{this.navigate();this.view.update(0)})
   }
   get me(){return this.state.units.find(u=>u.isLocal)!}
   get guard(){return this.side==='custodian'}
@@ -68,6 +68,7 @@ export class Station{
   }
   get message(){
     const s=this.state,m=this.me
+    if(s.time<2.5&&!this.until&&!s.prompt&&!s.trail?.following)return districts[this.district].name+' · '+(this.guard?'阻止逃离':'修好四处电箱')
     if(this.gone)return '已离场 · 可快进结算'
     if(m.state==='restrained')return '等待营救 '+Math.ceil(m.restraintLeft)+' 秒'
     if(m.state==='carried')return '被带走 · 挣脱中'
@@ -92,7 +93,8 @@ export class Station{
   }
   turn(direction:number){this.view.camera.turn(direction)}
   release(){this.engine.releaseControls();this.nav.stop()}
-  step(dt:number,input:Input){
+  step(dt:number,input:Input){this.engine.inDistrict(()=>this.advance(dt,input))}
+  private advance(dt:number,input:Input){
     const s=this.state
     worldInput(input)
     this.nav.steer(input,s.trail)
@@ -108,11 +110,11 @@ export class Station{
         this.until=this.state.time+1.2
       }
       if(e.type==='exitsPowered'||e.type==='gateOpen'||e.type==='rescued'||e.type==='escaped'||e.type==='taskDone'||e.type==='restrained'||e.type==='lock'){
-        const names={exitsPowered:'出口通电！',gateOpen:'闸门已开！',rescued:'成功解救',escaped:'有人逃出车站',taskDone:'维修完成',restrained:'有人被拘束',lock:'设施被封锁'}
+        const names={exitsPowered:'出口通电！',gateOpen:'闸门已开！',rescued:'成功解救',escaped:'有人逃出了闸门',taskDone:'维修完成',restrained:'有人被拘束',lock:'设施被封锁'}
         this.note=names[e.type];this.until=this.state.time+1.5
       }
     }
   }
-  draw(c:Ctx,dt=0){this.view.draw(c,dt)}
-  map(c:Ctx){this.view.map(c)}
+  draw(c:Ctx,dt=0){this.engine.inDistrict(()=>this.view.draw(c,dt))}
+  map(c:Ctx){this.engine.inDistrict(()=>this.view.map(c))}
 }

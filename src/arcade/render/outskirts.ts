@@ -54,11 +54,11 @@ for(let x=-56;x<60;x+=6)place('buoy',x,38+rand(6),.105,0,rand(2))
 
 // Extend the two transport corridors into the tree line. The track does
 // not end at the edge of the ground texture when the camera turns.
-export function beyond(c:Ctx){
+export function beyond(c:Ctx,market=false){
   c.save()
   c.transform(basis.xx/16,basis.yx/16,basis.xz/16,basis.yz/16,0,0)
   rect(c,-1300,-1280,2600,1744,'#10283e')
-  for(const d of [-1,1]){
+  if(!market)for(const d of [-1,1]){
     const x=d>0?640:-1300
     rect(c,x,-44,660,88,'#1d3452')
     rect(c,x,-427,660,42,'#101f39')
@@ -86,9 +86,10 @@ export function* prepareShore(){
 const ferryX=(t:number)=>(t*2.7+49)%132-66
 
 export function outskirts(c:Ctx,stage:Stage,canal:Canal,t:number,visible:(x:number,y:number,r:number)=>boolean,
-  powered:boolean,dust:boolean){
+  powered:boolean,dust:boolean,market=false){
   function draw(p:Scenery){
     const {kind,x,z,turn,size,variant}=p
+    if(market&&(kind==='shed'||kind==='cargo'||kind==='signal'))return
     const floats=kind==='skiff'||kind==='buoy'
     const height=z>29?waterLevel+(floats?.105*Math.sin(t*2.35+x*.79):0):0
     const [u,v]=point(x,z,height)

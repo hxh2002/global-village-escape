@@ -3,13 +3,12 @@ import {PlatformRain} from './weather'
 import {ViaductWater} from './viaduct'
 import {coach} from './railway'
 import {steam} from './effects'
-import {type Ctx,detail,viewport,drawCast,ink,white,mint,gold,layer,rect,paint,line,halo,star,wordmark} from './pixel'
-import {cast,phasesFor} from './puppets'
-import {Atmosphere,lit,poly,pool,shade,shaft} from './lighting'
+import {type Ctx,detail,viewport,ink,white,layer,rect,line} from './pixel'
+import {Atmosphere,poly,pool,shaft} from './lighting'
 
 import {dice} from '../../engine/random'
 
-function skyline(w:number,h:number,far:boolean){
+export function skyline(w:number,h:number,far:boolean){
   const c=layer(w,h)
   const rand=dice(far?719:721)
   for(let x=-3;x<w;){
@@ -57,17 +56,18 @@ export class City{
   private water:ViaductWater
   private backdrop:Ctx
   private sky:NightSky
+  private skyLight:Ctx
   private rain:PlatformRain
   private far:HTMLCanvasElement
   private near:HTMLCanvasElement
   private train=[coach(),coach(true)]
-  private title=wordmark()
   readonly atmosphere=new Atmosphere()
   constructor(private w:number,private h:number,private floor:number){
     this.water=new ViaductWater(w,h,floor)
     this.backdrop=layer(w*detail,(floor-10)*detail)
     this.backdrop.scale(detail,detail)
     this.sky=new NightSky(w,floor-10)
+    this.skyLight=layer(w,floor-10)
     this.rain=new PlatformRain(w,h,floor)
     this.far=skyline(w,86,true)
     this.near=skyline(w,68,false)
@@ -112,6 +112,8 @@ export class City{
   draw(c:Ctx,t:number,scroll:number,home:boolean){
     const {w,floor:f}=this,px=Math.round(w*.09),roof=f-(home?Math.round(f*.56):103)
     this.horizon(this.backdrop,t,scroll,home)
+    this.skyLight.clearRect(0,0,w,f-10)
+    this.sky.draw(this.skyLight,this.atmosphere.reduced?0:t,scroll,true)
     c.drawImage(this.backdrop.canvas,0,0,w,f-10)
     this.rail(c,t,scroll,home,false)
     // The vanishing point stays fixed as the platform passes underfoot.
@@ -124,6 +126,15 @@ export class City{
       rect(c,r,f-10,16,1,'#ffb372')
       rect(c,u,f+3,21,2,'#9690c0')
     }
+    // Only the glazed faces of the bricks receive the sky.
+    c.save();c.beginPath()
+    for(let x=-Math.round(scroll)%22-22-w*.12;x<w*1.12;x+=22){
+      const u=Math.round(x)
+      c.moveTo(perspective(u+1),f-9);c.lineTo(perspective(u+19),f-9)
+      c.lineTo(u+19,f+3);c.lineTo(u+1,f+3);c.closePath()
+    }
+    c.clip();c.translate(0,f+8);c.scale(1,-1);c.globalAlpha=.36
+    c.drawImage(this.skyLight.canvas,0,0,w,23);c.restore()
     rect(c,0,f-6,w,1,'#e8b6a799')
     for(let x=-Math.round(home?t*15:scroll*.62)%151;x<w;x+=151){
       for(let j=0;j<7;j++){
@@ -141,7 +152,7 @@ export class City{
       }
     }
     if(this.atmosphere.particles)this.rain.track(c,t,scroll)
-    return this.water.begin(this.backdrop.canvas,g=>this.rail(g,t,scroll,home,true))
+    return this.water.begin(this.backdrop.canvas,g=>this.rail(g,t,scroll,home,true),this.skyLight.canvas)
   }
   private wall(c:Ctx,scroll:number){
     const {w,floor:f}=this
@@ -160,55 +171,5 @@ export class City{
   finish(c:Ctx,t:number,scroll:number){
     this.water.draw(c,t,scroll,this.atmosphere.particles,g=>this.wall(g,scroll))
     if(this.atmosphere.particles)this.rain.river(c,t,scroll)
-  }
-  lobby(c:Ctx,t:number,pilot:number,guard:number,top:number,hunter:boolean){
-    const {w,h,floor:f}=this
-    const reflection=this.draw(c,t,0,true)
-    const k=Math.min(w/241,h/288,1.35)
-    if(hunter)pilot=0
-    const walk=[0,1,2,3].filter(i=>i!==pilot%4)
-    const team=[walk[0],walk[1],pilot,walk[2]]
-    const steps=phasesFor('run')
-    for(const [i,id] of team.entries()){
-      const x=w/2+(i-1.5)*k*39+19*k
-      const y=f-1-(i%2===0?0:3)
-      const scale=i===2?k*1.12:k
-      // Sample the turn at the same instant as the stride. Stagger the
-      // runners' updates to avoid rebuilding all four on the same tick.
-      const step=Math.round(t*13*steps+i/team.length)
-      const time=(step-i/team.length)/(13*steps)
-      const yaw=.43+Math.sin(time*1.8+i)*.32
-      const img=cast(id,false,yaw,step/steps+i,'run')
-      const side=x>w*.5
-      shade(c,img,x,y,44*scale,side?-14:14,6)
-      drawCast(c,lit(img,i===2?.16:.8,side),x,y,scale)
-      const below=cast(id,false,yaw,step/steps+i,'run',true)
-      drawCast(reflection,lit(below,i===2?.16:.8,side),x,2*f-y,scale)
-      for(let p=0;p<3;p++)rect(c,x-(15+((t*30+i*7+p*6)%12))*k,y-p*2,4-p,1,'#fee4c7')
-    }
-    const bx=w/2-89*k
-    halo(c,bx,f-44*k,42*k,'#fe426c66')
-    const idle=phasesFor('idle'),beat=Math.round(t*3*idle)/idle
-    const yaw=.27+Math.sin(beat/3*1.6)*.36
-    const boss=cast(guard,true,yaw,beat)
-    shade(c,boss,bx,f-1,68*k,18,7)
-    const by=f-6*k+Math.sin(t*4)*3
-    drawCast(c,lit(boss,.52),bx,by,k*1.08)
-    drawCast(reflection,lit(cast(guard,true,yaw,beat,'idle',true),.52),bx,by,k*1.08)
-    this.finish(c,t,0)
-    const markerX=hunter?bx:w/2+19*k
-    const markerY=f-(hunter?78:57.12)*k+Math.sin(t*(hunter?4:5))*(hunter?3:2)-1
-    for(let j=0;j<=4;j++)rect(c,markerX-4+j,markerY+j,9-2*j,1,gold)
-    const size=Math.min((w-14)/126,(f-top)/75,3)
-    const y=top+Math.round((f-top-75*k-27*size-14)*(w<h?.27:.42))
-    const left=(w-126*size)/2
-    paint(c,this.title,left,y,size)
-    star(c,left+4,y+3,white,3);star(c,w-left-2,y+size*22,gold,3)
-    star(c,w-left-10,y-2,mint,2)
-    for(let i=0;i<16;i++){
-      const x=(23+i*131+t*9)%w,y1=f-(t*18+i*53)%(f*.43)
-      rect(c,x,y1,1+i%2,1+i%2,i%3?gold:mint)
-    }
-    return (y+27*size)/h
   }
 }

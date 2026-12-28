@@ -10,7 +10,7 @@
 
 - 源码接入可复制整个 `src/engine/` 目录，使用项目已有的 TypeScript 构建器。可从 `tools/engine-lab.ts` 开始，把自己的关卡留在引擎目录以外。
 - 模块接入可复制 `output/engine/index.js`、同级声明文件及声明子目录。通过 ESM 导入 `index.js`。这是供构建器或支持模块的网页使用的入口。小工具交付沿用现有 IIFE 经典脚本构建。
-- 在本项目中执行 `npm run build:lighting` 后打开 `output/preview/night-light.html`，试听真实车站的六条路线。执行 `npm run build:voxels` 可检查角色动作与建筑切片。
+- 在本项目中执行 `npm run build:lighting` 后打开 `output/preview/night-light.html`，试听转运总站的六条路线与东塔夜市的两条路线。执行 `npm run build:voxels` 可检查角色动作与建筑切片。
 
 ## 模块归属
 
@@ -74,6 +74,12 @@ draw(.35)
 - 两种渲染器通过 `src/world/MapData.ts` 取得建筑、道路、车厢、闸口与围栏。交互点是门内的开关，`gateFrame` 确定门柱所在的边界，`GATE_HALF` 同时约束两侧围栏的端点。`NORTH_FENCE` 确定北侧通行边界，铁路与地图底图可延伸至边界外。
 - `src/world/Ground.ts` 在布置装饰前排除建筑、道路、门廊、轨道、室内、台阶、出生点和交互位置。树、石子和灌木依次避让。放置和回收石子都用 `openGrass` 检查实际草地。
 - 修改布局后先运行 `npm run bake:mini`，再运行 `npm run test:mini`。`tools/layout-test.ts` 检查障碍与道路是否重叠、烘焙模型是否覆盖碰撞中心、围栏端点是否接到门柱、物体是否留出间距。最后沿每条寻路折线调用角色碰撞函数，覆盖拐角和狭窄通道。
+
+### 地图二与建筑组
+
+- `src/world/Districts.ts` 定义阵营出生点、交互点、出口和附加障碍。场景实例用 `GameLogic.inDistrict` 同步执行模拟、引导、声音与绘制。底层 `withinLayout` 按障碍数组缓存行走与视线网格，用 `finally` 恢复上一层场景。不要跨异步回调持有临时布局。
+- `src/arcade/models/market.ts` 按柱网跨度生成带瓦垄、翼角、斗拱、格扇和灯笼的楼阁。建筑基座沿碰撞边界，屋檐向外伸出。灯串的发光点取自悬索模型。首页与对局共享东塔模型，首页视角由 `render/marketSkyline.ts` 投影。
+- `src/arcade/render/market.ts` 为楼层和收窄的檐口分段计算遮挡，同一栋建筑共用网点淡出。夜市保持原有地下室和双向楼梯通行。按场景缓存地表、受光区域及灯罩下的照明贴图。新增摆摊点时，先检查 `tools/layout-test.ts` 的道路、物件、通行断言，再看 `night-light.html#market` 的实景。
 
 ### 平面反射
 

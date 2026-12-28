@@ -39,7 +39,7 @@ export const WAGONS=[-11,-.5,10,20.5].map(x=>{
 const B = (kind: BlockKind, x0: number, z0: number, x1: number, z1: number, h: number, blocksSight = true, seed = 0): Block =>
   ({ kind, x0, z0, x1, z1, h, blocksSight, seed });
 
-export const BLOCKS: Block[] = [
+export let BLOCKS: Block[] = [
   // 北：站房（电报所在其南侧门廊）
   B('station',    11, -20, 20, -13, 4.2, true, 1),
   // 旧仓库 A / B，中间是装卸巷
@@ -218,10 +218,10 @@ export function resolveCollision(x: number, z: number, r = UNIT_RADIUS): [number
 // ── 导航网格（0.5单位格）+ 视线 ───────────────────────────────────────
 const CELL = 0.5;
 const N = Math.round((WORLD.max - WORLD.min) / CELL); // square atlas, clipped to the station bounds
-const walk = new Uint8Array(N * N);   // 1 = 可走
-const sight = new Uint8Array(N * N);  // 1 = 挡视线
+let walk = new Uint8Array(N * N);   // 1 = 可走
+let sight = new Uint8Array(N * N);  // 1 = 挡视线
 
-(function bake() {
+function bake() {
   const pad = UNIT_RADIUS + 0.05;
   for (let gz = 0; gz < N; gz++) for (let gx = 0; gx < N; gx++) {
     const x = WORLD.min + (gx + 0.5) * CELL, z = WORLD.min + (gz + 0.5) * CELL;
@@ -234,7 +234,33 @@ const sight = new Uint8Array(N * N);  // 1 = 挡视线
     walk[gz * N + gx] = ok ? 1 : 0;
     sight[gz * N + gx] = blk ? 1 : 0;
   }
-})();
+}
+bake()
+
+// Each district has a cached collision and visibility grid. Legacy world
+// queries read the live bindings above. Scope them to one synchronous
+// simulation/render call and restore even if a nested preview fails.
+const original={blocks:BLOCKS,walk,sight}
+const grids=new WeakMap<readonly Block[],typeof original>()
+export function withinLayout<T>(extra:readonly Block[],visit:()=>T):T{
+  let next=extra.length?grids.get(extra):original
+  if(next?.blocks===BLOCKS)return visit()
+  const prior={blocks:BLOCKS,walk,sight}
+  try{
+    if(!next){
+      BLOCKS=original.blocks.concat(extra)
+      walk=new Uint8Array(N*N);sight=new Uint8Array(N*N)
+      bake()
+      next={blocks:BLOCKS,walk,sight}
+      grids.set(extra,next)
+    }else{
+      BLOCKS=next.blocks;walk=next.walk;sight=next.sight
+    }
+    return visit()
+  }finally{
+    BLOCKS=prior.blocks;walk=prior.walk;sight=prior.sight
+  }
+}
 
 const toG = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v - WORLD.min) / CELL)));
 const fromG = (g: number) => WORLD.min + (g + 0.5) * CELL;

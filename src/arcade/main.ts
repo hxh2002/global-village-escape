@@ -1,10 +1,14 @@
+import {prepareMarket} from './render/market'
+import {ChaseShot} from './render/chaseShot'
+import {departure,mapList} from './departure'
+import {districts} from '../world/Districts'
 import {FrameLoop} from '../engine/runtime'
 import {detail,City,prepareStation,express,sx} from './render'
 import {Run,runners,bosses,stops,perks,award,canPlay} from './game'
 import {Host} from './host'
 import {AudioFX} from './audio'
 import {Station,neutral} from './station'
-import {$,ui,on,btn,small,icon,soundButton,modes,overlay,close,dialog,roster,stopList,runHud,runView,
+import {$,ui,on,btn,icon,soundButton,overlay,close,dialog,roster,stopList,runHud,runView,
   text,stationHud,chaseView,instructions,pad,pickPerk,powersText,type Mode} from './interface'
 
 const canvas=$('scene') as HTMLCanvasElement
@@ -13,10 +17,12 @@ const audio=new AudioFX()
 let mode:Mode='civilian',pilot=0,guard=0,displayed=0
 let stop:number|null=0
 let chase:Station|undefined,run:Run|undefined
-let city:City|undefined,top=0,floor=0,time=0
+let city:City|undefined,shot:ChaseShot|undefined,floor=0,time=0
+let area=0,runPilot=0,gear=0,homeSide:Mode='civilian'
 const frames=new FrameLoop(loop)
 let hudTime=0
-const preload=prepareStation()
+const preload=prepareStation(),preloadMarket=prepareMarket()
+let marketReady=false
 let warm=false
 let screen:'home'|'play'|'paused'|'choice'|'result'='home'
 let dashPointer:number|undefined
@@ -44,32 +50,25 @@ function resize(){
   const k=chase?Math.min(box.width/263,box.height/280):run?Math.min(box.width/262,box.height/308):Math.min(box.width/240,box.height/306)
   const scale=Math.max(.75,k,innerHeight/840,innerWidth/1080)
   const w=Math.round(innerWidth/scale)*detail,h=Math.round(innerHeight/scale)*detail
-  // Leave a strip of open water above the menu on tall phones.
-  const waterSpace=Math.min(.116,Math.max(0,(box.height/box.width-1.36)*.16))
-  const track=Math.floor((box.top+box.height*(run ? .77 : .67-waterSpace))/scale)
   ui.classList.toggle('short',box.height<600)
   ui.classList.toggle('low',box.height<276&&box.width>=460)
-  top=Math.round((box.top+Math.max(44+box.height*.046,box.height*.12))/scale)
-  if(canvas.width!==w||canvas.height!==h||floor!==track||!city||!chase&&!city.fits(w/detail,h/detail,track)){
-    if(canvas.width!==w)canvas.width=w
-    if(canvas.height!==h)canvas.height=h
-    ctx.setTransform(detail,0,0,detail,0,0)
-    ctx.imageSmoothingEnabled=false
-    floor=track
-    if(!chase)city=new City(w/detail,h/detail,floor)
+  if(canvas.width!==w)canvas.width=w
+  if(canvas.height!==h)canvas.height=h
+  ctx.setTransform(detail,0,0,detail,0,0)
+  ctx.imageSmoothingEnabled=false
+  floor=Math.floor((box.top+box.height*.77)/scale)
+  if(run&&(!city||!city.fits(w/detail,h/detail,floor)))city=new City(w/detail,h/detail,floor)
+  if(!run&&!chase&&$('frame')){
+    const r=$('frame').getBoundingClientRect(),k=detail*innerHeight/h
+    const frame={w:w/detail,h:h/detail,top:r.top/k,bottom:r.bottom/k,center:(r.left+r.width/2)/k,span:r.width/k}
+    if(!shot||JSON.stringify(shot.frame)!==JSON.stringify(frame))shot=new ChaseShot(frame)
   }
   draw()
 }
 function draw(dt=0){
-  if(!city)return
-  if(!chase)city.atmosphere.sample(dt)
   if(chase)chase.draw(ctx,dt)
-  else if(run)express(ctx,city,run,floor)
-  else{
-    const end=city.lobby(ctx,time,pilot,guard,top,mode==='custodian')
-    const tag=$('tag')
-    if(tag)tag.style.top=Math.round(end*innerHeight-ui.getBoundingClientRect().top+3)+'px'
-  }
+  else if(run&&city){city.atmosphere.sample(dt);express(ctx,city,run,floor)}
+  else shot?.draw(ctx,time,pilot,guard,area,mode==='custodian',dt)
 }
 function reset(){
   stick=dashPointer=undefined;mx=mz=0;keys.clear();input=neutral()
@@ -87,46 +86,58 @@ function sound(){
   })
 }
 function levels(){
-  stopList(host.powers,pilot,host.progress,i=>{mode=i===null?'express':'challenge';stop=i;start()})
+  stopList(host.powers,runPilot,host.progress,i=>{
+    mode=i===null?'express':'challenge';stop=i;start()
+  },gear,(p,g)=>{runPilot=p;gear=g;levels()})
 }
 function chooseRole(){
   roster(mode,pilot,guard,host.cleared,(p,b,side)=>{pilot=p;guard=b;mode=side;home()},levels)
 }
 function home(){
   displayed=host.cleared
-  if(mode==='challenge'||mode==='express')mode='civilian'
-  const hunter=mode==='custodian',unlocked=canPlay(displayed,0,true)
-  const name=hunter?bosses[guard].name:runners[pilot].name
-  const alternate=hunter?'civilian':'custodian'
+  if(mode==='challenge'||mode==='express')mode=homeSide
+  homeSide=mode
   reset();close();chase=undefined;run=undefined;screen='home'
-  ui.innerHTML=`<div class="edge top"></div><div class="edge bottom"></div>
-  <div class="head">
-    <div class="record">${icon('cup')}<div><span id="status"></span><b id="best"></b></div></div>
-    <div class="row">
-      ${import.meta.env.MODE==='minitool'?'':'<a class="btn story-link" href="../" aria-label="返回剧情版">剧情版</a>'}
-      ${soundButton(audio.muted)}${small('help','玩法说明','help')}
-    </div>
-  </div>
-  <div class="tag" id="tag"><i></i>${hunter?'1V4 夜班车封锁':'4V1 夜班车大逃亡'}<i></i></div>
-  <div class="actions"><div class="controls">
-    <div class="launch">
-      ${btn('start',modes[mode],'primary','play')}
-      ${btn('crew',name,'side','crew')}
-    </div>
-    <div class="departures ${unlocked?'complete':''}">
-      <button id="challenge" class="btn quest">${icon('ticket')}<span>追击模式<small>${unlocked?'无尽模式已开放':'可解锁 '+stops[displayed].reward}</small></span></button>
-      ${unlocked?btn(alternate,modes[alternate],'','shield'):''}
-    </div>
-    <div class="info"><strong>${name}出战</strong> · 追击进度 ${displayed} / ${stops.length}</div>
-  </div></div>`
+  const hunter=mode==='custodian'
+  departure(hunter,pilot,guard,area,displayed,audio.muted)
   record();sound()
-  $('crew').setAttribute('aria-label','选角色，当前'+name)
+  const character=(offset:number)=>{
+    if(hunter)guard=(guard+offset+bosses.length)%bosses.length
+    else pilot=(pilot+offset+runners.length)%runners.length
+    home()
+  }
+  const district=(offset:number)=>{area=(area+offset+districts.length)%districts.length;home()}
   on('crew',chooseRole)
+  // The scene itself is a selector. Tap either actor for that camera,
+  // swipe to cycle the foreground cast without changing the opposite side.
+  const frame=$('frame')
+  let swipe:number|undefined
+  const change=(x:number)=>{
+    if(swipe===undefined)return
+    const delta=x-swipe
+    swipe=undefined
+    if(Math.abs(delta)>34){character(delta<0?1:-1);return}
+    const rect=frame.getBoundingClientRect()
+    const target=x<rect.left+rect.width*.47?'custodian':'civilian'
+    if(target!==mode){mode=target;home()}else chooseRole()
+  }
+  if(window.PointerEvent){
+    frame.onpointerdown=e=>{swipe=e.clientX;frame.setPointerCapture(e.pointerId)}
+    frame.onpointerup=e=>change(e.clientX)
+    frame.onpointercancel=()=>{swipe=undefined}
+  }else{
+    frame.addEventListener('touchstart',e=>{swipe=e.changedTouches[0].clientX})
+    frame.addEventListener('touchend',e=>change(e.changedTouches[0].clientX))
+    frame.addEventListener('touchcancel',()=>{swipe=undefined})
+  }
+  on('area',()=>mapList(area,i=>{area=i;home()}))
+  on('areaPrev',()=>district(-1));on('areaNext',()=>district(1))
+  on('crewPrev',()=>character(-1));on('crewNext',()=>character(1))
   on('help',()=>{
     dialog('玩法说明',instructions(mode)+btn('go','开始游戏','primary wide'),close);on('go',start)
   })
   on('challenge',levels)
-  if(unlocked)on(alternate,()=>{mode=alternate;start()})
+  on(hunter?'civilian':'custodian',()=>{mode=hunter?'civilian':'custodian';home()})
   on('start',start)
   resize();wake()
 }
@@ -136,16 +147,17 @@ function act(){
   else input.interact=true
 }
 function start(){
-  if(!canPlay(host.cleared,pilot,mode==='custodian'||mode==='express')||
+  const racing=mode==='express'||mode==='challenge'
+  if(!canPlay(host.cleared,racing?runPilot:pilot,mode==='custodian'||mode==='express')||
     mode==='challenge'&&(stop===null||stop>host.cleared||stop>=stops.length)){levels();return}
   audio.stop();close();reset()
   chase=undefined;run=undefined;screen='play'
   if(mode==='express'||mode==='challenge'){
-    run=new Run(pilot,stop,audio.runEvent,Math.random,host.powers)
+    run=new Run(runPilot,stop,audio.runEvent,Math.random,host.powers,gear)
     runView();runHud(run)
-    on('power',()=>run?.special());on('jump',()=>run?.jump())
+    on('kit',()=>run?.useKit());on('power',()=>run?.special());on('jump',()=>run?.jump())
   }else{
-    chase=new Station(mode,pilot,guard,audio.play)
+    chase=new Station(mode,pilot,guard,audio.play,area)
     chaseView(chase);stationHud(chase)
     on('turnLeft',()=>chase?.turn(-1))
     on('turnRight',()=>chase?.turn(1))
@@ -250,8 +262,9 @@ function loop(now:number){
     }
   }
   draw(dt)
-  if(!warm&&screen==='home'&&time>.12&&performance.now()-now<10){
-    warm=!!preload.next().done
+  if(screen==='home'&&time>.12&&performance.now()-now<10){
+    if(area===1&&!marketReady)marketReady=!!preloadMarket.next().done
+    else if(!warm)warm=!!preload.next().done
   }
   wake()
 }
@@ -268,6 +281,11 @@ function keyDown(e:KeyboardEvent){
     }
     return
   }
+  if(screen==='home'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+    e.preventDefault()
+    $((e.shiftKey?'area':'crew')+(e.key==='ArrowLeft'?'Prev':'Next')).click()
+    return
+  }
   if(e.key==='Enter'&&screen==='home'&&!document.activeElement?.matches('button,a')){start();return}
   if(screen!=='play')return
   if(e.key==='Escape'||e.code==='KeyP'){pause();return}
@@ -281,6 +299,7 @@ function keyDown(e:KeyboardEvent){
   if(e.code==='KeyC')input.follow=true
   if(e.code==='KeyV')input.vault=true
   if(e.code==='KeyX'){input.ability=true;run?.special()}
+  if(e.code==='KeyG')run?.useKit()
   if(e.code==='KeyQ')input.skill1=true
   if(e.code==='KeyR')input.skill2=true
 }
@@ -357,5 +376,5 @@ function init(){
   home();void host.connect()
 }
 try{init()}catch{
-  ui.innerHTML='<div class="boot">车站加载失败，请重试<br><a href="./index.html">重新载入</a></div>'
+  ui.innerHTML='<div class="boot">游戏加载失败，请重试<br><a href="./index.html">重新载入</a></div>'
 }

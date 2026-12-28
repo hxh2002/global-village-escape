@@ -59,7 +59,7 @@ export class StationView{
   }
   private figure(c:Ctx,u:Unit,t:number,after:(()=>void)[]){
     const x=sx(u.x,u.z),y=sy(u.x,u.z,elevation(u.x,u.z)),stage=this.scene.stage,me=u.isLocal,bad=u.role==='custodian'
-    const key=this.scene.key(u),id=bad?this.match.boss:me?this.match.pilot:u.charIndex
+    const key=this.scene.key(u),id=bad?this.match.boss:u.charIndex===this.match.pilot%4?this.match.pilot:u.charIndex
     const walking=u.speedNow>.18,swing=this.scene.swing(u.id,t),carry=u.state==='carried'
     const gesture=bad&&this.gesture&&t-this.gesture.start<.55?this.gesture:null
     const hand=me&&this.hand&&t-this.hand.start<.36?this.hand:null
@@ -171,7 +171,7 @@ export class StationView{
     const subjects=actors.map(u=>({x:u.x,z:u.z}))
     if(m.hidden)subjects.push(m)
     if(target&&range(m,target.site)<13)subjects.push(target.site)
-    const frame={x:dx,y:dy,t,dt,waterTime:this.atmosphere.reduced?0:t,dust:this.atmosphere.particles,eye:m,guard:m.role==='custodian',rotating:this.camera.moving,boss:this.match.boss}
+    const frame={x:dx,y:dy,t,dt,waterTime:this.atmosphere.reduced?0:t,dust:this.atmosphere.particles,eye:m,guard:m.role==='custodian',rotating:this.camera.moving,boss:this.match.boss,district:this.match.district}
     this.scene.fog.field.update(dt,m)
     this.scene.begin(c,frame,s,subjects)
     if(this.ring){

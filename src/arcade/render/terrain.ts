@@ -4,7 +4,7 @@ import {PLATFORM,RAIL_Z,ROADS,gateFrame} from '../../world/MapData'
 import {elevation,rooms,stairs,type Rect} from '../../world/Levels'
 import {projectionLength} from '../../world/WindowLight'
 import {basement} from './stairwell'
-import {waterLevel,workshop,receivers,acceptsPatch,exposedAt,reflective,lampReaches} from '../surface'
+import {pavers,waterLevel,workshop,receivers,acceptsPatch,exposedAt,reflective,lampReaches} from '../surface'
 import {type Ctx,viewport,ink,gold,layer,rect,line,oval,paint} from './pixel'
 import {poly,pool,type XY} from './lighting'
 import {beyond} from './outskirts'
@@ -60,7 +60,7 @@ function lampMask(p:{x:number;z:number},powered:boolean){
   return c.canvas
 }
 const masks=new Map<object,HTMLCanvasElement[]>()
-function ground(){
+function ground(market=false){
   const c=layer(1280,928),rand=dice(91)
   c.translate(640,464)
   const point=(x:number,z:number,_h=0):XY=>[16*x,16*z]
@@ -99,8 +99,7 @@ function ground(){
         const u=x+brush(w-4),v=y+brush(h-2)
         rect(c,u,v,1+brush(4),1+brush(2),['#676074','#534f63','#2c3148','#746571'][brush(4)])
       }
-    }else for(let j=0;j<h-5;j+=7)for(let i=0;i<w-9;i+=13)
-      rect(c,x+i+(j%2?4:0),y+j,12,6,['#31456d','#394a73','#34466d'][rand(3)])
+    }else pavers(b,(u,v)=>rect(c,u,v,12,6,['#31456d','#394a73','#34466d'][rand(3)]))
     for(let a=0;a<Math.max(h,w)-4;a+=11){
       const vertical=w<h
       for(const m of [0,1]){
@@ -110,14 +109,14 @@ function ground(){
         rect(c,u,v,vertical?4:10,vertical?10:4,'#68729b')
         rect(c,u,v,vertical?1:10,vertical?10:1,'#9facc9')
       }
-      if(a%2&&b.kind==='cobble')rect(c,x+(vertical?w/2:a),y+(vertical?a:h/2),vertical?2:10,vertical?10:2,'#dfb178')
+      if(!market&&a%2&&b.kind==='cobble')rect(c,x+(vertical?w/2:a),y+(vertical?a:h/2),vertical?2:10,vertical?10:2,'#dfb178')
     }
     if(b.kind==='cobble')for(let a=0;a<w*h/380;a++){
       const u=x+rand(w-12),v=y+rand(h-3)
       rect(c,u,v,10,2,'#6697b84c');rect(c,u+1,v-1,6,1,'#a4dfff45')
     }
   }
-  for(let i=-2;i<=2;i++){
+  if(!market)for(let i=-2;i<=2;i++){
     rect(c,i*13-3,51,7,13,'#9aaec7')
     rect(c,-62,i*13-3,13,7,'#9aaec7')
   }
@@ -132,6 +131,11 @@ function ground(){
       rect(c,x,459*i,10,5,'#111532')
       rect(c,x,459*i,6,3,'#fbb551')
     }
+  }
+  if(market){
+    rect(c,-640,RAIL_Z*16-21,1280,42,'#192039')
+    for(let i=0;i<5;i++)for(let x=-640;x<640;x+=16)
+      rect(c,x+(i%2)*8,RAIL_Z*16-20+i*8,15,7,i%2?'#43445b':'#454960')
   }
   // A plank crossing connects the freight lane to the perimeter gate.
   const gate=gateFrame('exit_a')
@@ -215,7 +219,7 @@ function ground(){
   for(const m of ['cobble','grass','gravel','concrete'] as const)
     for(const r of receivers(m))c.rect(r.x0*16,r.z0*16,(r.x1-r.x0)*16,(r.z1-r.z0)*16)
   c.clip()
-  for(const l of lights){
+  if(!market)for(const l of lights){
     // Same footprint as the 3D windows, baked once in the street texture.
     // Clip the far panes at the stair lip without stretching the crossbar.
     const x=l.x+l.dx*.05,z=l.z+l.dz*.05,width=1.12,reach=Math.min(3.4,Math.max(1,l.y*1.15))
@@ -280,18 +284,21 @@ function floor(c:Ctx,b:typeof rooms[number]){
     }
   }
 }
-let pavement:HTMLCanvasElement,wall:ReturnType<typeof quay>
+let pavement:HTMLCanvasElement,marketStone:HTMLCanvasElement,wall:ReturnType<typeof quay>
 const storeys=rooms.map(room=>({room,angle:Infinity,ctx:undefined as Ctx|undefined}))
-export function prepareGround(){
-  if(!pavement){pavement=ground();wall=quay()}
+export function prepareGround(market=false){
+  if(!wall)wall=quay()
+  if(market){
+    if(!marketStone)marketStone=ground(true)
+  }else if(!pavement)pavement=ground()
 }
 export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,rotating:boolean,underground:boolean,powered:boolean,
-  visible:(x:number,y:number,r:number)=>boolean){
-  prepareGround()
+  visible:(x:number,y:number,r:number)=>boolean,market=false){
+  prepareGround(market)
   const {width:w,height:h}=viewport(c)
   c.translate(dx,dy)
   rect(c,-dx,-dy,w,h,'#10283e')
-  beyond(c)
+  beyond(c,market)
   const coast={x0:-40,x1:40,z0:-29,z1:29}
   slab(c,coast,0,-1.45,'#15394e','#183256','#132645')
   if(basis.xx>0){
@@ -302,12 +309,13 @@ export function terrain(c:Ctx,stage:Stage,dx:number,dy:number,rotating:boolean,u
   }
   c.save()
   plane(c)
-  paint(c,pavement,-640,-464)
+  paint(c,market?marketStone:pavement,-640,-464)
   for(const p of lamps){
     if(!visible(...point(p.x,p.z),55))continue
     let pair=masks.get(p)
     if(!pair)masks.set(p,pair=[])
-    const image=pair[+powered]??(pair[+powered]=lampMask(p,powered))
+    const index=Number(market)*2+Number(powered)
+    const image=pair[index]??(pair[index]=lampMask(p,powered))
     paint(c,image,p.x*16-37,p.z*16-37)
   }
   c.restore()

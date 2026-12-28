@@ -40,6 +40,15 @@ export const perks = [
   {name:'烫金车票',tip:'车票得分翻倍，威力 +1',icon:'ticket'},
   {name:'火花芯片',tip:'普通射击伤害 +2',icon:'flame'},
   {name:'连发机关',tip:'普通射击间隔缩短 25%',icon:'star'},
+  {name:'返程票',tip:'每收集 12 张车票，回复一颗心',icon:'ticket'},
+  {name:'过载线圈',tip:'每第 5 次射击附加 10 点伤害',icon:'bolt'},
+  {name:'夜行披风',tip:'绝技的无敌时间延长 1 秒',icon:'star'},
+  {name:'备用电池',tip:'每 6 张车票即可充满随身道具',icon:'clock'},
+]
+export const kits=[
+  {name:'闪光弹',tip:'清除眼前的威胁，获得 1 秒保护',icon:'star'},
+  {name:'绷带',tip:'恢复一颗心，满血时保留',icon:'cross'},
+  {name:'怀表',tip:'立刻重置绝技冷却',icon:'clock'},
 ]
 // Each entry is the ability taken on first clear. Derive unlocks from the
 // same ticket so a failed write cannot split abilities from level progress.
@@ -57,7 +66,7 @@ export const hit:Record<Attack,[number,number,number]> = {
   bell:[0,22,.066],book:[49,67,.09],train:[0,33,.12],beacon:[54,78,.085],
   speaker:[1,29,.055],cone:[0,36,.078],ray:[0,14,.195],drone:[45,63,.12],fence:[0,57,.08],
 }
-export type Hazard = {kind:Attack; left:number; duration:number; passed:boolean}
+export type Hazard = {kind:Attack; left:number; duration:number; passed:boolean; scout?:'clerk'|'kite'}
 export type Ticket = {left:number; height:number}
 export type Shot = {p:number; y:number; damage:number; extra:boolean}
 export type Effect = {x:number; y:number; life:number; color:string; label:string}
@@ -84,6 +93,8 @@ export class Run {
   armor=false
   score=0
   tickets=0
+  charge=0
+  scouts=0
   streak=0
   bestStreak=0
   elapsed=0
@@ -116,7 +127,7 @@ export class Run {
   private breakTime=0
   private sound:(cue:Cue,attack?:Attack)=>void
   constructor(public hero:number,readonly stop:number|null,sound:(cue:Cue,attack?:Attack)=>void=()=>{},
-    private random=Math.random,powers:number[]=[]){
+    private random=Math.random,powers:number[]=[],readonly gear=0){
     this.sound=sound
     this.sequence=stop===null?mix(bosses.map((_,i)=>i),random):stops[stop].pair
     this.items=powers.slice()
@@ -144,6 +155,7 @@ export class Run {
     this.recentJumps=0
     this.lastAttack=null
     this.invincible=this.cooldown=this.power=this.buffered=0
+    this.charge=0
     this.armor=this.items.includes(5)
     this.loot=[{left:1.1,height:14},{left:1.34,height:14},{left:1.58,height:14}]
   }
@@ -160,6 +172,28 @@ export class Run {
   private fx(x:number,y:number,color:string,label=''){
     this.effects.push({x,y,color,label,life:.55})
   }
+  get kit(){return kits[this.gear]}
+  get canUse(){return this.phase==='run'&&!this.charge&&(this.gear===1?this.hp<this.hearts:this.gear===2?this.cooldown>0:true)}
+  useKit(){
+    if(!this.canUse)return
+    this.charge=this.items.includes(12)?6:12
+    this.sound('skill')
+    if(this.gear===0){
+      this.dispel()
+      this.invincible=Math.max(this.invincible,1)
+      this.flash=.16
+    }else if(this.gear===1)this.hp++
+    else this.cooldown=0
+    this.fx(0,this.y+44,'#8cffdc',this.kit.name)
+  }
+  private dispel(){
+    for(const h of this.hazards){
+      if(h.left<0)continue
+      if(h.scout){this.scouts++;this.score+=100}
+      this.fx(h.left/h.duration,hit[h.kind][1],this.pilot.color,h.scout?'+100':'')
+    }
+    this.hazards=[]
+  }
   special(){
     if(this.phase!=='run'||this.cooldown>0)return
     this.sound('skill')
@@ -167,10 +201,8 @@ export class Run {
     this.cooldown=this.pilot.cd
     this.power=[1.5,2,4,2,3,3][this.hero]
     this.invincible=Math.max(this.invincible,[1.5,2.4,1,2,3,1][this.hero])
-    if(this.hero===0||this.hero===4){
-      for(const h of this.hazards) this.fx(h.left/travel,hit[h.kind][1],this.pilot.color)
-      this.hazards=[]
-    }
+    if(this.items.includes(11))this.invincible++
+    if(this.hero===0||this.hero===4)this.dispel()
     if(this.hero===1)this.damage(24)
     if(this.hero===3){
       if(this.hp<this.hearts)this.fx(0,this.y+35,'#78ffae','+1')
@@ -198,10 +230,14 @@ export class Run {
     }
     this.recentJumps=0
     this.attack++
+    // Replace an existing beat, never add an unavoidable simultaneous hit.
+    const scout=this.attack%3===0&&kind!=='fence'?
+      (hit[kind][0]>26?'kite':'clerk'):undefined
+    if(scout)kind=scout==='kite'?'drone':'bell'
     this.lastAttack=kind
     const duration=travel-Math.min(this.difficulty,10)*.036
     this.sound('alert',kind)
-    this.hazards.push({left:duration,kind,duration,passed:false})
+    this.hazards.push({left:duration,kind,duration,passed:false,scout})
     const high=hit[kind][0]>26
     for(let i=-2;i<=2;i++){
       this.loot.push({left:duration+i*.15,height:high?14:(kind==='fence'?99:66)-i*i*8})
@@ -285,8 +321,9 @@ export class Run {
       const active=this.power>0
       const n=active&&this.hero===5?3:this.items.includes(1)&&this.shotCount%2===1?2:1
       const burst=active&&this.hero===0
+      const charged=this.items.includes(10)&&this.shotCount%5===4
       for(let i=0;i<n;i++)this.shots.push({p:-i*.09,y:this.y+19+i*7,
-        damage:(burst?6:4)+(this.items.includes(7)?2:0)+(this.items.includes(6)?1:0),extra:i>0})
+        damage:(burst?6:4)+(this.items.includes(7)?2:0)+(this.items.includes(6)?1:0)+(charged&&i===0?10:0),extra:i>0})
       this.shotCount++
       this.fireIn=burst?.22:(active&&this.hero===2?.195:.39)*(this.items.includes(8)?.75:1)
     }
@@ -299,6 +336,13 @@ export class Run {
     for(const h of this.hazards){
       h.left-=beat
       const [bottom,top,width]=hit[h.kind]
+      if(h.scout&&!h.passed&&Math.abs(h.left)<width+.035&&this.vy<0&&this.y>=top-1&&this.y<=top+10){
+        h.passed=true;h.left=-1;this.scouts++
+        this.score+=150;this.vy=156;this.jumps=1
+        this.sound('dodge');this.fx(0,this.y+20,'#ffe785','踩击 +150')
+        this.damage(8)
+        continue
+      }
       if(Math.abs(h.left)<width+.035&&this.y<top-1&&this.y+24>bottom)this.hurt()
       if(this.hp===0)return
       if(!h.passed&&h.left< -width-.035){
@@ -315,6 +359,10 @@ export class Run {
       if(t.left<.35&&t.left>0&&magnetic)t.height+=(this.y+14-t.height)*Math.min(1,dt*18)
       if(Math.abs(t.left)<.1&&(magnetic||Math.abs(this.y+14-t.height)<21)){
         this.streak++;this.tickets++
+        if(this.charge)this.charge--
+        if(this.items.includes(9)&&this.tickets%12===0&&this.hp<this.hearts){
+          this.hp++;this.fx(0,this.y+42,'#87fff2','+1')
+        }
         this.bestStreak=Math.max(this.streak,this.bestStreak)
         this.score+=(10+Math.min(10,this.streak))*(this.items.includes(6)?2:1)
         this.cooldown=Math.max(0,this.cooldown-.13)

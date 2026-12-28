@@ -2,7 +2,7 @@ import {texture,objectAxes,project} from '../../engine/render'
 import {railModel,type Kind} from '../models'
 import {type Ctx,layer,rect,star,white} from './pixel'
 import {pool} from './lighting'
-import type {Attack} from '../game'
+import type {Attack,Hazard} from '../game'
 
 const angles=new Map<string,HTMLCanvasElement>()
 function frame(kind:Kind,angle:number,phase=0,mirrorY=false){
@@ -39,9 +39,15 @@ export function token(c:Ctx,x:number,y:number,t:number,below=false){
   c.drawImage(img,Math.round(2*x-w)/2,Math.round(y*2)/2-5,w,10)
   if(a===0||a===24)star(c,x-4,y-3,white,2)
 }
-export function obstacle(c:Ctx,x:number,y:number,r:number,h:number,kind:Attack,t:number,below=false){
+export function obstacle(c:Ctx,x:number,y:number,r:number,h:number,kind:Attack,t:number,below=false,scout?:Hazard['scout']){
   const phase=Math.floor(t*18)%4
   const spin=Math.floor(t*36)%48*Math.PI/24
+  if(scout){
+    const img=frame(scout,-.35,Math.floor(t*11)%4,below)
+    const width=scout==='clerk'?Math.max(24,r*2):Math.max(34,r*2)
+    c.drawImage(img,Math.round(x-width/2),Math.round(y),Math.round(width),h)
+    return
+  }
   if(kind==='ray'){
     rect(c,x-r,y,2*r,h,'#df0d64')
     rect(c,x-r,y,2*r,Math.ceil(h*.72),'#ff2354')

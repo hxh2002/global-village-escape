@@ -77,6 +77,20 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.locator('#start').wait_for()
     p.wait_for_timeout(340)
     shot('home')
+    tap('area')
+    assert p.locator('.district').count()==2
+    tap('area1')
+    assert '东塔夜市' in p.locator('#area').inner_text()
+    p.wait_for_timeout(280)
+    shot('market')
+    tap('custodian');tap('start')
+    assert p.locator('#stop0').is_visible() and not p.locator('#act').count()
+    tap('close');tap('civilian');tap('start')
+    p.wait_for_timeout(170)
+    assert '东塔夜市' in p.locator('body').inner_text()
+    shot('tower')
+    tap('turnRight');tap('pause');tap('exit');tap('areaNext')
+    assert '转运总站' in p.locator('#area').inner_text()
     tap('crew');tap('f2');shot('bosses')
     front=p.locator('#portrait').screenshot()
     tap('nextAngle')
@@ -85,7 +99,8 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     tap('pick5')
     assert not p.locator('#confirm').count()
     tap('rival')
-    assert not p.locator('#custodian,#express,#endless').count()
+    assert '二周目通关解锁' in p.locator('#custodian').inner_text()
+    assert not p.locator('#express,#endless').count()
     assert '可解锁 玛拉' in p.locator('#challenge').inner_text()
     tap('challenge')
     assert not p.locator('#endless').count()
@@ -107,7 +122,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     assert '火花芯片' in p.locator('.powers').inner_text()
     tap('exit')
     tap('crew');tap('f2');tap('pick5');tap('confirm')
-    assert '转运员出战' in p.locator('body').inner_text()
+    assert '转运员' in p.locator('#crew').inner_text()
     tap('start')
     assert p.locator('#act').inner_text()=='攻击'
     p.set_viewport_size({'width':844,'height':390})
@@ -115,7 +130,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     shot('hunter')
     tap('pause');tap('exit')
     p.set_viewport_size({'width':390,'height':844})
-    tap('civilian')
+    tap('civilian');tap('start')
     p.wait_for_timeout(150)
     assert p.locator('.actionPad button:visible').all_inner_texts()==['疾跑','捡石子'] and p.locator('#route').is_visible()
     shot('station')
@@ -213,14 +228,13 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
         step(55);click('jump')
         step(72);click('power')
         step(145)
-    # Both opponents must fall before the first ticket is earned.
-    p=setup(390,844,clock+bridge)
+    # Pin the reward draw in this scenario. Some high-damage perks and
+    # the new healing ticket can now win a round even with no input.
+    p=setup(390,844,clock+bridge+"Math.random=()=>.99;")
     click('challenge');click('stop0');fight()
     assert p.locator('[id^=perk]').count()==3
     assert not p.evaluate("calls.some(c=>c.key.endsWith('chase.v1'))")
-    # The idle loss check on stop 1 needs a perk that won't let auto-fire
-    # defeat the first enemy unaided. Three choices always leave one eligible.
-    p.evaluate("document.querySelector('[id^=perk]:not(#perk1):not(#perk7)').click()")
+    click('perk2')  # Ticket magnet leaves damage and health unchanged.
     step(2)
     assert '2/2' in p.locator('#foe').inner_text()
     fight()
@@ -228,8 +242,12 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     assert p.evaluate("calls.some(c=>c.key.endsWith('chase.v1')&&JSON.parse(c.data).length===1)")
     shot('reward')
     click('exit');click('crew');click('pick1');click('confirm')
-    assert '玛拉出战' in p.locator('.info').inner_text()
+    assert '玛拉' in p.locator('#crew').inner_text()
     click('challenge')
+    assert '林秋' in p.locator('#runCrew').inner_text()
+    click('runCrew');click('runner1');click('kit2')
+    assert '玛拉' in p.locator('#runCrew').inner_text() and p.locator('#kit2').get_attribute('aria-pressed')=='true'
+    click('runCrew');click('runner0');click('kit0')
     assert not p.locator('#stop1').is_disabled() and p.locator('#stop2').is_disabled()
     click('stop1');step(500)
     assert '追击失败' in p.locator('#overlay').inner_text()
@@ -248,7 +266,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.close()
     # Restore five abilities, beat the final pair and enter the new side.
     p=setup(390,844,clock+bridge+"xhs.miniTool.getStorage=async({key})=>({data:key.endsWith('chase.v1')?'[7,1,8,0,5]':'10'})")
-    assert not p.locator('#custodian').count()
+    assert '二周目通关解锁' in p.locator('#custodian').inner_text()
     click('challenge')
     assert not p.locator('#endless').count()
     click('stop5');step(3)
@@ -273,7 +291,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     p.close()
     # Both routes use public buttons only. A warning gives the civilian AI
     # time to stop before a scan. Two evacuees are a draw, four a win.
-    for seed,expected,outcome in [(13,'势均力敌','draw'),(93,'逃离成功','escaped')]:
+    for seed,expected,outcome in [(13,'势均力敌','draw'),(4,'逃离成功','escaped')]:
         p=setup(390,844,clock+";Date.now=()=>"+str(seed))
         actions=p.evaluate("""() => {
             const button=id=>document.getElementById(id), tap=id=>{
@@ -312,7 +330,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     # Rotation uses only the production controls. The held player stays at
     # spawn and the HUD remains reachable after a full revolution.
     p=setup(320,568,clock)
-    click('start');step(5)
+    click('areaNext');click('start');step(5)
     poses=[]
     for i in range(8):
         poses.append(p.locator('#scene').screenshot())

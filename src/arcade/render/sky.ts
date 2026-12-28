@@ -81,6 +81,7 @@ export class NightSky{
   private far:Bank[]=[]
   private near:Bank[]=[]
   private ridge:HTMLCanvasElement
+  private hills?:HTMLCanvasElement
   constructor(private w:number,private h:number){
     this.base=zenith(w,h)
     const r=Math.max(6,Math.round(Math.min(h*.152,w*.092)))
@@ -104,6 +105,9 @@ export class NightSky{
         const y=h*(.815+.056*j)+Math.round(7*Math.sin(.05*i)+3*Math.sin(i*.19+j*5)+2*Math.cos(.3*i))
         rect(ridge,i,y,1,h,j?'#574378':'#955a88')
       }
+      const hills=layer(w,h)
+      paint(hills,ridge.canvas,0,0)
+      this.hills=hills.canvas
       const x=Math.round(w*.18),y=Math.round(h*.68)
       for(const d of [-1,1]){
         line(ridge,x,y,x+11*d,h-32,'#463566',2)
@@ -113,23 +117,25 @@ export class NightSky{
     }
     this.ridge=ridge.canvas
   }
-  draw(c:Ctx,t:number,scroll:number){
+  draw(c:Ctx,t:number,scroll:number,reflection=false,moonX?:number,market=false){
     const {w,h}=this,travel=drift(t)
-    paint(c,this.base,0,0)
-    for(let i=1;i<=14;i++){
-      const x=(131*i)%w,y=(i*37)%(h*.54)
-      const pulse=Math.sin(i*21+t*(1.1+i%3*.38))
-      c.globalAlpha=pulse>.87?.92:pulse>.25?.56:.26
-      star(c,x,y,i%3?'#9ecdf3':'#ffda92',pulse>.96?2:1)
-    }
-    c.globalAlpha=1
-    const age=(t+2)%17
-    if(age<1.75){
-      const x=w*.88-age*68,y=h*.08+age*26
-      c.globalAlpha=Math.min(1,age*3,(1.75-age)*3)
-      line(c,x,y,x+18,y-7,'#7dcaf980')
-      line(c,x,y,x+5,y-2,'#acffff')
+    if(!reflection){
+      paint(c,this.base,0,0)
+      for(let i=1;i<=14;i++){
+        const x=(131*i)%w,y=(i*37)%(h*.54)
+        const pulse=Math.sin(i*21+t*(1.1+i%3*.38))
+        c.globalAlpha=pulse>.87?.92:pulse>.25?.56:.26
+        star(c,x,y,i%3?'#9ecdf3':'#ffda92',pulse>.96?2:1)
+      }
       c.globalAlpha=1
+      const age=(t+2)%17
+      if(age<1.75){
+        const x=w*.88-age*68,y=h*.08+age*26
+        c.globalAlpha=Math.min(1,age*3,(1.75-age)*3)
+        line(c,x,y,x+18,y-7,'#7dcaf980')
+        line(c,x,y,x+5,y-2,'#acffff')
+        c.globalAlpha=1
+      }
     }
     const drawBanks=(list:Bank[])=>{
       for(const b of list){
@@ -139,19 +145,20 @@ export class NightSky{
         c.drawImage(b.img,Math.round(x*2)*.5,b.y)
       }
     }
-    c.globalAlpha=.68
+    c.globalAlpha=reflection?.84:.68
     drawBanks(this.far)
     c.globalAlpha=1
     const compact=w>1.45*h
-    const x=w*(compact?.81:.665)+Math.cos(t*.022)*4
+    const x=(moonX??w*(compact?.81:.665))+Math.cos(t*.022)*4
     const y=h*(compact?.58:.671)-Math.sin(t*.036)*Math.min(h*.036,9)
     const radius=this.disk.width*.5
     c.drawImage(this.disk,Math.round((x-radius)*2)*.5,Math.round((y-radius)*2)*.5)
     c.globalAlpha=.18
     drawBanks(this.near)
     c.globalAlpha=1
-    paint(c,this.ridge,0,0)
-    if(w<h){
+    if(reflection)return
+    paint(c,market&&this.hills?this.hills:this.ridge,0,0)
+    if(!market&&w<h){
       c.globalAlpha=t%2.8<.42?1:.45
       star(c,w*.18,h*.68,'#ff524f',1)
       c.globalAlpha=1
