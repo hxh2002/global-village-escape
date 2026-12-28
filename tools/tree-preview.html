@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夜班车 · 树形图鉴</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a1124;color:#fff1cf;font:15px/1.45 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1050px;margin:auto;padding:30px 24px}
+header,section,nav,label{display:flex;align-items:center}
+header,nav{justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{margin-bottom:22px}
+small,output{color:#78e6d1;font:600 12px/1.5 monospace;letter-spacing:1px}
+h1{margin:2px 0;font-size:26px;letter-spacing:2px}
+label{gap:10px;color:#b8cad9;font-size:14px}
+button{background:#ffcc78;border:0;border-bottom:3px solid #a05c51;color:#182443;font:bold 14px system-ui;cursor:pointer;padding:9px 16px;border-radius:3px}
+button:active{transform:translateY(2px)}
+input{accent-color:#55d7c8;width:160px}
+output{min-width:36px}
+section{border-bottom:1px solid #243653;background:#111f38}
+section:nth-child(even){background:#101c33}
+h2{margin:0 0 0 2.6%;width:15%;font-size:20px;letter-spacing:2px}
+h2 span{display:block;margin-top:7px;color:#7a9fb4;font:12px monospace;letter-spacing:1px}
+canvas{width:16%;height:auto;image-rendering:pixelated}
+footer{display:flex;justify-content:space-between;gap:10px;color:#83a4bd;margin-top:14px;font-size:13px}
+@media(max-width:720px){
+main{padding:22px 12px}h2{font-size:16px;margin-left:3%;width:21%}h2 span{font-size:10px}
+canvas{width:25%}canvas:nth-last-child(-n+2){display:none}nav{width:100%;gap:5px}input{width:29vw}button{padding:9px 13px}
+header{gap:10px;margin-bottom:14px}footer{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><small>NIGHT EXPRESS　 /　 FLORA</small><h1>树形图鉴</h1></div>
+<nav><label>转动视角 <input type="range" min="0" max="360" value="0" step="1"><output>0°</output></label><button>换一批树</button></nav>
+</header>
+<div id="rows"></div>
+<footer><span>同一行共享树形规则，每列使用不同的种子。</span><small id="batch"></small></footer>
+</main>
+<script src="./tree-preview.js"></script>
+</body>
+</html>

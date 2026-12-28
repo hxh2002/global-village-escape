@@ -2,21 +2,56 @@ import assert from 'node:assert/strict'
 import {GameLogic} from '../src/core/GameLogic'
 import {Run,bosses,runners,hit,stops,award,validPass,canPlay} from '../src/arcade/game'
 import {BoxGeometry,BufferAttribute,Mesh} from 'three'
-import {portraitFrame,poseSlices,type Portrait} from '../src/arcade/slices'
-import {puppet} from '../src/arcade/puppets'
-import {model} from '../src/arcade/actors'
-import {objectAxes,project,worldAxes,inLampCone} from '../src/arcade/stack'
-import {building,Cutaway} from '../src/arcade/cutaway'
-import {wellWall,wells,pitch,basement} from '../src/arcade/stairwell'
-import {sheltered,materialAt,reflective,plane} from '../src/arcade/surface'
-import {SightField} from '../src/arcade/fog'
+import {portraitFrame,type Portrait} from '../src/arcade/render'
+import {poseSlices} from '../src/arcade/models'
+import {puppet} from '../src/arcade/render'
+import {model,treeKinds,treeModel,distantSpruce,treeSeed,species} from '../src/arcade/models'
+import {trees,coversActor} from '../src/arcade/render/grove'
+import {objectAxes,project,worldAxes,inLampCone} from '../src/arcade/render'
+import {building,Cutaway} from '../src/arcade/render/cutaway'
+import {wellWall,wells,pitch} from '../src/arcade/models'
+import {basement} from '../src/arcade/render/stairwell'
+import {sheltered,materialAt,reflective,exposedAt,acceptsPatch,receivers,surfaces} from '../src/arcade/surface'
+import {patches,locate,acoustics,stationEvent,type Sound} from '../src/arcade/audio'
+import {fixtures,fixture,mount,type Prop} from '../src/arcade/models'
+import {SightField} from '../src/arcade/render/fog'
 import {projectionLength} from '../src/world/WindowLight'
 import {cordon} from '../src/core/Quick'
-import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/projection'
+import {plane} from '../src/arcade/render/projection'
+import {at,sx,sy,worldInput,viewRay,orient} from '../src/arcade/render'
 import {obstructs} from '../src/world/Occlusion'
 import {key,voxelise} from './voxel-surface'
-import {lamps,sheets} from '../src/arcade/atlas.json'
+import {lamps,sheets} from '../src/arcade/models/atlas.json'
 import {LAMPS} from '../src/world/MapData'
+// An address is independent of insertion order. Check actual geometry as
+// well as seeds, so a template that ignores its seed cannot pass.
+assert.equal(new Set(trees.map(p=>p.seed)).size,trees.length)
+const shapes=new Set<number>()
+for(const p of trees){
+  assert.equal(p.seed,treeSeed(p.x,p.z))
+  const stack=p.far?distantSpruce(p.seed):treeModel(p.kind,p.seed)
+  let hash=0
+  for(const cell of stack.cells){
+    hash=Math.imul(hash^((cell.x<<16)+(cell.y<<8)+cell.z),16777619)
+  }
+  assert(!shapes.has(hash),'duplicate tree geometry at '+p.x+','+p.z)
+  shapes.add(hash)
+  if(!p.far){
+    const tiers=species[p.kind].tiers,top=tiers[tiers.length-1][0]
+    const [x0,y0,z0,x1,y1,z1]=stack.limits()
+    assert(y0===0&&Math.abs(y1-top-5)<=4)
+    assert(x0>=-17&&x1<=17&&z0>=-17&&z1<=17)
+  }
+}
+for(const kind of treeKinds){
+  assert(trees.some(p=>p.kind===kind&&!p.far))
+  const stack=treeModel(kind,treeSeed(3.9,-1.1))
+  const pic=project(stack,worldAxes(.15),true)
+  assert(coversActor(pic,0,0,-25))
+  assert(!coversActor(pic,0,0,100))
+  assert(!coversActor(pic,80,0,-25))
+}
+console.log('Distinct trees',shapes.size,'near',trees.filter(p=>!p.far).length,'species',treeKinds.length)
 const idle={mx:0,mz:0,sprint:false,interact:false,skill1:false,skill2:false}
 
 // A closed cube has large triangular faces and no interior triangles.
@@ -65,6 +100,43 @@ assert(sheltered(subject)&&!sheltered({...subject,z:-4}))
 assert.deepEqual([[5,34],[0,0],[-11,-12],[-32,13],[0,-21],[18,7]].map(([x,z])=>materialAt(x,z)),
   ['water','cobble','gravel','metal','wood','grass'])
 assert(!reflective('grass')&&!reflective('gravel')&&reflective('water')&&reflective('cobble'))
+assert.equal(materialAt(-16,7),'concrete')
+assert.equal(materialAt(1,-25),'metal')
+assert.equal(exposedAt(-16,7),null)
+assert.equal(exposedAt(-30,6),null)
+assert.equal(exposedAt(-4,-11),null)
+assert.equal(exposedAt(1,-21),null)
+assert.equal(exposedAt(1,30),'water')
+assert(!acceptsPatch('water',2,29.1,.5))
+assert(!acceptsPatch('cobble',2.5,7,.5))
+for(const m of Object.keys(surfaces) as (keyof typeof surfaces)[]){
+  assert(patches[surfaces[m].step].length)
+  for(const {x0,x1,z0,z1} of receivers(m))assert.equal(exposedAt((x0+x1)/2,(z0+z1)/2),m)
+}
+for(const kind of Object.keys(fixtures) as Prop[]){
+  const geo=fixture(kind)
+  assert(geo.cells.length>0)
+  assert(mount(kind)<=geo.limits()[4]*fixtures[kind][0])
+}
+const under=acoustics({x:-31,z:11}),outside=acoustics({x:1,z:0})
+assert(under.room>outside.room&&under.rain<outside.rain*.1)
+const atOrigin={x:0,z:0}
+const east=locate(atOrigin,{x:4,z:0},14,sx)!
+orient(Math.PI)
+assert(east.pan!>0&&locate(atOrigin,{x:4,z:0},14,sx)!.pan!<0)
+orient(0)
+assert.equal(locate(atOrigin,{x:10,z:6},18,sx)?.cutoff,860)
+assert.equal(locate(atOrigin,{x:19,z:6},18,sx),undefined)
+const station=new GameLogic('civilian',93).getState(),listener=station.units.find(u=>u.isLocal)!
+const emitted:Sound[]=[]
+const step={type:'step',id:listener.id,x:0,z:0,surface:'gravel',heavy:false} as const
+stationEvent(station,step,s=>emitted.push(s),sx)
+const hidden=station.units.find(u=>!u.isLocal)!
+hidden.visible=false
+stationEvent(station,{...step,id:hidden.id,x:listener.x,z:listener.z},s=>emitted.push(s),sx)
+assert.equal(emitted.length,0)
+stationEvent(station,{...step,x:1,z:26},s=>emitted.push(s),sx)
+assert.deepEqual(emitted,['cobble'])
 assert(inLampCone(0,-42,42),'street directly below the bulb')
 assert(!inLampCone(0,3,-3),'shade above the source')
 assert(!inLampCone(23,-8,8),'outside the aperture')

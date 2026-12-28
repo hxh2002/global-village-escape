@@ -2,6 +2,26 @@
 // and the single actor's locomotion are scripted. No SDK, AI or save data.
 import {Station} from '../src/arcade/station'
 import {materialAt} from '../src/arcade/surface'
+import {AudioFX,stationEvent} from '../src/arcade/audio'
+import {sx} from '../src/arcade/render'
+import {FrameLoop} from '../src/engine'
+import type {GameEvent} from '../src/core/GameLogic'
+
+const audio=new AudioFX()
+const frames=new FrameLoop(frame)
+const sound=document.querySelector<HTMLButtonElement>('#sound')!
+audio.muted=true
+function wake(){if(!document.hidden&&(!paused||turning>0))frames.request()}
+sound.onclick=()=>{
+  audio.muted=!audio.muted
+  audio.unlock()
+  sound.textContent=audio.muted?'开启声音':'关闭声音'
+  sound.setAttribute('aria-pressed',String(!audio.muted))
+  if(!audio.muted){audio.play('click');stop(false)}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){audio.stop();frames.stop()}else wake()
+})
 
 const routes:[number,number,number,number,string][]=[
   [-4,26,5,26,'观察水纹、船边涟漪与岸线的方向。转镜时，反光会跟着河面转动。'],
@@ -14,7 +34,7 @@ const canvas=document.querySelector('canvas')!,c=canvas.getContext('2d',{alpha:f
 const bar=document.querySelector('input')!,pause=document.querySelector('#pause')!
 const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('nav button'))
 let s:Station,route=0,q=0,dir=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
-let last=0,stride=0,turning=0
+let stride=0,turning=0
 function pose(dt:number){
   const [x,z,u,v]=routes[route],len=Math.hypot(u-x,v-z)
   const m=s.me
@@ -22,10 +42,12 @@ function pose(dt:number){
   m.rot=Math.atan2(dir*(u-x),dir*(v-z))
   m.speedNow=2.4;m.action='walk'
   s.state.time+=dt
-  s['hasActed']=true
+  s.view.update(0)
   if((stride+=dt*m.speedNow)>.7){
     const mat=materialAt(m.x,m.z)
-    s['scene'].event({type:'step',id:m.id,x:m.x,z:m.z,surface:mat==='metal'||mat==='wood'?mat:'gravel',heavy:false},s.state)
+    const step:GameEvent={type:'step',id:m.id,x:m.x,z:m.z,surface:mat==='metal'||mat==='wood'?mat:'gravel',heavy:false}
+    s.view.event(step)
+    stationEvent(s.state,step,audio.play,sx)
     stride=0
   }
   if(dt>0){
@@ -39,14 +61,14 @@ function redraw(){
   s.draw(c,0)
 }
 function select(index:number){
-  route=index;q=0;stride=0;dir=1;turning=0
+  audio.stop();route=index;q=0;stride=0;dir=1;turning=0
   bar.value='0'
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
   document.querySelector('p')!.textContent=routes[index][4]
   s=new Station('civilian',0,0,()=>{})
   s.state.units.forEach(u=>{if(!u.isLocal)u.visible=false})
   s.state.trail=undefined
-  pose(0);s['camera'].update(s.state,2)
+  pose(0);s.view.camera.update(s.state,2)
   redraw()
 }
 function resize(){
@@ -57,27 +79,27 @@ function resize(){
   if(s)redraw()
 }
 function stop(value:boolean){
-  paused=value;pause.textContent=paused?'播放':'暂停'
+  if(value){audio.stop();frames.stop()}
+  paused=value;pause.textContent=paused?'播放':'暂停';wake()
 }
 bar.oninput=()=>{
   stop(true);q=Number(bar.value)/1000
-  pose(0);s['camera'].update(s.state,2);redraw()
+  pose(0);s.view.camera.update(s.state,2);redraw()
 }
 pause.addEventListener('click',()=>stop(!paused))
 for(const k of [-1,1])document.querySelector(k<0?'#left':'#right')!.addEventListener('click',()=>{
-  s.turn(k);turning=.62
+  s.turn(k);turning=.62;wake()
 })
 buttons.forEach((b,i)=>b.onclick=()=>select(i))
 function frame(t:number){
-  const dt=last?Math.min((t-last)/1000,.06):0
-  last=t
+  const dt=frames.clock.advance(t)
   if(!paused||turning>0){
-    if(!paused)pose(dt)
-    s['camera'].update(s.state,dt)
+    if(!paused){pose(dt);audio.station(s.me,0,sx)}
+    s.view.camera.update(s.state,dt)
     s.draw(c,paused?0:dt)
     turning-=dt
   }
-  requestAnimationFrame(frame)
+  wake()
 }
 window.addEventListener('resize',resize)
-resize();stop(paused);select(0);requestAnimationFrame(frame)
+resize();stop(paused);select(0);wake()

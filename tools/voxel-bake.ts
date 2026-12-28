@@ -52,7 +52,7 @@ const lights=world.windows.map(({mesh:m})=>({
 const lamps=world.emitters.filter(l=>l.id.startsWith('lamp_')).map(l=>({x:round(l.x),z:round(l.z),y:round(l.y)}))
 assert(sheets.some(s=>s.id==='station-1')&&sheets.some(s=>s.id==='wagon'))
 const manifest=JSON.stringify({sheets,lights,lamps})
-writeFileSync('src/arcade/atlas.json',manifest+'\n')
+writeFileSync('src/arcade/models/atlas.json',manifest+'\n')
 console.log('Layered station',stats,{bytes:manifest.length,lamps:lamps.length,windows:lights.length})
 world.dispose()
 

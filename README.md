@@ -1,5 +1,9 @@
 # 逃离地球村 · Escape from the Global Village
 
+**[引擎手册与接入示例](docs/ENGINE.md)**　公共入口位于 [src/engine/index.ts](src/engine/index.ts)。运行 `npm run build:engine` 生成独立模块和类型声明，打开 `output/engine/engine-lab.html` 可在《潮汐观测台》切换材质、旋转镜头并试听。执行 `python tools/engine-kit.py` 可导出供新游戏使用的源码包。
+
+运行 `npm run build:lighting` 后打开 `output/preview/tree-preview.html` 对比五种程序树，或打开 `output/preview/night-light.html` 在车站实景中试听和检查光影。
+
 **在线试玩**　[剧情版《夜班车》](https://hxh2002.github.io/global-village-escape/)　·　[4V1 即玩版《像素夜班车》](https://hxh2002.github.io/global-village-escape/arcade/)。两个版本可在主菜单互相切换，网页存档彼此独立。
 
 **[小红书即玩版 · 像素夜班车](docs/MINITOOL.md)**　运行 `npm run build:mini` 后双击 `output/minitool/index.html`。默认由林秋参加 100 秒 4V1。追击模式每关连战两位首领，两周目通关后开放 1V4 监护者和无尽模式。支持触屏和键盘。下面的剧情版仍有独立入口和存档。

@@ -3,7 +3,7 @@ import {AmbientLight,BoxGeometry,Color,DirectionalLight,GridHelper,Group,Instanc
   Matrix4,Mesh,MeshStandardMaterial,OrthographicCamera,Scene,Vector3,WebGLRenderer} from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {buildWorld} from '../src/world/WorldBuilder'
-import {viewRay} from '../src/arcade/projection'
+import {viewRay} from '../src/arcade/render'
 import {pitchFor,voxelise,noise,type Block} from './voxel-surface'
 
 const get=(id:string)=>document.getElementById(id)!

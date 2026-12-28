@@ -117,6 +117,6 @@ export function bakeRigs(){
   Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   try{
     const rigs=Array.from({length:5},(_,i)=>bake(i))
-    writeFileSync('src/arcade/rigs.json',JSON.stringify(rigs)+'\n')
+    writeFileSync('src/arcade/models/rigs.json',JSON.stringify(rigs)+'\n')
   }finally{Math.random=random}
 }

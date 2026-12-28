@@ -61,7 +61,7 @@ export type Hazard = {kind:Attack; left:number; duration:number; passed:boolean}
 export type Ticket = {left:number; height:number}
 export type Shot = {p:number; y:number; damage:number; extra:boolean}
 export type Effect = {x:number; y:number; life:number; color:string; label:string}
-export type Cue='jump'|'land'|'skill'|'catch'|'hurt'|'shot'|'clear'|'over'|'click'|'dodge'
+export type Cue='alert'|'jump'|'land'|'skill'|'catch'|'hurt'|'shot'|'clear'|'over'|'click'|'dodge'
 export type Phase = 'run'|'break'|'pick'|'won'|'lost'
 export const maxHeart=4
 export const travel=1.44
@@ -112,8 +112,8 @@ export class Run {
   private shotCount=0
   private buffered=0
   private breakTime=0
-  private sound:(cue:Cue)=>void
-  constructor(public hero:number,readonly stop:number|null,sound:(cue:Cue)=>void=()=>{},
+  private sound:(cue:Cue,attack?:Attack)=>void
+  constructor(public hero:number,readonly stop:number|null,sound:(cue:Cue,attack?:Attack)=>void=()=>{},
     private random=Math.random,powers:number[]=[]){
     this.sound=sound
     this.sequence=stop===null?mix(bosses.map((_,i)=>i),random):stops[stop].pair
@@ -184,6 +184,7 @@ export class Run {
     const pattern=this.elite?enhanced[this.enemy]:this.info.pattern
     const kind=pattern[this.attack++%pattern.length]
     const duration=travel-Math.min(this.difficulty,10)*.036
+    this.sound('alert',kind)
     this.hazards.push({left:duration,kind,duration,passed:false})
     const high=hit[kind][0]>26
     for(let i=-2;i<=2;i++){

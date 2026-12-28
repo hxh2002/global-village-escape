@@ -1,7 +1,4 @@
-import {avatar,puppet} from './puppets'
-import {texture} from './stack'
-import {oval} from './pixel'
-import {pool} from './lighting'
+import {avatar,puppet,texture,oval,pool} from './render'
 import {perks,bosses,runners,Run,stops,canPlay} from './game'
 import {talents,traits} from '../core/Quick'
 import {type Station} from './station'

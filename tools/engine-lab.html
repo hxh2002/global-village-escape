@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮汐观测台 · 引擎样片</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f1f;color:#eff4eb;font:15px system-ui,sans-serif}
+main{max-width:840px;margin:4vh auto;padding:0 16px}header,section,footer{display:flex;align-items:center;justify-content:space-between}
+small{font:600 12px monospace;letter-spacing:.13em;color:#83e5db}h1{font-size:25px;letter-spacing:.08em;margin:6px 0 15px}
+canvas{display:block;width:100%;image-rendering:pixelated;outline:1px solid #344464;background:#0f1a32}
+section{flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #233147}button{min-height:41px;border:1px solid #374b68;background:#14213a;color:inherit;font:600 14px system-ui;padding:7px 14px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#83e5db}button[aria-pressed=true]{background:#ffe2a3;color:#172535;border-color:#ffe2a3}
+section b{font-size:15px}footer{margin:18px 0;flex-wrap:wrap;color:#a4b7cf;line-height:1.7}
+output{color:#ffd8a5;font-size:14px}input{accent-color:#83e5db;width:42%}p{font-size:14px;color:#a4b7cf;margin:0}
+@media(max-width:540px){main{margin:16px auto}button{padding:6px 10px}h1{font-size:21px}section b{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>ENGINE LAB　/　01</small><h1>潮汐观测台</h1></div><button id="pause">暂停</button></header>
+<canvas width="800" height="560" aria-label="带旋转雷达和航标灯的体素观测台"></canvas>
+<section><b>地表材质</b><div><button data-m="water" aria-pressed="true">海面</button> <button data-m="wood">木栈道</button> <button data-m="stone">石板</button></div></section>
+<section><b>观察角度</b><input type="range" min="-180" max="180" step="1" value="0" aria-label="旋转视角"><output>0°</output><button id="lamp">切换灯色</button></section>
+<footer><button id="listen">试听海浪</button><p>切换地表，对照笔触、反光和触地声。</p></footer>
+</main>
+<script src="./engine-lab.js"></script>
+</body>
+</html>

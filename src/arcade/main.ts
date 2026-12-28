@@ -1,11 +1,9 @@
-import {detail} from './pixel'
-import {City} from './city'
-import {prepareStation} from './landscape'
+import {FrameLoop} from '../engine/runtime'
+import {detail,City,prepareStation,express,sx} from './render'
 import {Run,runners,bosses,stops,perks,award,canPlay} from './game'
 import {Host} from './host'
 import {AudioFX} from './audio'
 import {Station,neutral} from './station'
-import {express} from './express'
 import {$,ui,on,btn,small,icon,soundButton,modes,overlay,close,dialog,roster,stopList,runHud,runView,
   text,stationHud,chaseView,instructions,pad,pickPerk,powersText,type Mode} from './interface'
 
@@ -16,7 +14,8 @@ let mode:Mode='civilian',pilot=0,guard=0,displayed=0
 let stop:number|null=0
 let chase:Station|undefined,run:Run|undefined
 let city:City|undefined,top=0,floor=0,time=0
-let frame=0,previous=0,sim=0,hudTime=0
+const frames=new FrameLoop(loop)
+let hudTime=0
 const preload=prepareStation()
 let warm=false
 let screen:'home'|'play'|'paused'|'choice'|'result'='home'
@@ -71,7 +70,7 @@ function reset(){
   stick=undefined;mx=mz=0;keys.clear();input=neutral()
   chase?.release()
   if($('knob'))$('knob').style.transform=''
-  previous=sim=hudTime=0
+  frames.clock.reset();hudTime=0
 }
 function sound(){
   on('sound',()=>{
@@ -133,10 +132,10 @@ function act(){
 function start(){
   if(!canPlay(host.cleared,pilot,mode==='custodian'||mode==='express')||
     mode==='challenge'&&(stop===null||stop>host.cleared||stop>=stops.length)){levels();return}
-  close();reset()
+  audio.stop();close();reset()
   chase=undefined;run=undefined;screen='play'
   if(mode==='express'||mode==='challenge'){
-    run=new Run(pilot,stop,audio.play,Math.random,host.powers)
+    run=new Run(pilot,stop,audio.runEvent,Math.random,host.powers)
     runView();runHud(run)
     on('power',()=>run?.special());on('jump',()=>run?.jump())
   }else{
@@ -167,6 +166,7 @@ function pause(){
 }
 function result(){
   if(chase)audio.stop()
+  else audio.output?.stopBeds()
   screen='result';reset()
   let title='',score=0,summary='',won=false
   if(chase){
@@ -206,9 +206,10 @@ function result(){
 }
 function tick(dt:number){
   if(run){
+    audio.express()
     run.step(dt)
     if(run.phase==='pick'){
-      screen='choice'
+      audio.stop();screen='choice'
       reset()
       pickPerk(run,i=>{run?.choose(i);resume()})
     }else if(run.phase==='lost'||run.phase==='won')result()
@@ -217,25 +218,21 @@ function tick(dt:number){
     input.mz=mz+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
     input.sprint=Math.hypot(input.mx,input.mz)>.83&&!keys.has('ShiftLeft')
     chase.step(dt,input)
-    audio.station(chase.sheltered,chase.guard||chase.gone?0:chase.state.threat)
+    audio.station(chase.listener,chase.guard||chase.gone?0:chase.state.threat,sx)
     input=neutral()
     if(chase.state.phase==='ended')result()
   }
 }
-function sleep(){cancelAnimationFrame(frame);frame=previous=0}
+function sleep(){frames.stop()}
 function wake(){
-  if(!frame&&!document.hidden&&(screen==='play'||screen==='home'&&overlay.hidden))frame=requestAnimationFrame(loop)
+  if(!document.hidden&&(screen==='play'||screen==='home'&&overlay.hidden))frames.request()
 }
+function simulate(dt:number){tick(dt);return screen==='play'}
 function loop(now:number){
-  frame=0
   if(document.hidden)return
-  const dt=previous?Math.min(.09,(now-previous)/1000):0
-  previous=now;time+=dt
+  const dt=frames.clock.advance(now,screen==='play'?simulate:undefined)
+  time+=dt
   if(screen==='play'){
-    sim+=dt
-    while(sim>=1/60&&screen==='play'){
-      sim-=1/60;tick(1/60)
-    }
     hudTime-=dt
     if(hudTime<=0){
       hudTime=.05
@@ -335,7 +332,7 @@ function init(){
   window.addEventListener('pagehide',()=>{pause();audio.stop();sleep()})
   window.addEventListener('pageshow',wake)
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){pause();audio.stop();sleep()}else{previous=0;wake();void host.measure()}
+    if(document.hidden){pause();audio.stop();sleep()}else{frames.clock.reset();wake();void host.measure()}
   })
   home();void host.connect()
 }

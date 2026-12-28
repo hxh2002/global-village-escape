@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {runners,bosses} from '../src/arcade/game'
-import type {Pose} from '../src/arcade/actors'
-import {cycleFor,phasesFor,puppet} from '../src/arcade/puppets'
-import {density,poseSlices} from '../src/arcade/slices'
-import {texture,glow} from '../src/arcade/stack'
+import type {Pose} from '../src/arcade/models'
+import {cycleFor,phasesFor,puppet} from '../src/arcade/render'
+import {density,poseSlices} from '../src/arcade/models'
+import {texture} from '../src/arcade/render'
+import {glow} from '../src/arcade/models'
 import {traits,talents} from '../src/core/Quick'
-import type {BoneLine} from '../src/arcade/joint'
+import type {BoneLine} from '../src/arcade/models'
 
 const $=(id:string)=>document.getElementById(id)!
 const actor=$('actor') as HTMLSelectElement,pose=$('pose') as HTMLSelectElement,slice=$('slice') as HTMLInputElement

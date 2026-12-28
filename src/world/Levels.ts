@@ -1,6 +1,7 @@
 /** Cross section of the station. Each footprint has a single traversable
  * surface. Two open stairs on opposite ends make a continuous chase loop. */
-export interface Rect {x0:number; x1:number; z0:number; z1:number}
+import {contains as inside,type Rect} from '../engine/world'
+export {inside,type Rect}
 export interface Room extends Rect {
   name:string; level:number; north:number; south:number; balcony:number;
 }
@@ -8,8 +9,6 @@ export const substation:Room={name:'西泵房',x0:-37,x1:-27,z0:9,z1:18,level:-3
 export const registry:Room={name:'东楼',x0:26,x1:36,z0:10,z1:18,level:3,north:33,south:28.5,balcony:3};
 export const depot:Room={name:'乙仓',x0:-9,x1:-2,z0:-15,z1:-6,level:0,north:-6.5,south:-4.5,balcony:0};
 export const rooms=[registry,substation,depot];
-export const inside=(b:Rect,x:number,z:number,pad=0)=>
-  x>=b.x0-pad&&x<=b.x1+pad&&z>=b.z0-pad&&z<=b.z1+pad;
 // The offline WebView baseline predates Array.flatMap.
 function stairPair(r:Room){
   return [-1,1].map(sign=>{
