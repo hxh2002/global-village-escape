@@ -1,5 +1,5 @@
 import type { MatchState } from '../core/GameLogic';
-import { crew, type Investigator } from '../core/Inquiry';
+import { type Investigator } from '../core/Inquiry';
 import { ending, telegram, type Ending } from '../core/NightShift';
 
 export type Film = 'opening' | 'wire' | 'morning';
@@ -14,7 +14,7 @@ export type Shot = {
   voice?: string;
   written?: boolean;
   identity?: string;
-  insert?: 'family'|'dates'|'club';
+  insert?: 'family'|'dates';
   cue: Sound;
   action?: string;
 };
@@ -40,35 +40,29 @@ const sister:Record<Ending,string>={
   dark:'站里还没人接。你把昨晚去的人都写下来，我到值班室，一个一个问。'
 };
 
-export function direct(kind:Film, actor:Investigator, dawn?:Dawn):Shot[]{
+export function direct(kind:Film, _actor:Investigator, dawn?:Dawn):Shot[]{
   if(kind==='opening')return [
-    {cut:'book',place:'周五 10.19　·　第七示范村图书室',who:'刘建平',identity:'学校电工，大家都叫他刘师傅',cue:'school',seconds:11,
-      text:'第三十七页还湿着。修电机那本给我留一下吧。学校叫我去车站搭把手，我礼拜一再来拿。'},
-    {cut:'book',written:true,insert:'family',place:'周六 10.20　·　图书室',who:'林秋 · 图书管理员',cue:'paper',seconds:7,
-      text:'第二天下午，刘老师拿着弟弟的照片来找我。她跑了一上午，手里那张寻人单，车次一栏还空着。'},
-    {cut:'portrait',place:'周六　·　图书室值班员　林秋',who:'刘老师',identity:'刘建平的姐姐 · 画外',cue:'note',seconds:14.1,
-      text:'林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。一换季就咳得睡不着，他连药都没带。'},
-    {cut:'portrait',written:true,place:'周六下午　·　图书室',who:'刘老师带回来的退单',cue:'paper',seconds:7,
-      text:'查找乘车人　刘建平　　家属　姐姐\n缺车次，退回。请补填车号后再到窗口办理。'},
-    {cut:'lift',place:'村委来件　·　借书证注销申请',who:'林秋',identity:'图书管理员',cue:'paper',seconds:3,action:'挪开印章',
+    {cut:'lift',place:'周六下午　·　学校图书室',who:'林秋',identity:'图书管理员',cue:'paper',seconds:4.6,action:'挪开印章',
       text:'刚送来的，让我销他的借书证。你等等，我还没盖。'},
-    {cut:'align',place:'图书室　·　借阅卡和注销申请',who:'林秋',identity:'图书管理员',cue:'wood',seconds:2,action:'对齐日期栏',
+    {cut:'portrait',insert:'family',place:'周六　·　图书室柜台',who:'刘老师',identity:'刘建平的姐姐 · 画外',cue:'knock',seconds:13.96,
+      text:'林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。一换季就咳得睡不着，他连药都没带。'},
+    {cut:'align',place:'周六　·　学校图书室',who:'林秋',identity:'图书管理员',cue:'wood',seconds:3.2,action:'对齐日期栏',
       text:'这是我给他签的。你看日子。'},
-    {cut:'proof',insert:'dates',place:'同一个人　·　两个日期',who:'林秋',cue:'paper',seconds:11,
+    {cut:'book',place:'前一天　·　周五 10 月 19 日',who:'刘建平',identity:'学校电工，大家都叫他刘师傅',cue:'school',seconds:9.42,
+      text:'第三十七页还湿着。修电机那本给我留一下吧。学校叫我去车站搭把手，我礼拜一再来拿。'},
+    {cut:'proof',insert:'dates',place:'周六　·　学校图书室',who:'林秋',cue:'paper',seconds:9.1,
       text:'这上头写他周三就走了。可周五那本书是他亲手还的。我去问问夜班的，昨天站里谁见过他。'},
-    {cut:'parcel',place:'周六傍晚　·　柜台前',who:'刘老师',identity:'刘建平的姐姐',cue:'paper',seconds:10,
+    {cut:'parcel',place:'周六傍晚　·　柜台前',who:'刘老师',identity:'刘建平的姐姐',cue:'paper',seconds:9.95,
       text:'你帮我带着药。有消息就往学校发电报，我在值班室等。先问他在哪儿，别跟人吵。'},
-    {cut:'parcel',written:true,insert:'club',place:'周六 20:30　·　车站问讯处',who:'林秋的笔记',cue:'note',seconds:8,
-      text:'我赶到窗口时，值班员正拉下卷帘门。“昨晚加了趟货车。跟车的人在乙仓签字。我只能告诉你这么多。”我给读书会的朋友打了电话。'},
-    {cut:'station',voice:'station-notice',place:'周六夜 · 转运站',who:'校长 · 站内广播',identity:'学校的监护机器，夜里也巡查车站',cue:'steam',seconds:6.5,
+    {cut:'station',voice:'station-notice',place:'周六 21:52　·　转运站',who:'校长 · 站内广播',identity:'学校的监护机器',cue:'steam',seconds:6.5,
       text:'候车室关门了。进货场的，请先到窗口登记。'},
-    {cut:'station',written:true,place:'周六 21:52 · 南街',who:'玛拉塞给林秋的纸条',cue:'paper',seconds:9,
-      text:'昨晚我在乙仓听见有人喊“刘师傅”。后来站长让我划掉一封回电。上面只有车号，没写人名。我把纸带留在电报所了。'},
-    {cut:'station',written:true,place:'周六 21:52　·　货场侧门',who:crew[actor].name+'读到的交班通知',cue:'lock',seconds:7,
-      text:'十点封站，本站单据随夜班车运走。卸货侧门只进不出。离场请到电报所办理放行。无证人员交教育监护单元登记转运。'}
+    {cut:'station',written:true,place:'转运站　·　卸货侧门',who:'玛拉塞给林秋的纸条',identity:'电报员',cue:'paper',seconds:9,
+      text:'昨晚乙仓有人喊“刘师傅”。后来站长让我划掉一封回电。纸带我藏在电报所了。'},
+    {cut:'station',written:true,place:'周六 21:52　·　转运站',who:'林秋给读书会的留言',cue:'lock',seconds:7,
+      text:'问讯处说得有车次才肯查。十点，单据就要跟车运走了。咱们从侧门进，分头找。'}
   ];
   if(kind==='wire')return [
-    {cut:'reels',place:'电报所 · 玛拉留下的两卷纸带',who:'玛拉',identity:'电报员 · 事先留下的口信',cue:'radio',seconds:5,action:'对齐两卷报头',
+    {cut:'reels',place:'电报所 · 玛拉留下的两卷纸带',who:'玛拉',identity:'电报员 · 事先留下的口信',cue:'radio',seconds:7.65,action:'对齐两卷报头',
       text:'我就留了这两卷。你把后发的那卷拉过来，看它叫我撤的是哪一封。'},
     {cut:'address',place:'临运 '+telegram.number+' · '+telegram.received+' — '+telegram.revoked,who:'玛拉',identity:'电报员 · 事先留下的口信',cue:'wood',seconds:14.4,
       text:'零七一九，对上了。南岸签收才六分钟，这边就叫我把回执撤掉。纸带还在，地址抄得下来。'}

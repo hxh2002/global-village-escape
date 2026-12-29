@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     p.on('pageerror', lambda err: errors.append(str(err)))
     p.add_init_script("""
     localStorage.setItem('eev.settings.v1', JSON.stringify({quality:'low'}));
-    window.voices=[];
+    window.voices=[];window.rooms=[];
     const decoded=new WeakSet();
     const decode=AudioContext.prototype.decodeAudioData;
     AudioContext.prototype.decodeAudioData=async function(...args){
@@ -27,7 +27,9 @@ with sync_playwright() as pw:
     };
     const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start=function(...args){
-      if(decoded.has(this.buffer)&&!this.loop){
+      if(decoded.has(this.buffer)&&this.loop) {
+        this.take={offset:args[1]||0,duration:this.buffer.duration};window.rooms.push(this.take);
+      } else if(decoded.has(this.buffer)){
         this.take={offset:args[1]||0,duration:this.buffer.duration};window.voices.push(this.take);
       }
       return start.apply(this,args);
@@ -53,17 +55,18 @@ with sync_playwright() as pw:
     click('完成')
     click('开始故事')
     p.wait_for_function('voices.some(v=>v.duration>1)')
+    p.wait_for_function('rooms.length===1')
     p.wait_for_timeout(350)
     click('暂停动画')
-    assert p.evaluate("voices.at(-1).stopped")
+    assert p.evaluate("voices.at(-1).stopped && rooms.at(-1).stopped")
     click('播放动画')
-    p.wait_for_function('voices.at(-1).offset>0')
+    p.wait_for_function('voices.at(-1).offset>0 && rooms.at(-1).offset>0')
     click('重听本句')
     p.wait_for_function('voices.at(-1).offset===0')
     click('跳过动画')
     click('我去东楼二层')
     p.get_by_label('剩余时间 08:00').wait_for()
-    assert p.evaluate("voices.every(v=>v.stopped)")
+    assert p.evaluate("voices.every(v=>v.stopped) && rooms.every(v=>v.stopped)")
     p.keyboard.press('q')
     p.get_by_role('button',name='扔石子').wait_for()
     p.keyboard.press('q')
@@ -98,10 +101,12 @@ with sync_playwright() as pw:
     quiet.on('request',lambda req:hits.append(req.url) if '.mp3' in req.url else None)
     quiet.goto(url)
     quiet.get_by_role('button',name='开始故事').tap()
-    quiet.locator('[data-shot=book][data-ready=true]').wait_for()
+    quiet.locator('[data-shot=lift][data-ready=true]').wait_for()
     assert not quiet.get_by_label('重听本句').count()
-    quiet.get_by_role('button',name='下一幕',exact=False).tap()
+    quiet.get_by_role('button',name='挪开印章').tap()
     quiet.locator('[data-shot=portrait]').wait_for()
-    assert not hits and not errors,(hits,errors)
+    quiet.get_by_text('林秋，',exact=False).wait_for()
+    assert not any('/voice/' in path for path in hits) and not errors,(hits,errors)
+    assert any('/sound/library.mp3' in path for path in hits),hits
     print('Subtitles only OK')
     b.close()

@@ -2,6 +2,7 @@ import {strict as assert} from 'node:assert';
 import {readdirSync} from 'node:fs';
 import * as THREE from 'three';
 import {direct,dawnFacts,dragAmount,ShotClock} from '../src/cinema/Direction';
+import {captions,breaks,captionAt} from '../src/cinema/Subtitles';
 import {GameLogic} from '../src/core/GameLogic';
 import {documents,telegram,finales,type Ending} from '../src/core/NightShift';
 import {steamBank} from '../src/art/Steam';
@@ -23,7 +24,12 @@ assert.equal(clock.seconds,.1);
 clock.tick(60050);
 assert.ok(Math.abs(clock.seconds-.15)<.0001);
 clock.seconds=200;
-assert.equal(clock.advance(opening[0],false),true);
+assert.equal(opening[0].cut,'lift');
+assert.equal(clock.advance(opening[0],false),false);
+assert.equal(clock.advance(opening[1],false),true);
+assert.equal(opening.findIndex(s=>s.cut==='book'),opening.findIndex(s=>s.cut==='align')+1);
+assert.ok(opening.length<=9);
+assert.ok(opening.reduce((t,s)=>t+s.seconds,0)<75);
 assert.equal(clock.advance(opening.find(s=>s.cut==="lift")!,false),false);
 assert.equal(clock.advance(wire[0],false),false);
 assert.equal(clock.advance(wire[1],true),false);
@@ -36,7 +42,21 @@ for (const [w,h] of [[320,568],[568,320],[1280,720]]){
 
 const clips=new Set<string>();
 function expectVoices(shots:ReturnType<typeof direct>){
-  for(const shot of shots)if(!shot.written)clips.add((shot.voice??shot.cut)+'.mp3');
+  for(const shot of shots) {
+    const key=shot.voice??shot.cut;
+    if(!shot.written)clips.add(key+'.mp3');
+    const lines=captions(shot);
+    assert.equal(lines.map(l=>l.text).join(''),shot.text);
+    if(!shot.written)assert.equal(lines.length,(breaks[key]?.length??0)+1,key);
+    assert.equal(captionAt(lines,0),lines[0]);
+    for (let i=1;i<lines.length;i++){
+      const time=lines[i].at;
+      assert.ok(time>lines[i-1].at && time<shot.seconds,key);
+      assert.equal(captionAt(lines,time-.01),lines[i-1]);
+      assert.equal(captionAt(lines,time),lines[i]);
+    }
+    assert.equal(captionAt(lines,999),lines[lines.length-1]);
+  }
 }
 for(const actor of [0,1,2,3] as const)expectVoices(direct('opening',actor));
 expectVoices(wire);

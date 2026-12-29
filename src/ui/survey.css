@@ -1,0 +1,140 @@
+/* One orthographic camera, with a left or bottom strip for the crew. */
+.eev-root dialog:has(.survey) {
+  background:none!important;padding:0!important;display:block!important;
+}
+.eev-root dialog:has(.survey)::backdrop {background:none}
+.survey {
+  --inset:max(5.5vw,env(safe-area-inset-left),env(safe-area-inset-right));
+  --pad:max(4vh,env(safe-area-inset-bottom));
+  --deep:#071827ed;--rule:#d5be8d52;
+  isolation:isolate;width:100%;height:100%;min-height:320px;
+  position:relative;display:flex;align-items:center;padding:calc(7vh + 12px) var(--inset) 2vh;
+  color:#fff4de;box-shadow:inset 0 0 10vh 1vh #02091596;
+  font:500 15px/1.58 var(--sans);
+}
+.survey h1,.survey h2,.survey p {margin:0}
+.survey button.eev-btn {display:flex;align-items:center;justify-content:center;gap:10px}
+.survey button.eev-btn:focus-visible {outline:2px solid var(--teal);outline-offset:-3px}
+.survey-header {
+  position:absolute;left:var(--inset);right:var(--inset);top:max(3.8vh,env(safe-area-inset-top));
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  font:600 14px/1.1 var(--serif);letter-spacing:.11em;
+}
+.survey-header span,.survey-header button {display:flex;align-items:center;justify-content:center;min-height:44px;background:var(--deep);padding-inline:16px;border:1px solid var(--rule)}
+.survey-header i {height:14px;width:1px;background:var(--brass);margin-inline:16px}
+.survey-header time {color:var(--brass);font:700 19px Georgia,serif}
+.survey-deck {
+  width:clamp(339px,34vw,535px);padding:clamp(22px,3.2vh,46px) clamp(22px,2.36vw,48px);
+  background:var(--deep);box-shadow:0 8px 48px #020e1a80;border:1px solid var(--rule);position:relative;
+}
+.survey-deck:before,.survey-deck:after {position:absolute;content:"";width:30px;height:30px;border:solid var(--brass)}
+.survey-deck:before {top:-1px;left:-1px;border-width:2px 0 0 2px}
+.survey-deck:after {bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.survey-actor,.survey-peers {display:flex;align-items:center;gap:11px}
+.survey-actor .ns-face {width:clamp(38px,6.6vh,68px);box-shadow:0 0 0 1px var(--brass);border-radius:50%}
+.survey-actor b {font:700 clamp(17px,1.45vw,23px) var(--serif);letter-spacing:.12em;color:var(--brass)}
+.survey-actor small {color:#c9e4e7;font-size:13px}
+.survey-peers {margin-left:auto;gap:5px}
+.survey-peers .ns-face{width:clamp(26px,3.9vh,42px);box-shadow:0 0 0 1px var(--rule)}
+.survey-deck h1 {font:400 clamp(29px,2.86vw,46px)/1.24 var(--brush);margin:2.8vh 0 .8vh;letter-spacing:.012em}
+.survey-deck p {font-size:clamp(13px,1.08vw,17px);line-height:1.6;color:#c6d7d9}
+.survey .nc-choices {margin-top:2.8vh;display:grid;gap:8px}
+.survey .nc-choices .eev-btn {
+  --ink:#f9e7cb;
+  position:relative;justify-content:flex-start;background:#0b2132;gap:13px;
+  padding:0 clamp(10px,1.25vw,24px);border:1px solid var(--rule);min-height:clamp(48px,7.3vh,78px);color:var(--ink);
+}
+.survey .nc-choices .eev-btn:hover,.survey-header .eev-btn:hover {background-color:#153e4a}
+.survey .nc-choices button b {font:700 clamp(16px,1.4vw,22px) var(--serif);letter-spacing:.1em}
+.survey .nc-choices span {font-size:clamp(13px,1vw,17px);margin-left:auto;letter-spacing:.04em}
+.survey .nc-choices i {width:10px;height:10px;transform:rotate(45deg);border:1px solid;margin-inline:3px}
+.survey .nc-choices .eev-btn[aria-pressed=true] {--ink:#ffda92;background:#5742229c;border-color:var(--ink)}
+.survey .nc-choices [aria-pressed=true] i {background:var(--ink);outline:1px solid;outline-offset:2px}
+.survey-submit small {display:block;color:#ded2bb;font-size:clamp(13px,1vw,16px);margin:2.4vh 0 1.7vh}
+.survey-submit button.eev-btn {background:#f6cd85;color:#191713;letter-spacing:.16em;width:100%;border:1px solid #563416;
+  box-shadow:inset 0 0 0 3px #f6cd85,inset 0 0 0 4px #885930;
+  min-height:clamp(52px,8vh,87px);font:800 clamp(17px,1.55vw,26px) var(--serif)}
+.survey-submit button.eev-btn:hover,.survey-submit button.eev-btn:focus-visible {background:#ffe6b0}
+.survey-submit button.eev-btn:focus-visible {outline-color:#fff4cc;outline-offset:3px}
+.survey-caption {position:absolute;width:min(41vw,625px);right:var(--inset);bottom:var(--pad);padding:17px 21px 18px 26px;
+  background:#041626db;border-left:3px solid var(--brass);box-shadow:0 6px 28px #0a0c1678;}
+.survey-caption small {color:var(--brass);letter-spacing:.2em;font-size:12px}
+.survey-caption h2 {font:400 clamp(30px,3.4vw,52px)/1.25 var(--brush);margin:2px 0 5px}
+.survey-caption p {font-size:clamp(14px,1.23vw,19px);line-height:1.55;letter-spacing:.04em;text-wrap:pretty}
+.survey-caption,.survey-deck {animation:survey-arrive .37s ease-out both}
+@keyframes survey-arrive {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+body[data-still] .survey *{animation:none}
+@media(prefers-reduced-motion:reduce){.survey *{animation:none}}
+@media(min-aspect-ratio:1/1) and (max-height:650px){
+  .survey {--inset:max(3.2vw,env(safe-area-inset-left),env(safe-area-inset-right));padding-block:calc(51px + env(safe-area-inset-top)) env(safe-area-inset-bottom)}
+  .survey-header {top:max(1.2vh,env(safe-area-inset-top));font-size:12px}
+  .survey-deck{width:clamp(307px,39vw,380px);padding:15px 20px}
+  .survey-deck h1 {font-size:28px;margin:1.4vh 0 .7vh}
+  .survey-deck p,.survey-submit small{font-size:13px}
+  .survey .nc-choices{margin-top:1.7vh;gap:6px}
+  .survey .nc-choices .eev-btn{min-height:44px}
+  .survey-submit small {margin:1.8vh 0}
+  .survey-actor .ns-face {width:34px}
+  .survey-peers .ns-face {width:26px}
+  .survey-caption {padding:12px 16px}
+  .survey-caption h2 {font-size:29px;line-height:1}
+  .survey-caption small {display:none}
+}
+@media(min-aspect-ratio:1/1) and (max-height:450px){
+  .survey-deck{padding:6px 9px 9px;width:clamp(256px,42vw,355px)}
+  .survey-header {top:max(env(safe-area-inset-top),1vh)}
+  .survey-header span,.survey-header button {padding-inline:11px}
+  .survey-actor,.survey-caption small,.survey-deck p,.survey-submit small{display:none}
+  .survey-deck h1 {font-size:23px;line-height:1;margin:3px 0 9px}
+  .survey .nc-choices {gap:3px;margin:0}
+  .survey .nc-choices .eev-btn {gap:7px;padding-inline:9px}
+  .survey .nc-choices button b {font-size:15px}
+  .survey .nc-choices span {font-size:12px}
+  .survey-submit button.eev-btn {min-height:44px;font-size:15px;margin-top:7px}
+  .survey-caption {padding:8px 11px}
+  .survey-caption h2 {font-size:23px}
+  .survey-caption p {font-size:12px;line-height:1.4}
+}
+@media(max-aspect-ratio:1/1) {
+  .survey{--inset:max(4vw,env(safe-area-inset-left),env(safe-area-inset-right));min-height:500px;
+    --safe:max(1.8vh,env(safe-area-inset-bottom));padding:0 0 var(--safe);flex-direction:column;justify-content:end}
+  .survey-header {top:max(env(safe-area-inset-top),2.2vh);font-size:12px;letter-spacing:.04em}
+  .survey-header span,.survey-header button {padding-inline:9px}
+  .survey-header time {font-size:16px}
+  .survey-header i {margin-inline:8px}
+  .survey-deck,.survey-caption {position:relative;bottom:auto;right:auto;width:min(100% - 2 * var(--inset),555px);padding:2.2vh 5vw}
+  .survey-caption {padding:1.4vh 4vw;background:#051424cb;border-left:2px solid var(--brass);margin-bottom:1.3vh}
+  .survey-caption small {display:none}
+  .survey-caption h2 {font-size:clamp(24px,3.35vh,34px);margin:0 0 .35vh}
+  .survey-caption p,.survey-deck p{font-size:clamp(13px,1.75vh,17px);letter-spacing:0;line-height:1.52}
+  .survey-actor b{font-size:17px;letter-spacing:.05em}
+  .survey-actor {gap:8px}
+  .survey-actor .ns-face {width:clamp(32px,4.9vh,47px)}
+  .survey-peers .ns-face {width:clamp(22px,3vh,35px)}
+  .survey-deck h1 {font-size:clamp(27px,3.6vh,39px);margin:1.55vh 0 .35vh}
+  .survey .nc-choices {margin-top:1.65vh;gap:.8vh}
+  .survey .nc-choices .eev-btn {min-height:clamp(44px,6vh,62px)}
+  .survey-submit small {font-size:clamp(12px,1.6vh,16px);margin:1.42vh 0 1vh}
+  .survey-submit button.eev-btn {min-height:clamp(46px,6.8vh,68px)}
+}
+@media(max-aspect-ratio:1/1) and (max-height:730px) {
+  .survey-deck {padding:1.65vh 4vw}
+  .survey-deck h1 {font-size:25px;margin:.6vh 0}
+  .survey-deck p,.survey-caption h2,.survey-actor small{display:none}
+  .survey-caption p {font-size:13px}
+  .survey .nc-choices {margin-top:1vh;gap:.45vh}
+  .survey .nc-choices .eev-btn {gap:9px}
+  .survey-submit small {margin:.95vh 0}
+}
+@media(max-aspect-ratio:1/1) and (max-height:625px){
+  .survey-actor{display:none}
+  .survey-header {top:max(.7vh,env(safe-area-inset-top));gap:4px}
+  .survey-header span,.survey-header button {padding-inline:6px}
+  .survey-deck h1{margin-top:0}
+  .survey .nc-choices span{font-size:12px}
+  .survey .nc-choices .eev-btn{gap:6px}
+}
+
+.survey-header span,.survey-header button {white-space:nowrap}
+.survey-header b {font-weight:600;margin-right:12px}
+@media(max-width:355px){.survey-header b {display:none}}

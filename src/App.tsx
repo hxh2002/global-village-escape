@@ -57,6 +57,11 @@ export default function App() {
   const awaitingAction=useRef(false);
   const [desk,setDesk]=useState<'plan'|'notes'|null>(null);
   const [meeting,setMeeting]=useState(false);
+  const survey=useRef<FirstJob>();
+  const preview=useCallback((job?:FirstJob)=>{
+    if(survey.current&&job&&survey.current!==job)audioRef.current?.chapter('paper');
+    survey.current=job;
+  },[]);
   const deskRef=useRef(desk);
   deskRef.current=desk;
   const route=useRef<string>();
@@ -185,6 +190,12 @@ export default function App() {
         const g = logicRef.current; if (!g) return;
         review?.frame(now,screenRef.current==='game'&&!pausedRef.current&&!awaitingAction.current&&
           !(g instanceof FieldRun)&&!document.hidden,getSettings());
+        if (screenRef.current==='menu'&&survey.current&&!filmRef.current&&!document.hidden) {
+          view.survey.choose(survey.current);
+          // Weather and architecture are live here. No simulation or input
+          // can move a witness, advance the station clock or reveal a clue.
+          view.frame(dt,g.getState(),[],elapsed);
+        }
         if (training.current||filmRef.current||screenRef.current==='menu'||screenRef.current==='result') {
           consumeInput();input.pauseQueued=false;
           return;
@@ -363,7 +374,7 @@ export default function App() {
     click();input.pauseQueued=false;input.mx=input.mz=0;input.sprint=false;consumeInput();
     setFilm(null);
     if(film==='morning'&&hud)review?.finish(hud);
-    if(film==='opening')setMeeting(true);
+    if(film==='opening'){audioRef.current?.setRoom('street');setMeeting(true);}
   };
 
   return (
@@ -377,7 +388,7 @@ export default function App() {
       {!error && !ready && waiting && <LoadingScreen />}
       {!error && (ready || !waiting) && <>
       {film&&<StoryFilm audio={audioRef.current} renderer={ready?glRenderer:null} kind={film} actor={actor} state={hud} done={finishFilm} cue={key=>audioRef.current?.chapter(key)}/>}
-      {meeting&&<Rendezvous actor={actor} back={()=>{click();setMeeting(false)}} begin={first=>{
+      {meeting&&<Rendezvous actor={actor} preview={preview} ready={ready} back={()=>{click();setMeeting(false)}} begin={first=>{
         click();setMeeting(false);enterWorld(()=>startMatch('civilian',actor,true,first));
       }}/>}
       {!film && !meeting && screen === 'menu' && <MainMenu onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
@@ -399,7 +410,7 @@ export default function App() {
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
       {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => {
         click();
-        if(hud.inquiry){setActor(hud.inquiry.actor);setScreen('menu');setMeeting(true);review?.begin()}
+        if(hud.inquiry){setActor(hud.inquiry.actor);toMenu();setMeeting(true);review?.begin()}
         else startMatch(role);
       }} onMenu={() => { click(); toMenu(); }} />}
       {showSettings && <SettingsPanel audio={audioRef.current} onClose={() => { click(); setShowSettings(false); }} />}

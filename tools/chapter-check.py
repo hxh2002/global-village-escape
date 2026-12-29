@@ -10,8 +10,8 @@ out = Path(output)
 out.mkdir(exist_ok=True, parents=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
-        executable_path=shutil.which("chromium") or shutil.which("google-chrome"),
-        args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        executable_path=shutil.which('chromium') or shutil.which('google-chrome'),
+        args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     for cleared in [0, 1, 2, 3]:
         page = browser.new_page(viewport={"width": 1024, "height": 768})
         page.set_default_timeout(80000)
@@ -30,7 +30,7 @@ with sync_playwright() as pw:
             page.get_by_text("通关第三章", exact=False).wait_for()
             assert guard.count() == 0
             page.get_by_role("button", name="返回").click()
-            assert page.get_by_role("button", name="其他平民视角").count() == int(cleared > 0)
+            assert page.get_by_role("button", name="换一位同行者").count() == int(cleared > 0)
         else:
             guard.click()
             page.get_by_text("无限模式 · 监管者").wait_for()

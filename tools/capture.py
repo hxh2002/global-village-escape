@@ -56,7 +56,7 @@ with sync_playwright() as pw:
             else:
                 page.get_by_label('暂停动画').click()
         elif key!='menu':
-            page.get_by_text({'archive':'证据册','settings':'设置','locked':'无限模式'}[key],exact=True).first.click()
+            page.get_by_role('button',name={'archive':'证据册','settings':'设置','locked':'无限模式'}[key],exact=True).first.click()
             page.locator('dialog[open]').wait_for()
         page.wait_for_timeout(850)
         data=page.evaluate('''() => ({samples, text:document.body.innerText.slice(0,300), paints:performance.getEntriesByType("paint").map(e=>[e.name,e.startTime]), marks:performance.getEntriesByType("mark").map(e=>[e.name,e.startTime])})''')

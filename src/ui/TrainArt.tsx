@@ -1,10 +1,19 @@
 import { memo } from 'react';
+import portrait from '../art/plates/midnight.webp';
 import painting from '../art/plates/last-train.webp';
 
 // 雨、炉火和落叶单独绘制。插画保持静止，让雨线和火星跨过不同景深。
 export const TrainArt = memo(function TrainArt() {
   return <div className="ns-art ns-platform" aria-hidden>
-    <img alt="" src={painting} draggable={false}/>
+    <div className="ns-mural">
+      <picture><source srcSet={portrait} media="(max-aspect-ratio:11/10)"/>
+      <img alt="" src={painting} draggable={false}/></picture>
+      <i className="ns-headlamp"/>
+      <i className="ns-lantern"/>
+      {Array.from({length:14},(_,i)=><i key={i} className="ns-ripple" style={{
+        left:13+i*41%49+'%', top: 61+i*11%28+'%', animationDuration:2+i%5*.41+'s',animationDelay:-i*1.37+'s'
+      }}/>)}
+    </div>
     <svg width="100%" height="100%" className="ns-showers">
       <defs>
         <pattern id="shower" width="191" height="190" patternUnits="userSpaceOnUse">

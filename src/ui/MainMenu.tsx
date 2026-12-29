@@ -15,6 +15,8 @@ import { Mark, Crest, Portrait } from './Marks';
 import { updateSettings } from '../core/Settings';
 import './night.css';
 import './station-ui.css';
+import './departure.css';
+import masthead from '../art/plates/masthead.webp';
 
 type Tab = 'wardrobe'|'case'|'main'|'rules'|'archive'|'practice'|'field'|'study'|'endless';
 
@@ -234,37 +236,36 @@ export function MainMenu(props:Props) {
     <div className="ns-veil"/>
     <nav aria-label="主菜单" className="ns-front eev-anim-fade">
       <header className="term-top">
-        <div className="term-brand"><Crest/><span>第七示范村<small>转运站　/　07</small></span></div>
-        <div className="term-quick">
-          <button className="eev-btn" aria-label="衣装" onClick={()=>setTab('wardrobe')}><Mark name="coat"/><span>衣装</span></button>
+        <span className="terminus"><Crest/>第七示范村</span>
+        <div className="head-tools">
+          <button className="eev-btn" aria-label="衣装" onClick={()=>setTab('wardrobe')} title="衣装"><Mark name="coat"/><span>衣装</span></button>
           <button className="eev-btn" aria-label={prefs.muted?'打开声音':'静音'} title={prefs.muted?'打开声音':'静音'}
             onClick={()=>updateSettings({muted:!prefs.muted})}><Mark name={prefs.muted?'mute':'sound'}/></button>
-          <button className="eev-btn" onClick={props.onSettings} aria-label="设置"><Mark name="settings"/><span>设置</span></button>
+          <button className="eev-btn" onClick={props.onSettings} aria-label="设置" title="设置"><Mark name="settings"/></button>
         </div>
       </header>
-      <section className="term-title">
-        <div className="term-en" lang="en">Escape from the Global Village</div>
-        <h1>逃离地球村</h1>
-        <div className="term-chapter"><i/>第一章 <span/> 夜班车<i/></div>
-      </section>
-      <section className="term-deck">
-        <p className="term-hook">村委说，刘师傅周三就走了。<br/>可周五，他还来找我还过书。</p>
-        <button className="term-ticket eev-btn" onClick={()=>props.onCase(0)} aria-label={book.runs?'重返站台':'开始故事'}>
-          <span aria-hidden="true">01</span>
-          <b>{book.runs?'重返站台':'开始故事'}<small>林秋　·　图书管理员</small></b>
-          <Mark name="arrow" size={28}/>
-        </button>
-        {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>其他平民视角<Mark name="arrow" size={17}/></button>}
-        <ArcadeLink/>
-        <div className="term-links">
-          <button className="eev-btn" onClick={()=>setTab('archive')}><Mark name="ledger"/>证据册</button>
-          <button className="eev-btn" onClick={()=>setTab('study')}><Mark name="compass"/>行动练习</button>
-          <button className="eev-btn" onClick={()=>setTab('endless')}><Mark name={unlocked?'infinity':'lock'}/>无限模式</button>
-        </div>
-      </section>
+      <div className="term-body">
+        <section className="train-title">
+          <h1><img src={masthead} alt="逃离地球村" draggable={false}/></h1>
+          <span lang="en">Escape from the Global Village</span>
+        </section>
+        <section className="ticket-desk" aria-label="选择旅程">
+          <button className="boarding-pass eev-btn" onClick={()=>props.onCase(0)} aria-label={book.runs?'重返站台':'开始故事'}>
+            <span className="pass-no" aria-hidden><span>第</span>一<span>章</span></span>
+            <span className="pass-body"><small>夜班车</small><b>{book.runs?'重返站台':'开始故事'}</b></span>
+            <span className="pass-go"><Mark name="play" size={23}/></span>
+          </button>
+          {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>换一位同行者<Mark name="arrow" size={17}/></button>}
+          <div className="term-links">
+            <button className="eev-btn" onClick={()=>setTab('archive')}><Mark name="ledger" size={19}/>证据册</button>
+            <button className="eev-btn" onClick={()=>setTab('study')}><Mark name="compass" size={19}/>行动练习</button>
+            <button className="eev-btn" onClick={()=>setTab('endless')}><Mark name={unlocked?'infinity':'lock'} size={18}/>无限模式</button>
+          </div>
+        </section>
+      </div>
       <footer className="term-bottom">
-        <span>村历 87 年　·　十月二十日</span>
-        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.5.0</span>
+        <span className="term-date">村历 87 年　十月二十日<span aria-hidden>✧</span> 21:52</span>
+        <ArcadeLink/>
       </footer>
     </nav>
     {tab==='wardrobe'&&<Wardrobe close={back}/>}

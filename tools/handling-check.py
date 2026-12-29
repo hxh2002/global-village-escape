@@ -35,7 +35,7 @@ with sync_playwright() as pw:
     p.get_by_role('dialog', name='出发前的约定').wait_for()
     p.set_viewport_size({'width': 390, 'height': 844})
     shot('meeting')
-    assert p.locator('.nc-start').evaluate('e => e.scrollHeight <= e.clientHeight + 1')
+    assert p.locator('.survey').evaluate('e => e.scrollHeight <= e.clientHeight + 1')
     p.set_viewport_size({'width': 1180, 'height': 736})
     shot('ready')
     key('ArrowDown')

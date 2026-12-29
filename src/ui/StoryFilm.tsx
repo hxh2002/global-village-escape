@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FamilyPhoto, RollCall } from './NightBook';
+import { FamilyPhoto } from './NightBook';
 import { Overlay } from './Overlay';
 import { Mark, Portrait } from './Marks';
 import { review } from '../core/Playtest';
@@ -9,6 +9,7 @@ import type { Investigator } from '../core/Inquiry';
 import type { MatchState } from '../core/GameLogic';
 import { getSettings } from '../core/Settings';
 import { dawnFacts, direct, dragAmount, ease, ShotClock, type Film, type Sound } from '../cinema/Direction';
+import { captions,captionAt } from '../cinema/Subtitles';
 import { stage } from '../cinema/Stage';
 export type { Film } from '../cinema/Direction';
 
@@ -28,11 +29,15 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
   // the gesture on the previous shot at their actual place in the take.
   let offset=0;
   for(let n=index-1;n>=0&&reel[n].cut===shot.cut;n--)offset+=reel[n].seconds;
+  const lines=useMemo(()=>captions(shot),[shot]);
+  const [line,setLine]=useState(lines[0]);
+  const guide=useRef<HTMLSpanElement>(null);
   const clock=useMemo(()=>new ShotClock(),[shot]);
   const view=useRef<ReturnType<typeof stage>>();
   const gesture=useRef<Gesture>();
   const meter=useRef<HTMLSpanElement>(null);
   const drag=useRef(0),snap=useRef<number>();
+  const tone=useRef<ReturnType<AudioEngine['filmRoom']>>();
   const voice=useRef<ReturnType<AudioEngine['speak']>>();
   const held=paused||history;
   const voiced=!shot.written&&!!audio&&getSettings().narration&&!getSettings().muted&&getSettings().volume>0&&getSettings().speechVolume>0;
@@ -55,9 +60,29 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
   },[renderer,kind,dawn]);
 
   useLayoutEffect(()=>{
+    if(!renderer||!audio)return;
+    const room=audio.filmRoom();
+    tone.current=room;
+    return ()=>{room?.dispose();tone.current=undefined};
+  },[renderer,audio]);
+
+  const render=(dt:number)=>{
+    const v=view.current;
+    if(!v)return;
+    v.render(shot.cut,offset+clock.seconds,drag.current,dt);
+    const el=guide.current;
+    if(!el)return;
+    const at=v.prompt(shot.cut,drag.current);
+    el.style.left=(at.x+1)*50+'%';
+    el.style.top=(1-at.y)*50+'%';
+    el.style.opacity=String(1-ease(drag.current/.44));
+  };
+  useLayoutEffect(()=>{
     gesture.current=undefined;drag.current=0;snap.current=undefined;setHelp(false);
+    setLine(lines[0]);
     if(!renderer)return;
-    view.current?.render(shot.cut,offset,0,0);
+    render(0);
+    tone.current?.enter(shot.cut,offset);
     const cueFrame=requestAnimationFrame(()=>callbacks.current.cue(shot.cue));
     voice.current=voiced?audio?.speak(shot.voice??shot.cut,getSettings().speechVolume):undefined;
     return ()=>{
@@ -66,22 +91,26 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
     };
   },[shot,renderer,voiced,audio]);
 
-  useLayoutEffect(()=>{voice.current?.pause(held)},[held,shot]);
+  useLayoutEffect(()=>{voice.current?.pause(held);tone.current?.pause(held)},[held,shot,renderer,audio]);
 
   useEffect(()=>{
     if(!renderer)return;
-    const refresh=()=>view.current?.render(shot.cut,offset+clock.seconds,drag.current,0);
+    const refresh=()=>render(0);
     const hide=()=>{if(document.hidden){clock.stop();gesture.current=undefined;pause(true)}};
     window.addEventListener('resize',refresh);
     window.visualViewport?.addEventListener('resize',refresh);
     document.addEventListener('visibilitychange',hide);
-    let frame=0;
+    let frame=0, previous=captionAt(lines,voice.current?.position??clock.seconds);
+    setLine(previous);
     const tick=(now:number)=>{
       if(document.hidden){hide();return}
       const before=clock.seconds;
       clock.tick(now);
       const t=clock.seconds;
-      if(shot.action&&t>=8)setHelp(true);
+      const at=voice.current?.position??t;
+      const current=captionAt(lines,at);
+      if(current!==previous){previous=current;setLine(current)}
+      if(shot.action&&t>=8&&before<8)setHelp(true);
       const snapAt=snap.current;
       if(snapAt!==undefined){
         const f=ease((t-snapAt)/.34);
@@ -91,7 +120,7 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         const progress=shot.action?Math.min(1,drag.current/.61):Math.min(1,t/shot.seconds);
         meter.current.style.transform='scaleX('+progress+')';
       }
-      view.current?.render(shot.cut,offset+t,drag.current,t-before);
+      render(t-before);
       if((clock.advance(shot,last)&&!voice.current?.speaking)||(snapAt!==undefined&&drag.current>=1)){setIndex(index+1);return}
       frame=requestAnimationFrame(tick);
     };
@@ -125,12 +154,11 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
   return <section className={'ns-film'+(paused?' is-paused':'')} role="dialog" aria-label="夜班车 · 过场"
     data-insert={shot.insert} data-shot={shot.cut} data-written={shot.written} data-ready={!!renderer}>
     {!renderer&&<div className="ns-preparing" role="status">正在布置图书室…</div>}
-    {renderer&&(shot.insert==='family'||shot.insert==='club')&&
-      <div className="nc-memory eev-anim-fade">
-        {shot.insert==='family'?<FamilyPhoto/>:<div className="nc-contact">
-          <h2>新明学会　·　图书室读书会</h2><RollCall actor={actor}/>
-        </div>}
-      </div>}
+    {renderer&&shot.insert==='family'&&line.at>=4&&line.at<8.9&&
+      <aside className="nc-memory eev-anim-fade">
+        <FamilyPhoto/>
+        <div className="nc-missing"><span>寻人单　刘建平</span><b>缺车次　退回</b></div>
+      </aside>}
     {shot.action&&renderer&&<div className="ns-grab" aria-hidden
       onPointerDown={e=>{
         if(!e.isPrimary||paused||snap.current!==undefined||e.button!==0)return;
@@ -145,24 +173,26 @@ export function StoryFilm({audio,kind,actor,state,renderer,done,cue}:Props){
         if(e.pointerId!==gesture.current?.id)return;
         if(!paused&&drag.current>.61)go();else clear();
       }}
-      onLostPointerCapture={clear} onPointerCancel={clear}/>}
+      onLostPointerCapture={clear} onPointerCancel={clear}>
+      <span className="film-drag" ref={guide}><i/><Mark name="arrow" size={32}/></span>
+    </div>}
     <header className="ns-row">
       <div className="ns-slate"><span>{shot.place}</span>
         <span className="ns-frames" aria-label={'第'+(index+1)+'幕，共'+reel.length+'幕'}>{reel.map((_,j)=><i key={j} className={j<=index?'lit':''}/>)}</span>
       </div>
       <div className="ns-links">
         <button aria-label="回看对白" title="回看对白（J）" onClick={()=>{clear();reviewLines(true)}}><Mark name="ledger" size={18}/><span>回看</span></button>
-        {renderer&&voiced&&<button onClick={()=>{voice.current?.replay();pause(false)}} title="重听本句" aria-label="重听本句"><Mark name="replay" size={19}/><span>重听</span></button>}
+        {renderer&&voiced&&<button onClick={()=>{clock.seconds=0;setLine(lines[0]);voice.current?.replay();pause(false)}} title="重听本句" aria-label="重听本句"><Mark name="replay" size={19}/><span>重听</span></button>}
         <button onClick={()=>{clear();pause(v=>!v)}} aria-label={paused?'播放动画':'暂停动画'}><Mark name={paused?'play':'pause'}/></button>
-        <button onClick={skip} title={kind==='morning'?'查看结案':kind==='opening'?'直接商量分工':'查看回电，决定是否发报'}><span>跳过动画</span><Mark name="skip" size={16}/></button>
+        <button aria-label="跳过动画" onClick={skip} title={kind==='morning'?'查看结案':kind==='opening'?'直接商量分工':'查看回电，决定是否发报'}><span>跳过动画</span><Mark name="skip" size={16}/></button>
       </div>
     </header>
     <footer>
       <div key={index} className="ns-dialogue eev-anim-fade" aria-live="polite">
-        {shot.insert==='dates'&&<div className="nc-dates"><span>周三 17 日　登记离村</span><span>周五 19 日　本人还书</span></div>}
+        {shot.insert==='dates'&&<div className="nc-dates"><span>周三　离村培训</span><span>周五　本人还书</span></div>}
         <b>{shot.who==='林秋'?<Portrait index={0}/>:shot.who==='玛拉'?<Portrait index={1}/>:shot.who==='刘老师'||shot.who==='刘建平'?<i className={'nc-kin'+(shot.who==='刘老师'?' nc-sis':'')}/>:null}
           {shot.who}{shot.identity&&<small>{shot.identity}</small>}</b>
-        <p>{shot.text}</p>
+        <p key={line.at}>{line.text}</p>
       </div>
       <div className="ns-next">
         {helpText&&!paused&&<small>{help?'也可按 E 或点按钮':helpText}</small>}

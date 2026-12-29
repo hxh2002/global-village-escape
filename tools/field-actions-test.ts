@@ -1,0 +1,58 @@
+import { strict as assert } from 'node:assert';
+import { fieldActions, walking } from '../src/core/FieldActions';
+import { GameLogic } from '../src/core/GameLogic';
+import { PebbleGuide } from '../src/art/PebbleGuide';
+import { Stones } from '../src/core/Stones';
+import { mobile } from '../src/core/Pursuit';
+
+for (const actor of [0,1,2,3] as const) {
+  const s = new GameLogic('civilian',1234,false,actor).getState();
+  const me = s.units.find(u=>u.isLocal)!;
+  const ally = s.units.find(u=>u!==me&&u.role==='civilian')!;
+  const options = ()=>fieldActions(s,me);
+  const keys = ()=>options().map(o=>o.hotkey).sort().join('');
+  assert.ok(walking(me));
+  assert.ok(keys().includes('Q'));
+  assert.equal(keys().includes('X'),actor===1||actor===2);
+  s.stones.nearby=null;
+  assert.ok(!keys().includes('Q'));
+  s.stones.held=true;
+  assert.equal(options().find(o=>o.hotkey==='Q')?.label,'扔石子');
+  me.action='work';
+  assert.ok(!keys().includes('Q'));
+  assert.equal(keys().includes('X'),actor!==3);
+  me.action='idle';
+  ally.state='down';
+  Object.assign(ally,{x:me.x+.35,z:me.z});
+  assert.ok(keys().includes('R'));
+  assert.equal(keys().includes('X'),actor!==0);
+  s.inquiry!.skillCd=9;
+  if(actor!==0)assert.ok(options().find(o=>o.hotkey==='X')?.disabled);
+  ally.state='healthy';
+  s.inquiry!.holder=me.id;
+  s.inquiry!.paper='held';
+  s.tasks[0].done=true;
+  assert.ok(keys().includes('G')&&keys().includes('T'));
+  me.hidden=true;
+  assert.ok(!mobile(me));
+  assert.equal(keys(),'');
+  me.hidden=false;
+  me.state='escaped';
+  assert.equal(keys(),'F');
+}
+console.log('Field controls · each role, nearby stones, active ability, rescue, handoff and hiding OK');
+
+const pebble=new Stones(), scene=new GameLogic('civilian',122,false,0).getState();
+const guide=new PebbleGuide(), person=scene.units[0];
+guide.sync(pebble.view(person,true),0,true);
+assert.equal(guide.count,4);
+assert.equal(pebble.use(person,person.rot,0),'picked');
+const aiming=pebble.view(person,true);
+guide.sync(aiming,0,true);
+assert.ok(guide.count>6&&guide.visible&&guide.instanceMatrix.array.every(Number.isFinite));
+guide.sync(aiming,0,false);
+assert.equal(guide.visible,false);
+assert.equal(pebble.use(person,person.rot,0),'thrown');
+guide.sync(pebble.view(person,true),.13,true);
+assert.equal(guide.count,4);
+guide.geometry.dispose();guide.material.dispose();guide.dispose();

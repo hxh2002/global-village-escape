@@ -44,6 +44,14 @@ export function dialogue(ctx:AudioContext, master:GainNode, room:GainNode, key:s
   return {
     setVolume(value:number){speech.gain.setTargetAtTime(value,ctx.currentTime,.03)},
     get speaking(){return !!active&&ctx.state==='running'},
+    // Use the clip clock while decoded, including pause and replay. Return no
+    // position on fetch failure or a suspended device — captions have a clock.
+    get position(){
+      if(!buffer)return finished?undefined:ctx.state==='running'?0:undefined;
+      if(finished)return buffer.duration;
+      if(paused)return offset;
+      return active&&ctx.state==='running'?offset+Math.max(0,ctx.currentTime-start):undefined;
+    },
     pause(value:boolean){
       paused=value;
       if(value&&active){

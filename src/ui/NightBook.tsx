@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { MatchState } from '../core/GameLogic';
 import { crew, type Investigator } from '../core/Inquiry';
 import { family, finds } from '../core/NightShift';
@@ -7,6 +7,7 @@ import familyPhoto from '../art/plates/liu-family.webp';
 import { Mark, Portrait } from './Marks';
 import { Overlay } from './Overlay';
 import './case.css';
+import './survey.css';
 
 export function FamilyPhoto(){
   return <figure className="nc-photo">
@@ -15,23 +16,23 @@ export function FamilyPhoto(){
   </figure>;
 }
 
-export function RollCall({actor}:{actor:Investigator}){
-  return <div className="nc-roll">
-    {crew.map((p,i)=><div key={p.name} data-self={i===actor}><Portrait index={i}/>
-      <b>{p.name}{actor===i&&<em>你</em>}</b><small>{p.job}</small></div>)}
-  </div>;
-}
+const siteMark={task_4:'registry',task_1:'freight',task_3:'power'} as const;
+const floorCode={task_4:'2F',task_1:'1F',task_3:'B1'} as const;
 
-export function Rendezvous({actor,begin,back}:{actor:Investigator;begin:(job:FirstJob)=>void;back:()=>void}){
+export function Rendezvous({actor,begin,back,preview,ready}:{
+  actor:Investigator;begin:(job:FirstJob)=>void;back:()=>void;
+  preview:(job?:FirstJob)=>void;ready:boolean;
+}){
   const [job,pick]=useState<FirstJob>('task_4');
-  const person=crew[actor];
+  const person=crew[actor], route=starts.find(t=>t.id===job)!;
+  useLayoutEffect(()=>{preview(job)},[preview,job]);
+  useLayoutEffect(()=>()=>preview(),[preview]);
   return <Overlay title="出发前的约定" close={back}>
-    <article className="nc-case nc-start eev-anim-slide eev-scroll" onKeyDown={e=>{
-      // Let Space and Enter activate the focused route before confirming with E.
+    <article className="survey" data-site={job} onKeyDown={e=>{
       if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
-      if(e.code==='KeyE'){e.stopPropagation();begin(job)}
+      if(e.code==='KeyE'){e.stopPropagation();begin(job);return}
       const index=starts.findIndex(t=>t.id===job);
-      const offset=e.code==='ArrowDown'?1:e.code==='ArrowUp'?-1:0;
+      const offset=e.code==='ArrowDown'||e.code==='ArrowRight'?1:e.code==='ArrowUp'||e.code==='ArrowLeft'?-1:0;
       if(offset){
         e.preventDefault();
         const next=(index+offset+starts.length)%starts.length;
@@ -39,28 +40,32 @@ export function Rendezvous({actor,begin,back}:{actor:Investigator;begin:(job:Fir
         e.currentTarget.querySelectorAll<HTMLButtonElement>('.nc-choices button')[next].focus();
       }
     }}>
-      <section className="nc-letter">
-        <div className="nc-caption"><Mark name="ledger" size={18}/>第七示范村小学<i/>寻人</div>
-        <FamilyPhoto/>
-        <h1>刘师傅去哪儿了？</h1>
-        <p>周五，学校电工刘建平来图书室还书，说要去车站修电机。当晚他没回家。村委却告诉他姐姐，建平周三就坐客车去东镇了。</p>
-        <p>车站让刘老师填车号。夜班值班员只肯说，周五还加开过一趟货车。<strong>查清建平上了哪班车，把凭据交给在学校等消息的刘老师。</strong></p>
-      </section>
-      <section className="nc-depart">
-        <div className="nc-caption"><time>21:52</time>转运站侧门<i/>距封站 8 分钟</div>
-        <h2>你是{person.name}<small>{person.job}</small></h2>
-        <p>十点，单据就要装车。你和读书会的朋友分头找，再去电报所核对车号，给出口放行。</p>
-        <RollCall actor={actor}/>
+      <header className="survey-header">
+        <button className="eev-btn" aria-label="返回菜单" onClick={back}><Mark name="back" size={20}/>返回</button>
+        <span><b>转运站</b><time>21:52</time><i/>距封站 8 分钟</span>
+      </header>
+      <aside className="survey-caption" key={job} aria-live="polite">
+        {ready?<><small>第七示范村　 /　{floorCode[job]}</small><h2>{route.place}</h2><p>{route.why}</p></>:<p>正在查看站区…</p>}
+      </aside>
+      <section className="survey-deck">
+        <div className="survey-actor">
+          <Portrait index={actor}/><b>{person.name}</b><small>{person.job}</small>
+          <div className="survey-peers" aria-label="同行者">
+            {crew.map((p,i)=>i!==actor&&<span key={p.name} title={p.name+' · '+p.job} aria-label={p.name}><Portrait index={i}/></span>)}
+          </div>
+        </div>
+        <h1>刘师傅上了哪班车？</h1>
+        <p>选一处先查，朋友们会分头去另外两处。</p>
         <div className="nc-choices" role="group" aria-label="选择第一站">
           {starts.map(t=><button className="eev-btn" key={t.id} aria-pressed={job===t.id} onClick={()=>pick(t.id)}>
-            <i/>{t.place}<span>{t.name}</span>
+            <Mark name={siteMark[t.id]} size={22}/><b>{t.place}</b><span>{t.name}</span><i/>
           </button>)}
         </div>
-        <p className="nc-why" role="status" key={job}>{starts.find(t=>t.id===job)!.why}</p>
-        <p className="nc-warning">学校那台叫“校长”的机器今晚在货场巡逻。我们都没带出入证，被抓到就会被扣在登记处。</p>
-        <div className="nc-buttons">
-          <button className="eev-btn" onClick={back}>返回菜单</button>
-          <button data-initial-focus className="eev-btn nc-gold" onClick={()=>begin(job)}>我去{starts.find(t=>t.id===job)!.place}<Mark name="arrow"/></button>
+        <div className="survey-submit">
+          <small>避开巡逻的“校长”，带着凭据回学校。</small>
+          <button data-initial-focus className="eev-btn" onClick={()=>begin(job)}>
+            我去{route.place}<Mark name="arrow" size={23}/>
+          </button>
         </div>
       </section>
     </article>

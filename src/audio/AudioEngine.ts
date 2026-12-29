@@ -1,10 +1,11 @@
 /**
- * Web Audio mixer. Procedural score and effects, plus on-demand Mandarin lines.
+ * Web Audio mixer. Procedural score and effects, location beds and Mandarin dialogue.
  *
  * Design rules: light horror, never shrill. Everything above ~3 kHz is kept
  * quiet, master level is modest and a compressor guards the output.
  */
 
+import { RoomTone } from './RoomTone';
 import { dialogue } from './Dialogue';
 import type { Sound } from '../cinema/Direction';
 
@@ -587,6 +588,11 @@ export class AudioEngine {
   speak(key:string,volume=1,onEnd?:(failed:boolean)=>void){
     if(this.muted||!this.ctx||!this.master||!this.ambBus||this.disposed)return;
     return dialogue(this.ctx,this.master,this.ambBus,key,volume,onEnd);
+  }
+
+  filmRoom(){
+    if (this.muted||this.volume===0||!this.ctx||!this.ambBus||!this.sfxBus||this.disposed)return;
+    return new RoomTone(this.ctx,this.ambBus,this.sfxBus);
   }
 
   chapter(cue:Sound){

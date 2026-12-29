@@ -42,10 +42,18 @@ with sync_playwright() as pw:
                 assert nav.locator('.fg-destination').count()==1
                 bounds=nav.bounding_box()
                 size=page.viewport_size
-                assert bounds['y']<35 and 0<=size['width']-bounds['x']-bounds['width']<35
+                assert 0 <= size['width']-bounds['x']-bounds['width'] < 35
                 assert bounds['y']+bounds['height']<size['height']*.45
                 people=page.locator('.fg-people').bounding_box()
-                assert people['x']+people['width']<bounds['x']
+                if size['width'] <= 730 and size['width'] <= size['height']:
+                    assert people['y']+people['height'] < bounds['y'] < 100
+                else:
+                    assert bounds['y'] < 35 and people['x']+people['width'] < bounds['x']
+                assert page.locator('.fg-crew .ns-face').evaluate_all('faces=>faces.every(f=>getComputedStyle(f).backgroundSize==="200% 200%")')
+                assert page.locator('.fg-hud button:visible').evaluate_all('''buttons=>buttons.every(b=>{
+                    const r=b.getBoundingClientRect();
+                    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("button")===b;
+                })''')
                 if name=='start':
                     nav.get_by_text('查周三的客车名单',exact=True).wait_for()
                     assert nav.locator('.fg-help').count()==1

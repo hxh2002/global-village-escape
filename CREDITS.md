@@ -6,6 +6,10 @@
 
 小工具中的字标、站台和图标由 `src/arcade/` 的绘制代码生成。界面使用 TakWolf 的 [Fusion Pixel 12px 2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10) 简体中文等宽版子集，修改后命名为 Night Express Subset。字体和上游字形的许可全文随 [licenses.json](src/arcade/entry/licenses.json) 分发。小工具包不包含下列剧情版的字体、图像、录音和 3D 依赖。
 
+## 4.0.0　周一来拿
+
+[题字和竖屏画](docs/ART_400.md)由 OpenAI 内置 imagegen 为本项目生成。图书室、雨棚、列车进站的立体声效果由 OpenAI Sound 生成，使用 [NumPy 与 FFmpeg 做片段剪辑](tools/atelier/cut-room-tone.py)，混音时叠加原有环境声。无新增配乐或语音。首章继续使用本项目原有合成对白。
+
 ## 剧情版人物
 
 [角色原画、投影纹理及生成记录](docs/CAST_ART.md)由 OpenAI 内置 imagegen 为本项目生成。使用 MediaPipe Face Landmarker 离线定位绘制的角色五官。游戏无需摄像头、识别服务、模型权重或远程 API。衣装、佩饰、站钟面罩、骨架和动作在项目内绑定。
@@ -18,6 +22,7 @@
 |---|---|---|
 | `public/assets/hdri/moonless_golf_1k.hdr` | Greg Zaal 的 [Moonless Golf](https://polyhaven.com/a/moonless_golf)。精细画质下用于夜间环境反射，随 2.1.0 源码提供 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `public/assets/fonts/NotoSerifSC-title-subset.woff2` | Google / Adobe 的 [Noto Serif SC](https://fonts.google.com/noto/specimen/Noto+Serif+SC)。沿用标题字子集，正文回退到系统字体 | [SIL OFL 1.1](public/licenses/NotoSerifSC-OFL.txt) |
+| `public/assets/fonts/station-brush.woff2` | [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 用于章节和地名的子集，更名 Station Brush，见[子集脚本](tools/atelier/sign-paint.py) | [SIL OFL 1.1](public/licenses/MaShanZheng-OFL.txt) |
 | 人脸网格拓扑 | 由 [Google MediaPipe](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) 的通用面部拓扑重新拟合四位原创人物，重建深度、UV、边界、头颅和眼睑权重。变更见 [sculpt-faces.py](tools/sculpt-faces.py) 与 [CastFace.ts](src/art/CastFace.ts) | [Apache 2.0](public/licenses/mediapipe.txt) |
 | Three.js r163 | [框架及官方附加模块](https://github.com/mrdoob/three.js/tree/r163/examples/jsm)。通过 npm 导入 RGBELoader、BufferGeometryUtils、FullScreenQuad 和 SMAAPass | [MIT](public/licenses/three.txt) |
 | SMAA 着色器和查找表 | Jorge Jimenez、Jose I. Echevarria、Belen Masia、Fernando Navarro、Diego Gutierrez 的 [SMAA](https://github.com/iryoku/smaa)，由 Three.js 的 SMAAPass 引入 | [作者许可全文](public/licenses/SMAA.txt) |
@@ -27,7 +32,7 @@
 
 ## 3.2.0 寻人手记
 
-[刘家合照](src/art/plates/liu-family.webp)由 OpenAI 内置 imagegen 生成，用于第一章过场、出发前分工和人物手记。[生成提示词与用途](docs/v320/README.md)。本版沿用原有对白录音，新增书信、日记和现场记录由玩家阅读。
+[刘家合照](src/art/plates/liu-family.webp)由 OpenAI 内置 imagegen 生成，用于第一章过场和人物手记。[生成提示词与用途](docs/v320/README.md)。本版沿用原有对白录音，新增书信、日记和现场记录由玩家阅读。
 
 ## 2.9.0 学校值班室
 

@@ -31,7 +31,7 @@ export function stage(renderer:T.WebGLRenderer,kind:Film,dawn:Dawn|undefined,set
   Object.assign(sun.camera,{near:.1,far:4,left:-.74,right:.74,bottom:-.74,top:.74});
   sun.camera.updateProjectionMatrix();
   sun.bias=-.00055;sun.normalBias=.0012;
-  const target=new T.Vector3(), print=lens(renderer,settings);
+  const target=new T.Vector3(), prompt=new T.Vector3(), print=lens(renderer,settings);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||!settings.shake;
   function pose(x:number,y:number,z:number,cx:number,cy:number,cz:number,height:number,width:number,up=.11){
     const canvas=renderer.domElement;
@@ -78,6 +78,14 @@ export function stage(renderer:T.WebGLRenderer,kind:Film,dawn:Dawn|undefined,set
         }
       }
       print.render(scene,camera,cut,target.distanceTo(camera.position));
+    },
+    // Project from the handle, card margin or free end of the tape.
+    // Using the film camera keeps touch guides attached after rotation.
+    prompt(cut: Cut, progress: number) {
+      if(cut==='lift')prompt.set(-.095-.145*progress,.145,.011);
+      else if(cut==='align')prompt.set(.194-.006*progress,.012,.069*(1-progress));
+      else prompt.set(.064+.088*progress,.071,.158);
+      return prompt.project(camera);
     },
     dispose(){actors?.dispose();print.dispose();unbind();disposeSet(scene)}
   };

@@ -4,11 +4,28 @@
   --butter:#f8cc86; --gutter:max(env(safe-area-inset-left),7vw);
 }
 .ns-home {overflow-y:auto;background:#040c1d}
-.ns-platform img {width:100%;height:100%;object-fit:cover;object-position:60% 32%}
+.ns-platform img {display:block;width:100%;height:100%}
+.ns-mural {
+  position:absolute;left:60%;top:32%;transform:translate(-60%,-32%);
+  width:max(100vw,calc(100vh * 1672 / 941));height:max(100vh,calc(100vw * 941 / 1672));
+}
+.ns-headlamp,.ns-lantern {position:absolute;border-radius:50%;color:#ffbf50;animation:ns-lamp 4.7s ease-in-out infinite}
+.ns-headlamp {left:55.1%;top:54.2%;box-shadow:0 0 13px 9px #fffad790,0 0 40px 30px #ff912647}
+.ns-lantern {left:34.9%;top:30.1%;animation-delay:-1s;box-shadow:0 0 19px 10px #ffb43691}
+.ns-ripple {position:absolute;width:4%;height:.7%;border:1px solid #fff2d4ac;border-radius:50%;animation:ns-ripple ease-out infinite;opacity:0}
+@keyframes ns-lamp {0%,70%,100%{opacity:.24}45%{opacity:.84}94%{opacity:.63}}
+@keyframes ns-ripple {0%{transform:scale(.1);opacity:0}2%{opacity:1}25%{transform:scale(1.2);opacity:0}}
+@media(max-aspect-ratio:11/10) {
+  .ns-mural {width:max(100vw,calc(100vh * 852 / 1847));height:max(100vh,calc(100vw * 1847 / 852));
+    left:50%;top:47%;transform:translate(-50%,-47%)}
+  .ns-headlamp {left:37.1%;top:51.1%}
+  .ns-lantern {left:17%;top:38.8%}
+  .ns-ripple:nth-child(2n) {margin-top:-2%}
+}
 .ns-showers {position:absolute;inset:0;opacity:.17}
 .ns-ember,.ns-maple {position:absolute;animation:ns-ember linear infinite}
 .ns-ember {width:3px;height:3px;background:#ffeba9;box-shadow:0 0 4px 1px #ff6b10,0 0 13px 3px #ff6a15aa}
-.ns-maple {top:-30px;width:17px;height:16px;animation-name:ns-maple;background:linear-gradient(110deg,#8d2224,#ed4811 55%,#ffbf54);clip-path:polygon(43% 0,63% 36%,82% 17%,76% 49%,100% 41%,84% 71%,55% 79%,46% 100%,43% 80%,16% 68%,0 42%,27% 48%,16% 17%,38% 31%)}
+.ns-maple {top:-30px;width:17px;height:16px;animation-name:ns-maple;background:#cf471d;box-shadow:inset 6px 3px #9d2819,inset -6px -2px #f58629;clip-path:polygon(43% 0,63% 36%,82% 17%,76% 49%,100% 41%,84% 71%,55% 79%,46% 100%,43% 80%,16% 68%,0 42%,27% 48%,16% 17%,38% 31%)}
 @keyframes ns-maple {0%{transform:translate(15vw,0) rotate(50deg)}35%{transform:translate(2vw,42vh) rotate(220deg) scaleX(.38)}60%{transform:translate(4vw,70vh) rotate(355deg)}100%{transform:translate(-18vw,110vh) rotate(570deg) scale(.6)}}
 @keyframes ns-ember {0%,100%{opacity:0}25%{opacity:.86}70%{opacity:.5}100%{transform:translate(8vw,-36vh) scale(.4)}}
 body[data-still] .ns-platform * {animation:none}
@@ -29,10 +46,10 @@ body[data-still] .ns-ember {display:none}
 @keyframes ns-breathe {50%{transform:rotate(-.6deg) translateY(2px)}}
 @keyframes ns-train {to{transform:translateX(-395px)}}
 @keyframes ns-exit {from{transform:translateX(0)} to{transform:translateX(-2180px)}}
-@keyframes ns-rain {to{transform:translate(-47px,190px)}}
+@keyframes ns-rain {to{transform:translateY(190px)}}
 @media(prefers-reduced-motion:reduce){.ns-art *,.ns-film *,.ns-front *{animation:none!important;transition:none!important}}
 .ns-film {isolation:isolate;background:transparent;--edge:max(5vw,env(safe-area-inset-left),env(safe-area-inset-right))}
-.ns-film:before {content:"";position:absolute;inset:0;background:linear-gradient(#020b17d6,transparent 24%,transparent 57%,#04101a9c 78%,#020a14f7);z-index:-1}
+.ns-film:before {content:"";position:absolute;inset:0;box-shadow:inset 0 -12vh 15vh #020a14e8,inset 0 6vh 12vh #020b1785;z-index:-1}
 .ns-film.is-paused * {animation-play-state:paused!important}
 .ns-film .ns-preparing {position:absolute;inset:0;display:grid;place-items:center;z-index:-2;background:linear-gradient(#02091899,#031024ce),center/cover url('../art/plates/desk.webp')}
 .ns-film .ns-grab {position:absolute;inset:0;touch-action:none;cursor:grab}
@@ -51,7 +68,7 @@ body[data-still] .ns-ember {display:none}
 .ns-dialogue {max-width:36em;font:500 clamp(18px,1.9vw,27px)/1.6 var(--serif);letter-spacing:.055em}
 .ns-dialogue b {display:flex;align-items:center;gap:13px;font-size:.83em;color:var(--butter);letter-spacing:.18em}
 .ns-dialogue b:before {content:"";background:var(--brass);width:6px;height:6px;transform:rotate(45deg);outline:1px solid #cfa5689c;outline-offset:3px;margin-left:4px}
-.ns-dialogue p {margin:.32em 0 0;text-wrap:pretty;color:#fff5e3}
+.ns-dialogue p {margin:.36em 0 0;text-wrap:pretty;color:#fff5e3}
 .ns-next {display:flex;flex:none;flex-direction:column;gap:9px;align-items:end}
 .ns-next small {font:500 14px/1.4 var(--sans);color:#ffe2a4;letter-spacing:.07em}
 .ns-next button {font:700 16px var(--serif);padding:0 16px;border:1px solid #ffda9169;background:#091828a6}
@@ -59,7 +76,7 @@ body[data-still] .ns-ember {display:none}
 .ns-next button.ns-action:hover {background:#ffe2af;color:#071620}
 @media(max-width:680px) and (orientation:portrait){
   .ns-film {--edge:max(5.5vw,env(safe-area-inset-left),env(safe-area-inset-right))}
-  .ns-film:before {background:linear-gradient(#041024c9,transparent 24%,transparent 58%,#061121e0 80%,#020b14)}
+  .ns-film:before {box-shadow:inset 0 -17vh 16vh #020b14eb,inset 0 8vh 9vh #041024d0}
   .ns-film footer {display:grid;grid-template-columns:1fr;bottom:max(2.5vh,env(safe-area-inset-bottom));gap:1.2vh}
   .ns-dialogue {font-size:clamp(16px,4.6vw,23px)}
   .ns-dialogue p {min-height:3.2em;text-wrap:balance}
@@ -75,7 +92,7 @@ body[data-still] .ns-ember {display:none}
   .ns-slate {gap:5px}
 }
 @media(max-height:510px) and (orientation:landscape){
-  .ns-film:before {background:linear-gradient(#020918c9,transparent 26%,transparent 54%,#020b18e8 98%)}
+  .ns-film:before {box-shadow:inset 0 -14vh 16vh #020b18ed,inset 0 9vh 14vh #020918ac}
   .ns-film header {top:max(1vh,env(safe-area-inset-top))}
   .ns-film footer {bottom:max(3vh,env(safe-area-inset-bottom));gap:12px}
   .ns-dialogue {font-size:15px;line-height:1.43}
@@ -87,14 +104,37 @@ body[data-still] .ns-ember {display:none}
 
 .ns-film[data-written] .ns-dialogue {
   max-width:30em;padding:.7em 1.1em .85em 1.35em;
-  background:linear-gradient(98deg,#ffdf9c24,#ffedc810),repeating-linear-gradient(0deg,#f9e8c9,#fae6bd 3px);
+  background:#fff0cdec;
   border-inline-start:4px solid #ac4930;box-shadow:0 12px 45px #03081075;
   font-size:clamp(16px,1.52vw,22px);text-shadow:none;
 }
 .ns-film[data-written] .ns-dialogue b {color:#8c3921}
 .ns-film[data-written] .ns-dialogue b:before {background:#ae442f;outline-color:#a7422a88}
 .ns-film[data-written] .ns-dialogue p {color:#231e1d;line-height:1.75;text-align:left;min-height:0;
-  background:repeating-linear-gradient(transparent,transparent calc(1.75em - 1px),#54240d3b calc(1.75em - 1px),#54240d3b 1.75em)}
+  border-top:1px solid #54240d3b}
 @media(max-height:480px){
   .ns-film[data-written] .ns-dialogue{font-size:14px;padding:.45em .8em}
+}
+
+/* One cue follows the object being handled. The accessible button and E use
+   the same motion path as a drag and never require hitting the small target. */
+.film-drag {
+  pointer-events:none;position:absolute;translate:-50% -50%;rotate:180deg;
+  width:clamp(32px,5.1vmin,52px);aspect-ratio:1;display:grid;place-items:center;
+  border:2px solid #fff1bb;box-shadow:0 0 13px 4px #090c1d9e;
+  background:#101629bf;border-radius:50%;color:#ffde84;
+}
+.film-drag svg {width:78%}
+[data-shot="align"] .film-drag {rotate:-90deg}
+[data-shot="reels"] .film-drag {rotate:0deg}
+.film-drag i {position:absolute;inset:-2px;border-radius:50%;border:2px solid;animation:film-drag 2.1s ease-in-out infinite}
+@keyframes film-drag {0%,8%{opacity:0}25%{opacity:1}83%,100%{transform:translateX(1.4em);opacity:0}}
+body[data-still] .film-drag i {animation:none}
+.ns-film:not([data-written]) footer {text-shadow:0 2px 4px #06101c,0 0 8px #06101c,0 1px 2px #06101c}
+.ns-film .ns-slate span:first-child {text-shadow:0 0 6px #06101c,0 2px 4px #07101e}
+.ns-film[data-written] .ns-dialogue b small {color:#8f4433;border-color:currentColor}
+.ns-film .ns-links button:focus-visible {outline-offset:-2px}
+@media(max-height:480px) and (orientation:landscape) {
+  .ns-film:not([data-written]) .ns-dialogue b {font-size:14px}
+  .ns-film[data-written] .ns-dialogue p {line-height:1.44}
 }

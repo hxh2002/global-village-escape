@@ -1,3 +1,5 @@
+import { Survey } from '../cinema/Survey';
+import { PebbleGuide } from '../art/PebbleGuide';
 import { stonePosition } from './Stones';
 /**
  * GameView.ts — 渲染层（只读 MatchState，不改变对局）
@@ -55,6 +57,7 @@ export class GameView {
   private readonly meter?: FrameMeter;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  private readonly trajectory=new PebbleGuide();
   private stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.19),
     new THREE.MeshStandardMaterial({color:0xabb8c3,roughness:.7,flatShading:true}),256);
   readonly camera: THREE.OrthographicCamera;
@@ -163,7 +166,7 @@ export class GameView {
     this.scene.add(this.world.root);
     this.stones.material.userData.own=true;
     this.stones.frustumCulled=false;
-    this.scene.add(this.stones);
+    this.scene.add(this.stones,this.trajectory);
     this.post = new PostFX(this.renderer);
     const floor = this.groundY.bind(this);
     this.marks=new Waymarks(floor);this.scene.add(this.marks);
@@ -217,7 +220,8 @@ export class GameView {
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  setMode(m: 'attract' | 'play') { this.resetCut=true; this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
+  readonly survey=new Survey();
+  setMode(m: 'attract' | 'play') { this.survey.choose();this.resetCut=true; this.mode = m; this.attractT = 0; if (m === 'play') this.vision.reset(); }
 
   /** 新对局：清掉旧角色（本地身份可能变了），镜头直接跳到新焦点 */
   newMatch(st: MatchState) {
@@ -396,13 +400,14 @@ export class GameView {
     const me=st.units.find(u=>u.isLocal);
     const mesh=this.stones;
     mesh.visible=me?.role==='civilian'&&this.mode==='play';
-    if(!me||!mesh.visible)return;
+    if(!me||!mesh.visible){this.trajectory.visible=false;return}
+    this.trajectory.sync(st.stones,st.time,this.settings?.showHints??true);
     let i=0;
     const add=(x:number,y:number,z:number,tone:number)=>{
       mesh.setMatrixAt(i,this.stoneMatrix.makeScale(1.12,.68,.9).setPosition(x,y+.1,z));
       mesh.setColorAt(i++,this.stoneColor.setHex(tone));
     };
-    const {ground,nearby,flight,aim}=st.stones;
+    const {ground,nearby,flight}=st.stones;
     for(const p of ground){
       if((p.x-me.x)**2+(p.z-me.z)**2>225)continue;
       add(p.x,this.groundY(p.x,p.z),p.z,p===nearby?0x57ffbd:0xffffff);
@@ -410,7 +415,7 @@ export class GameView {
     if(flight){
       const p=stonePosition(flight,st.time);
       add(p.x,p.y,p.z,0xffec9f);
-    }else if(aim)add(aim.x,this.groundY(aim.x,aim.z),aim.z,0xffb32d);
+    }
     mesh.count=i;
     mesh.instanceMatrix.needsUpdate=true;
     if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
@@ -561,6 +566,18 @@ export class GameView {
 
   // ── 镜头 ──────────────────────────────────────────────────────────
   private updateCamera(dt: number, st: MatchState) {
+    if (this.mode==='attract'&&this.survey.open) {
+      const canvas=this.renderer.domElement;
+      const aspect=Math.max(.01,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+      this.viewH=this.survey.render(this.camera,this.focus,aspect,dt,this.reduced.matches||!this.settings?.shake);
+    } else this.follow(dt,st);
+    this.moonShadow();
+  }
+
+  private follow(dt:number,st: MatchState) {
+    const canvas=this.renderer.domElement;
+    const aspect=Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+    let shotHeight=0;
     const target = this.target;
     if (this.mode === 'attract') {
       this.attractT += dt;
@@ -588,6 +605,21 @@ export class GameView {
         const pull=Math.min(.26,1.09/Math.max(1,Math.hypot(pursuing.x-fx,pursuing.z-fz)));
         target.x+=(pursuing.x-fx)*pull;
         target.z+=(pursuing.z-fz)*pull;
+      }else if(!steady&&me?.isLocal&&this.settings?.showHints){
+        // An arc can outgrow the opening shot before the first step. Bias
+        // towards the extremal bounce, without pulling away from a pursuer.
+        const arc=st.stones.preview??st.stones.flight;
+        if(arc){
+          let dx=0,dz=0;
+          for(const p of arc.path){
+            const x=p.x-fx,z=p.z-fz;
+            if(x*x+z*z>dx*dx+dz*dz){dx=x;dz=z}
+          }
+          target.x=fx+dx*.29;target.z=fz+dz*.29;
+          const w=Math.abs(dx*Math.cos(CAM_YAW)-dz*Math.sin(CAM_YAW));
+          const h=Math.abs(dz*Math.cos(CAM_YAW)+dx*Math.sin(CAM_YAW))*Math.sin(ELEV);
+          shotHeight=Math.min(32,Math.max(1.64*w/aspect,1.69*h)+.85);
+        }
       }
     }
     // 临界阻尼跟随
@@ -611,17 +643,19 @@ export class GameView {
     const entry=st.inquiry&&!this.reduced.matches&&this.settings?.shake?THREE.MathUtils.smoothstep(st.time,0,3.5):1;
     const wide=THREE.MathUtils.smoothstep(st.threat,.14,.6);
     const framing=this.reduced.matches||!this.settings?.shake?1:
-      THREE.MathUtils.lerp(sending?.85:THREE.MathUtils.lerp(.73,.914,entry),1.04,wide);
-    const want = (this.mode === 'attract' ? 1.25 : st.inquiry?framing:1) * (this.renderer.domElement.clientWidth < this.renderer.domElement.clientHeight
-      ? Math.min(30, 11.5 / (this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight))) : 13.5);
-    if (Math.abs(want - this.viewH) > 0.01) {
+      THREE.MathUtils.lerp(sending?.85:THREE.MathUtils.lerp(.62,.877,entry),1.04,wide);
+    const baseline=aspect<1?Math.min(30,(st.inquiry?10.7:11.5)/aspect):13.5;
+    const want=Math.max(shotHeight,(this.mode==='attract'?1.25:st.inquiry?framing:1)*baseline);
+    if (Math.abs(want-this.viewH)>.01) {
       if(st.time===0)this.viewH=want;
-      else this.viewH += (want - this.viewH) * Math.min(1, dt * 2);
-      const aspect = this.renderer.domElement.clientWidth / Math.max(1, this.renderer.domElement.clientHeight);
+      else this.viewH+=(want-this.viewH)*(1-Math.exp(-dt*(shotHeight?6:2)));
       this.camera.left = -this.viewH * aspect / 2; this.camera.right = this.viewH * aspect / 2;
       this.camera.top = this.viewH / 2; this.camera.bottom = -this.viewH / 2;
       this.camera.updateProjectionMatrix();
     }
+  }
+
+  private moonShadow() {
     // 月光阴影跟随：目标点按阴影贴图的纹素对齐，否则镜头一动阴影边缘就会"爬行"闪烁
     const texel = 52 / this.moon.shadow.mapSize.x;
     const X = this.lightX, Y = this.lightY;

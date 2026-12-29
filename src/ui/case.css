@@ -32,22 +32,6 @@
 .nc-photo:before{content:"";position:absolute;top:-7px;left:34%;width:32%;height:23px;background:#d2b078aa;transform:rotate(6deg);box-shadow:0 1px 2px #521c0430}
 .nc-photo figcaption{display:flex;justify-content:space-around;margin-top:5px}
 .nc-letter .nc-photo{width:94%;margin:24px auto}
-.nc-depart{padding:28px 32px;display:grid;gap:12px;align-content:center}
-.nc-depart h2 small{font:500 15px/1.5 var(--sans);color:#bce4db;margin-left:16px}
-.nc-roll {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;text-align:center}
-.nc-roll .ns-face {width:min(100%,84px);margin:0 auto 5px}
-.nc-roll b,.nc-roll small {display:block;font:600 15px/1.5 var(--serif);letter-spacing:.08em}
-.nc-roll small {font:12px/1.4 var(--sans);color:#afc5ca}
-.nc-roll [data-self=true] .ns-face {outline:1px solid #ffcf87;outline-offset:2px}
-.nc-roll em {font:500 11px/1.2 var(--sans);margin-left:6px;color:#ffd899}
-.nc-choices {border-top:var(--hair);margin-top:4px}
-.nc-choices button.eev-btn {width:100%;padding:2px 14px;justify-content:start;border-bottom:var(--hair);font-size:15px}
-.nc-choices i {width:10px;height:10px;transform:rotate(45deg);border:1px solid #ecca8d;margin:0 4px}
-.nc-choices span {margin-left:auto;font-size:14px;color:#c4d7da}
-.nc-choices [aria-pressed=true]{background:linear-gradient(90deg,#f5c06f32,#f7c86809);color:#ffcf88}
-.nc-choices [aria-pressed=true] i {background:var(--brass);outline:1px solid var(--brass);outline-offset:2px}
-.nc-choices button:hover,.nc-case button:not(.nc-gold):hover {background-color:#dfa54a21}
-.nc-case .nc-warning {letter-spacing:.04em;color:#ffce99;font-size:13px}
 .nc-buttons {justify-content:space-between}
 .nc-buttons .eev-btn{padding-inline:12px}
 .nc-case .nc-gold {font:800 17px/1.4 var(--serif);color:#181d23;background:linear-gradient(110deg,#f4b56b,#ffe3a7 45%,#eeb766);box-shadow:inset 0 0 0 3px #ffdda044,inset 0 0 0 4px #884c2559;min-width:53%;min-height:50px}
@@ -70,18 +54,9 @@
 .nc-bio{display:flex;align-items:flex-start;gap:16px}
 .nc-bio p{margin:3px 0}
 @media(max-width:700px){
-  .nc-start{display:block;width:min(460px,100%);overflow:auto}
   .nc-case {font-size:14px;line-height:1.58}
   .nc-case h1,.nc-case h2{font-size:21px}
   .nc-caption{letter-spacing:.05em;font-size:12px;gap:6px}
-  .nc-start .nc-letter,.nc-depart{padding:16px 18px;gap:10px}
-  .nc-start .nc-photo{float:right;width:45%;margin:21px 0 8px 14px;padding:4px;transform:rotate(2deg);font-size:10px}
-  .nc-start .nc-photo figcaption{letter-spacing:-.06em;gap:3px;flex-wrap:wrap}
-  .nc-start .nc-photo:before {height:13px}
-  .nc-start h1{margin:13px 0 6px;font-size:18px;letter-spacing:0}
-  .nc-start .nc-letter p+p{margin-top:6px}
-  .nc-start .nc-roll .ns-face{width:min(100%,7vh)}
-  .nc-roll b{font-size:13px;letter-spacing:0}
   .nc-buttons .eev-btn{padding-inline:7px}
   .nc-book {grid-template:auto auto minmax(0,1fr) / 100%;height:min(860px,100%)}
   .nc-book header {padding:0 12px}
@@ -92,26 +67,19 @@
   .nc-book .nc-letter {padding:0 14px}
 }
 @media(max-height:515px) and (orientation:landscape){
-  .nc-start{display:grid;width:100%;grid-template-columns:43% 57%;overflow:auto}
-  .nc-start .nc-letter,.nc-start .nc-depart{padding:14px;gap:7px;font-size:13px}
-  .nc-start .nc-photo{float:none;width:75%;margin:16px auto 12px}
-  .nc-start .nc-roll .ns-face{width:39px}
   .nc-book {grid-template:auto minmax(0,1fr) / 37% minmax(0,1fr)}
   .nc-now{max-height:none;touch-action:pan-y}
 }
 
 /* The insert is part of the film. Keep the image in the upper safe area,
    leaving the bottom clear for captions and gesture controls. */
-.eev-root .term-hook{font:600 clamp(15px,1.22vw,19px)/1.86 var(--serif);letter-spacing:.09em;color:#f5e1bd;margin:0 0 1.5em;border-left:2px solid #d79058;padding-left:16px}
-.eev-root .term-title{margin-bottom:clamp(15px,3.4vh,42px)}
-dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111ca6,#02111cdb),center/cover url('../art/plates/desk.webp')!important}
-.ns-film .nc-memory{position:absolute;inset:0 0 0;background:radial-gradient(#39251940,#061322dd 74%),#08131b61;backdrop-filter:blur(7px);display:grid;place-items:center;padding-bottom:20vh}
+dialog:has(.nc-decision){background:linear-gradient(#02111ca6,#02111cdb),center/cover url('../art/plates/desk.webp')!important}
+.ns-film .nc-memory{position:absolute;inset:0;background:#031521aa;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding-bottom:15vh}
+.nc-missing{background:#f6e7c7;align-items:center;display:grid;position:absolute;top:55%;left:min(75%,calc(100% - 236px));padding:12px 19px;gap:6px;transform:rotate(6deg);font:700 clamp(14px,2.6vh,21px)/1.45 var(--serif);color:#312019;box-shadow:0 4px 17px #24180366;letter-spacing:.09em}
+.nc-missing b{font:700 1.13em/1.3 var(--serif);text-align:center;color:#a8391e;border:2px solid;padding:1px 4px}
+@media(orientation:portrait){.nc-missing{top:57%;left:min(50%,calc(100% - 211px));padding:8px 12px}}
+@media(max-height:440px){.nc-missing{top:51%;left:57%;padding:4px 10px;font-size:12px}}
 .nc-memory .nc-photo{margin:0;width:min(74vh,66vw,710px);padding:10px;font-size:clamp(14px,2.3vh,22px)}
-.nc-contact{width:min(86vw,93vh,794px);text-shadow:0 2px 5px #030711}
-.nc-contact h2{text-align:center;font:600 clamp(15px,2.8vh,22px)/1.6 var(--serif);color:var(--brass);letter-spacing:.14em;margin:0 0 3vh}
-.nc-contact .nc-roll .ns-face{width:min(100%,22vh);margin-bottom:14px}
-.nc-contact .nc-roll b {font-size:clamp(14px,2vw,22px)}
-.nc-contact .nc-roll small {font-size:clamp(12px,1.5vw,17px)}
 .ns-film .ns-dialogue p{white-space:pre-line}
 .ns-film .ns-dialogue b{letter-spacing:.11em;gap:10px}
 .ns-dialogue b small{font:500 clamp(12px,1.1vw,16px)/1.5 var(--sans);color:#d4e9e4;letter-spacing:.04em;border-left:1px solid #fcd59e88;padding-left:12px;flex:1}
@@ -129,10 +97,7 @@ dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111
 .nc-transcript p{margin:3px 0;white-space:pre-line}
 .nc-transcript small,.nc-transcript button {font:14px/1.5 var(--sans);color:#a3dcd6}
 .nc-transcript button{padding:0 10px;margin-left:auto}
-@media(max-aspect-ratio:11/10){
-  .eev-root .term-title {margin-bottom:16vh}
-  .eev-root .term-hook{font-size:14px;line-height:1.6;margin-bottom:12px;border:none;text-align:center;padding:0;text-shadow:0 2px 6px #020b18,0 1px 5px #020b18}
-}
+
 @media(max-width:760px),(max-height:540px){
   .ns-film .ns-links button span{display:none}
   .ns-film .ns-links button:last-child span{display:block}
@@ -146,19 +111,12 @@ dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111
   .nc-memory .nc-photo{width:min(82vw,56vh)}
 }
 @media(max-height:515px) and (orientation:landscape){
-  .eev-root .term-hook{display:none}
   .nc-memory .nc-photo{width:min(60vh,65vw);padding:4px;font-size:11px}
   .nc-memory .nc-photo figcaption{margin:1px 0}
-  .nc-contact .nc-roll .ns-face{width:min(75%,18vh);margin-bottom:4px}
-  .nc-contact h2 {margin:0 0 1vh;font-size:13px}
-  .nc-contact .nc-roll b{font-size:13px}
-  .nc-contact .nc-roll small{font-size:11px}
   .nc-dates{margin-bottom:3px}
   .ns-film .nc-kin,.ns-film .ns-dialogue .ns-face{width:22px}
 }
-@media(max-height:650px) and (orientation:portrait){
-  .eev-root .term-title{margin-bottom:12vh}
-}
+
 .nc-decision {display:block;width:min(750px,100%);overflow:auto}
 .nc-decision header {padding:17px 24px}
 .nc-decision .nc-letter {padding:18px 24px}
@@ -194,9 +152,6 @@ dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111
 @media(max-width:360px),(max-height:710px) and (max-width:620px){.nc-tickets button>svg{display:none!important}}
 
 /* The route choice and the evidence it can recover stay together. */
-.nc-start .nc-depart {gap:9px;padding:23px 28px}
-.nc-start .nc-why {font-size:14px;line-height:1.65;min-height:3.3em;color:#bee3e3;padding-left:11px;border-left:2px solid #84c2c4}
-.nc-start .nc-warning {font-size:12px;padding-top:6px;border-top:var(--hair)}
 .nc-choices button.eev-btn {transition:background-color .16s,padding-left .2s}
 .nc-choices button[aria-pressed=true] {padding-left:19px}
 .nc-choices button[aria-pressed=true] span {color:#ffdfa6}
@@ -212,24 +167,9 @@ dialog:has(.nc-start),dialog:has(.nc-decision){background:linear-gradient(#02111
 .ns-next button {position:relative}
 .ns-next .nc-meter {position:absolute;inset:auto 0 0;height:3px;background:#ffcf78;transform-origin:left;transform:scaleX(0)}
 .ns-next .ns-action .nc-meter {background:#894323;height:4px}
-@media(max-width:700px),(max-height:515px){
-  .nc-start .nc-depart {padding:12px 16px;gap:5px}
-  .nc-start .nc-why {font-size:13px;min-height:0}
-  .nc-start .nc-warning {font-size:12px}
-}
-@media(max-height:640px) and (orientation:landscape){
-  .nc-start .nc-depart {font-size:13px}
-  .nc-start .ns-face {width:50px}
-  .nc-start .nc-letter {padding:16px}
-}
-@media(max-width:700px) and (orientation:portrait) {
-  .nc-start .nc-letter {padding:12px 17px}
-  .nc-start .nc-depart {padding:10px 16px}
-  .nc-start .nc-roll .ns-face {width:min(100%,6.2vh,60px)}
-  .nc-start .nc-choices {margin-top:0}
-  .nc-start .nc-why {line-height:1.48}
-  .nc-start .nc-warning {padding-top:4px}
-}
+
+
+
 @media(prefers-reduced-motion:reduce){.nc-choices button.eev-btn{transition:none}}
 .nc-plan button.nc-site:focus-visible {outline:2px solid #613c24;outline-offset:-2px}
 .nc-plan button.nc-site:hover:not([aria-pressed=true]) {background-color:#d8b37d66!important}

@@ -1,4 +1,4 @@
-import { stoneLabel } from '../core/Stones';
+import { fieldActions, walking, type CommandKey } from '../core/FieldActions';
 /**
  * GameHUD.tsx — 对局内 HUD（DOM 覆盖层）
  * 父组件每秒刷新约 20 次，校验和输入即时刷新：所有子块都只接收原始值并用 memo 隔离；
@@ -11,8 +11,7 @@ import type { MatchState, Unit, Role, CivState } from '../core/GameLogic';
 import type { FieldRun } from '../core/FieldRun';
 import { Mark, Portrait, type MarkName } from './Marks';
 import { FieldGuide, contextKey } from './FieldGuide';
-import { needsHelp, mobile, departed } from '../core/Pursuit';
-import { crew, sendPossible, exchangePartner, withinReach } from '../core/Inquiry';
+import { departed } from '../core/Pursuit';
 import { input } from '../core/InputState';
 import { SkillDial } from './SkillDial';
 import { C, FONT, alpha, fmtClock, injectGlobalUIStyles, useSettings } from './theme';
@@ -79,12 +78,13 @@ function Crew({state:s,me}:{state:MatchState;me:Unit}) {
       const intent=task?assignments[id]+(u.action==='work'?' '+Math.floor(100*task.progress)+'%':''):assignments[kind];
       const label=!guard&&u.action==='send'?'发报 '+Math.floor(100*u.actionProgress)+'%':!guard&&u.action==='lever'?'拉闸 '+Math.floor(100*u.actionProgress)+'%':state==='unknown'?'未知':state==='restrained'?'拘束 '+Math.ceil(u.restraintLeft)+'s':
         guard&&u.revealed>0?'点名':!guard&&u.hidden?'藏匿':!guard&&state==='healthy'&&intent?intent:STATE_LABEL[state];
-      return <div key={u.id} className={u.isLocal?'fg-you':''} data-state={state} style={{color}}>
+      return <div key={u.id} className={u.isLocal?'fg-you':''} data-state={state}
+        aria-label={u.name+' · '+label} title={u.name+' · '+label} data-needed={state!=='healthy'||!!(s.inquiry?.holder===u.id)} style={{color}}>
         <Portrait index={u.charIndex}/>
         <span>{s.inquiry?.holder===u.id&&<svg viewBox="0 0 14 17" width="12" height="14" style={{verticalAlign:'middle',marginRight:2}} aria-label="原件" role="img">
           <path fill="#ffdf9a" d="M1 1H9L13 5V16H1Z"/><path fill="#95381c" d="M3 7H11V9H3ZM8 1H9V16H8Z"/>
         </svg>}{u.name}{u.isLocal&&<em>你</em>}</span>
-        <small aria-label={label}><StateIcon s={state} size={12} color={color}/>{label}</small>
+        <small data-busy={state!=='healthy'||label!==STATE_LABEL.healthy} aria-label={label}><StateIcon s={state} size={12} color={color}/>{label}</small>
         {u.isLocal&&<i aria-label="体力" style={{width:Math.round(100*u.stamina)+'%'}}/>}
       </div>
     })}
@@ -120,7 +120,7 @@ function SkillGauge({ t, z0, z1, size }: { t: number; z0: number; z1: number; si
 // ── 本地状态覆盖 ──────────────────────────────────────────────────────
 function LocalOverlay({me}:{me:Unit}){
   if(!me.hidden&&me.state!=='down'&&me.state!=='carried'&&me.state!=='restrained')return null;
-  return <div aria-hidden style={{position:'absolute',inset:0,background:'radial-gradient(ellipse,transparent 30%,#020919c7)'}}/>
+  return <div aria-hidden style={{position:'absolute',inset:0,boxShadow:'inset 0 0 22vmin 7vmin #020919cf'}}/>
 }
 
 // ── 触屏控件 ─────────────────────────────────────────────────────────
@@ -186,13 +186,13 @@ const Joystick = memo(function Joystick({ portrait, safe }: { portrait: boolean;
         style={{ position: 'absolute', left: 0, bottom: 0, width: '50%', top: portrait ? '30%' : '22%', pointerEvents: 'auto' }} />
       <div ref={baseRef} className="fg-stick" aria-hidden="true" style={{
         position: 'absolute', left: homeLeft, bottom: homeBottom, width: JOY_R * 2, height: JOY_R * 2, borderRadius: '50%', opacity: 0.45,
-        border: `2px solid ${alpha(C.cream, 0.55)}`, background: `radial-gradient(circle, ${alpha(C.coal, 0.35)} 0%, ${alpha(C.shadow, 0.55)} 100%)`,
+        border: `2px solid ${alpha(C.cream, 0.55)}`, background:'#082031ce',
         boxShadow: `inset 0 0 0 6px ${alpha(C.cream, 0.06)}`, pointerEvents: 'none',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
         <div ref={knobRef} style={{
           width: 50, height: 50, borderRadius: '50%',
-          background: `radial-gradient(circle at 38% 32%, #F4ECD8 0%, ${C.paper} 55%, ${C.paperDark} 100%)`,
+          background:C.paper,
           border: `2px solid ${C.ink}`, boxShadow: '0 3px 8px rgba(0,0,0,0.5)',
         }} />
       </div>
@@ -228,7 +228,7 @@ const SkillButton = memo(function SkillButton({ label, keyHint, cd, max, size, w
   return (
     <CircleButton size={size} label={label} sub={ready ? `${keyHint} · 就绪` : `${Math.ceil(cd)}s`}
       aria-label={`${label}（${keyHint}）${ready ? '就绪' : `冷却 ${Math.ceil(cd)} 秒`}`}
-      face={`radial-gradient(circle at 40% 30%, #3E4B55 0%, ${C.coal} 60%, ${C.coalDark} 100%)`}
+      face="#112638ed"
       ink={C.cream} border={ready ? C.cyan : alpha(C.cream, 0.5)}
       {...tapHandlers(fire)}>
       {!ready && <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: `conic-gradient(${alpha(C.shadow, 0.78)} 0 ${(f * 360).toFixed(1)}deg, transparent ${(f * 360).toFixed(1)}deg 360deg)` }} />}
@@ -248,7 +248,7 @@ function SprintButton({ size, stamina }: { size: number; stamina: number }) {
   const pct = Math.round(stamina * 100);
   return (
     <CircleButton size={size} label="奔跑" sub="按住" aria-label="奔跑（按住）"
-      face={`linear-gradient(to top, #135c66ea 0 ${pct}%, #071727e0 ${pct}% 100%)`}
+      face="#06343ceb" data-dash
       ink={C.cream} border="#70dfde"
       onPointerDown={e=>{
         if(pointer.current!==undefined||e.button!==0)return;
@@ -260,12 +260,18 @@ function SprintButton({ size, stamina }: { size: number; stamina: number }) {
       onKeyDown={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(true); } }}
       onKeyUp={(e: RKeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') set(false); }}
       onBlur={()=>{pointer.current=undefined;set(false)}}
-      onContextMenu={e => e.preventDefault()} />
+      onContextMenu={e => e.preventDefault()}>
+        <svg className="dash-fuel" viewBox="0 0 100 100" aria-hidden>
+          <circle cx="50" cy="50" r="46" pathLength="100" fill="none" stroke="#9bfde5" strokeWidth="4"
+            strokeDasharray={pct+' 100'}/>
+        </svg>
+        <Mark name="dash" size={size*.37}/>
+    </CircleButton>
   );
 }
 
-function TouchControls({ role, portrait, safe, stamina, cd, keyFace, busy }: {
-  keyFace:string; busy:boolean;
+function TouchControls({ role, portrait, safe, stamina, cd, keyFace, busy, move }: {
+  keyFace:string; busy:boolean; move:boolean;
   role: Role; portrait: boolean; safe: SafeInsets; stamina: number;
   cd: MatchState['cd'];
 }) {
@@ -277,18 +283,20 @@ function TouchControls({ role, portrait, safe, stamina, cd, keyFace, busy }: {
   return (
     <>
       <Joystick portrait={portrait} safe={safe} />
-      <div style={abs(R, B)}>
+      <div style={abs(R+(role==='civilian'?small+gap:0), B)}>
         {role === 'civilian'
-          ? <CircleButton size={big} label={keyFace} aria-label={'交互（E） · '+keyFace}
+          ? keyFace!=='交互'&&!busy&&<CircleButton size={big} label={keyFace} aria-label={'交互（E） · '+keyFace}
             data-ready={keyFace!=='交互'&&!busy} disabled={busy}
-            face={"radial-gradient(circle at 40% 30%, #ffecc2 0%, #ffc67a 55%, #d37e38 100%)"} ink={C.ink} border="#ffc474"
-            {...tapHandlers(fireInteract)} />
+            face="#f8dca1" ink={C.ink} border="#ffc474"
+            {...tapHandlers(fireInteract)}>
+              <Mark name={keyFace==='解救'||keyFace==='扶起'?'R':keyFace==='接电'?'power':keyFace==='查阅'?'ledger':'interact'} size={big*.35}/>
+            </CircleButton>
           : <CircleButton size={big} label="出手" aria-label="出手（E）"
-            face={`radial-gradient(circle at 40% 30%, #C27760 0%, ${C.rust} 55%, ${C.rustDark} 100%)`} ink={C.cream} border={alpha(C.cream, 0.85)}
+            face="#943b26" ink={C.cream} border={alpha(C.cream, 0.85)}
             {...tapHandlers(fireInteract)} />}
       </div>
-      {role === 'civilian' && (
-        <div style={abs(R + big + gap, B - 4)}><SprintButton size={small} stamina={q(stamina, 0.05)} /></div>
+      {role === 'civilian' && move && (
+        <div style={abs(R, B - 4)}><SprintButton size={small} stamina={q(stamina, 0.05)} /></div>
       )}
       {role === 'custodian' && (<>
         <div style={abs(R + big + gap, B - 4)}><SkillButton label="点名" keyHint="Q" cd={q(cd.scan, 0.1)} max={cd.scanMax} size={small} which={1} /></div>
@@ -310,33 +318,28 @@ function PauseButton({ onPause }: { onPause: () => void }) {
   );
 }
 
-function Command({hotkey,label,fire,disabled=false}:{
-  hotkey:MarkName;label:string;fire:()=>void;disabled?:boolean;
+function Command({hotkey,label,fire,disabled=false,help,icon=hotkey}:{
+  hotkey:CommandKey;label:string;fire:()=>void;disabled?:boolean;help?:string;icon?:MarkName;
 }){
-  return <button className="eev-btn fg-cmd" data-code={hotkey} {...tapHandlers(fire)} disabled={disabled}>
-    <Mark name={hotkey} size={19}/><span>{label}</span><kbd>{hotkey}</kbd>
+  return <button className="eev-btn fg-cmd" data-code={hotkey} aria-label={label} title={help}
+    {...tapHandlers(fire)} disabled={disabled}>
+    <Mark name={icon} size={22}/><span>{label}</span><kbd>{hotkey}</kbd>
   </button>;
 }
 
+const trigger:Record<CommandKey,()=>void>={
+  X:()=>input.ability=true,Q:()=>input.skill1Queued=true,V:()=>input.vault=true,
+  G:()=>input.exchange=true,T:()=>input.send=true,R:()=>input.skill2Queued=true,F:()=>input.skip=true
+};
+const talent=['X','wave','power','R'] as const;
+
 function TeamControls({me,state:s}:{me:Unit;state:MatchState}){
-  if(departed(me))return <Command hotkey="F" label="快进至结算" fire={()=>input.skip=true}/>;
-  const c=s.inquiry;
-  const partner=c&&exchangePartner(c,me,s.units);
-  const holder=c&&s.units.find(u=>u.id===c.holder);
-  const helping=s.units.some(needsHelp);
-  const help=s.order?(s.order.helper===me.id||!mobile(me)?'取消指令':'我去救'):mobile(me)?'派人救援':'呼救';
-  const available=mobile(me)&&!['send','work','lever','rescue','heal','vault'].includes(me.action);
-  return <>
-    {(available||helping||c&&mobile(me))&&<div className="fg-commands">
-      {c&&available&&s.tasks[0].done&&!c.sent&&holder&&(c.dispatch||mobile(holder))&&<Command hotkey="T"
-        label={sendPossible(c,me,s.tasks[0])?'发报':c.dispatch?'取消发报':c.holder===me.id?'去发报':'请队友发报'} fire={()=>input.send=true}/>}
-      {c&&available&&c.paper==='held'&&partner&&<Command hotkey="G" label={withinReach(partner,me)?(c.holder===me.id?'交给'+partner.name:'取回'):c.call?'取消召集':'召集'+partner.name} fire={()=>input.exchange=true}/>}
-      {c&&mobile(me)&&<Command hotkey="X" label={crew[c.actor].skill+(c.effect>0?' '+Math.ceil(c.effect)+'s':c.checks?' ×'+c.checks:c.skillCd>0?' '+Math.ceil(c.skillCd)+'s':'')} fire={()=>input.ability=true} disabled={c.skillCd>0}/>}
-      {available&&<Command hotkey="Q" label={stoneLabel(s.stones)} disabled={!!s.stones.flight} fire={()=>input.skill1Queued=true}/>}
-      {s.canVault&&<Command hotkey="V" label="翻越" fire={()=>input.vault=true}/>}
-      {helping&&<Command hotkey="R" label={help} fire={()=>input.skill2Queued=true}/>}
-    </div>}
-  </>;
+  const options=fieldActions(s,me);
+  if(!options.length)return null;
+  return <div className="fg-commands">
+    {options.map(option=><Command key={option.hotkey} {...option} fire={trigger[option.hotkey]}
+      icon={option.hotkey==='X'?talent[s.inquiry!.actor]:option.hotkey}/>)}
+  </div>;
 }
 
 // ── 主组件 ───────────────────────────────────────────────────────────
@@ -358,7 +361,7 @@ export function GameHUD(props: { onRead?:()=>void; run?: FieldRun | null; state:
   const threat = isCiv ? q(state.threat, 0.05) : 0;
   const R = safe.right + 10, B = safe.bottom + 12;
   const sc = state.skillCheck;
-  const centerBottom = touch ? (portrait ? B + (sc ? 130 : 136) : B + 6) : B + 8;
+  const centerBottom = touch ? (sc&&portrait?B+121:B+8) : B + 8;
   const gaugeSize = Math.min(Math.max(104,o.h*.31),touch?(portrait?160:140):150);
   const busy=['send','work','heal','rescue','lever'].includes(me.action);
   const keyFace=contextKey(state,me);
@@ -366,7 +369,7 @@ export function GameHUD(props: { onRead?:()=>void; run?: FieldRun | null; state:
   const strength = Math.ceil(threat*5);
 
   return (
-    <div className="eev-root fg-hud" data-control={touch?'touch':'keyboard'} style={{fontFamily:FONT.body,color:C.cream}}>
+    <div className="eev-root fg-hud" data-case={!!state.inquiry} data-control={touch?'touch':'keyboard'} style={{fontFamily:FONT.body,color:C.cream}}>
       {isCiv&&<ThreatVignette t={threat} flashes={settings.flashes}/>}
       {isCiv&&<LocalOverlay me={me}/>}
       <div className="fg-people">
@@ -382,12 +385,12 @@ export function GameHUD(props: { onRead?:()=>void; run?: FieldRun | null; state:
           </div>
         </div>
         <Crew state={state} me={me}/>
-        {props.onPlan&&<div className="fg-files"><button type="button" aria-label="站区地图" onClick={props.onPlan} className="fg-map"><Mark name="compass" size={17}/>地图{!touch&&<kbd>M</kbd>}</button>
-          <button type="button" aria-label="寻人手记" onClick={props.onNotes} className="fg-map"><Mark name="ledger" size={17}/>手记{!touch&&<kbd>J</kbd>}</button>
+        {props.onPlan&&<div className="fg-files"><button type="button" aria-label="站区地图" onClick={props.onPlan} className="eev-btn fg-map"><Mark name="compass" size={21}/><span>地图</span>{!touch&&<kbd>M</kbd>}</button>
+          <button type="button" aria-label="寻人手记" onClick={props.onNotes} className="eev-btn fg-map"><Mark name="ledger" size={21}/><span>手记</span>{!touch&&<kbd>J</kbd>}</button>
         </div>}
       </div>
       <FieldGuide onRead={props.onRead} run={run} state={state} me={me} touch={touch} hints={settings.showHints}/>
-      <div className={touch&&!sc?'fg-tools fg-hand':'fg-tools'} style={{bottom:centerBottom}}>
+      <div className={touch&&!sc?'fg-tools fg-hand':'fg-tools'} style={touch&&!sc?undefined:{bottom:centerBottom}}>
         {sc&&state.inquiry?.actor===0&&!state.inquiry.skillCd&&<div className="fg-proof">
           <Command hotkey="X" label="校订" fire={()=>input.ability=true}/>
         </div>}
@@ -407,7 +410,7 @@ export function GameHUD(props: { onRead?:()=>void; run?: FieldRun | null; state:
         <button className="eev-btn fg-press" {...tapHandlers(()=>input.interactQueued=true)}>
           <kbd>E</kbd>{me.hidden?'离开储物柜':state.prompt}</button>}
       {touch && active && me.state !== 'restrained' && me.state !== 'carried' && (
-        <TouchControls keyFace={keyFace} busy={isCiv&&!sc&&(busy||me.state==='down'||me.action==='vault')} role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} />
+        <TouchControls move={walking(me)} keyFace={keyFace} busy={isCiv&&!sc&&(busy||me.state==='down'||me.action==='vault')} role={role} portrait={portrait} safe={safe} stamina={me?.stamina ?? 1} cd={state.cd} />
       )}
     </div>
   );

@@ -5,7 +5,7 @@ import { guideTarget } from '../core/Guide';
 import { departed, mobile, visibleThreat, waypoint } from '../core/Pursuit';
 import { place } from '../world/Levels';
 import { objectives, bypass, crew, currentTask, jobs, paperLabel, progressTitle, sendPossible } from '../core/Inquiry';
-import { investigation, reasons } from '../core/CaseNotes';
+import { investigation } from '../core/CaseNotes';
 import { fieldLine } from '../core/NightShift';
 import { input } from '../core/InputState';
 import { Mark } from './Marks';
@@ -124,10 +124,10 @@ export function FieldGuide({state:s,me,touch,hints,run,onRead}:Props){
   const walkLabel=follow?'停步':'带路';
   const pct=Math.round(Math.min(1,me.actionProgress)*100);
   const Goal=pick?'button':'div';
-  return <aside className="fg-mission" aria-label="任务与方向">
+  return <aside className="fg-mission" data-priority={!!feedback||!!s.pendingPage} aria-label="任务与方向">
     <div className="fg-board">
       {c?<div className="fg-investigation">
-        <div><b>{investigation(s)}</b><span>{place(me.x,me.z)}</span></div>
+        <span className="fg-place" title={investigation(s)}>{place(me.x,me.z)}</span>
         <ol aria-label="离站条件">
           {['客车','货单','回电','接电'].map((label,i)=>{
             const done=completed[i];
@@ -162,9 +162,9 @@ export function FieldGuide({state:s,me,touch,hints,run,onRead}:Props){
         </button>:trail?.arrived?<span className="fg-pin"><Mark name="compass" size={32}/></span>:
           <Compass angle={aim.bearing+CAM_YAW} danger={danger}/>)}
       </div>
-      {c&&(intro||c.paper!=='missing'||grid||c.relay)&&<div className="fg-paper">
+      {c&&(c.paper!=='missing'||grid||c.relay)&&<div className="fg-paper">
         {c.dispatch?<span>{carrier===me?'带原件到电报机旁，再按发报':carrier?.name+(carrier?.action==='send'?'正在发报':carrier&&mobile(carrier)?'正赶往电报所':'脱险后才能发报')}</span>:c.paper==='missing'?
-          <span>{intro?crew[c.actor].job+' · '+me.name:c.relay?'出口有电，等电报所放行':''}</span>:
+          <span>{c.relay?'出口有电，等电报所放行':''}</span>:
           <span>{paperLabel(c,s.units)}{c.sent?' · 学校已收报':''}</span>}
         {grid?<strong>{grid}</strong>:carrier&&powered&&!c.sent&&!c.dispatch&&<strong>护送交接单离站</strong>}
       </div>}
@@ -179,13 +179,12 @@ export function FieldGuide({state:s,me,touch,hints,run,onRead}:Props){
         <b>{step}</b><span>{pct}%</span><i style={{width:pct+'%'}}/>
       </div>}
       {canSend&&!status&&!action&&<button className="eev-btn fg-prompt" onClick={()=>input.send=true}><kbd>{touch?'发报':'T'}</kbd>发往学校 · {me.charIndex===1?4:6} 秒</button>}
-      {prompt&&(touch||locked||!civ)&&<button className="eev-btn fg-prompt" disabled={!!locked} onClick={()=>input.interactQueued=true}>
+      {prompt&&(locked||!civ||touch&&contextKey(s,me)==='交互')&&<button className="eev-btn fg-prompt" disabled={!!locked} onClick={()=>input.interactQueued=true}>
         {!locked&&<kbd>{press}</kbd>}{prompt}</button>}
     </div>
-    {intro&&<div className="fg-help">
-      <b>{touch?'轻推慢走 · 点罗盘带路':'WASD 移动　Shift 奔跑　E 交互'}</b>
-      <div>{task&&reasons[task.id]}</div>
-      <div>{touch?'靠近后点亮起的操作键。':'按 C 带路，手动移动可随时接管。'}</div>
+    {intro&&<div className="fg-first fg-help">
+      <span>{crew[c.actor].job+' · '+me.name}</span>
+      <b>{touch?'拖动左下摇杆，或点罗盘带路':'WASD 移动　Shift 奔跑　C 带路'}</b>
     </div>}
     {!!s.pendingPage&&<button className="eev-btn fg-pending" onClick={onRead}><Mark name="ledger" size={18}/>
       {s.pendingPage===2?'单据到齐 · 核对车次':'收到回电 · 查看去向'}{!touch&&<kbd>N</kbd>}</button>}

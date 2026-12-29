@@ -1,5 +1,12 @@
 // Etched signs used on the ticket, the film controls and the action strip.
 const marks={
+  dash:'M6 12l3-5 6 1 3 4h4M4 22l6-6 3-4-3-4m1 7 5 2-1 5M14 4a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM1 9h4M0 14h4',
+  wave:'M4 5a10 10 0 0 0 0 14M7 8a6 6 0 0 0 0 8M20 5a10 10 0 0 1 0 14M17 8a6 6 0 0 1 0 8M10 12a2 2 0 1 1 4 0 2 2 0 1 1-4 0M12 14v8',
+  interact:'M5 14 2 8l4 2 2-1V4a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v6l-3 6v3H9v-3Z',
+  registry:'M2 21h20M4 20V8l8-5 8 5v12M3 13h18M6 16h2v4H6zm5 0h2v4h-2zm5 0h2v4h-2zM8 9v1m4-1v1m4-1v1M2 8h20',
+  freight:'m2 9 10-5 10 5v11H2zM5 20v-9h14v9M8 20v-5h5v5m1-2h3m-9-4h5',
+  power:'M13 1 4 13h7l-1 10 10-13h-8z',
+  back:'M21 12H3l6 6m-6-6 6-6',
   coat:'M8 3 3 6 1 13l4 2 2-4-1 10h12l-1-10 2 4 4-2-2-7-5-3-4 6zM8 3l-1 5 5 3 5-3-1-5M12 9v12',
   ledger:'M5 3h15v18H5z M8 3v18M3 7h3m-3 5h3m-3 5h3m6-10h5m-5 4h4M14 3v3l2-1 2 1V3',
   compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',

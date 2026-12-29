@@ -156,9 +156,9 @@ export function counter(root:T.Group,dawn?:Dawn){
   const book=binding(root),medicine=parcel(root);
   const lin=dawn?null:librarian(root,medicine);
   const opening=group(root);
-  const request=card(opening,'借书证注销申请','周 三',['刘建平　外地培训','离村　10 月 17 日','待图书室签章']);
+  const request=card(opening,'借书证注销申请','周 三',['离村　10 月 17 日','刘建平　东镇培训','期限　至 11 月底']);
   request.position.x=-.097;
-  const loan=card(opening,'借阅卡','周 五',['10 月 19 日','归还　刘建平','经手　林秋'],'#125568','#f2ebcc');
+  const loan=card(opening,'借阅卡','周 五',['还书　10 月 19 日','本人　刘建平','经手　林秋'],'#125568','#f2ebcc');
   const close=group(root);
   const deliver=dawn?morning(close,dawn):null;
   const last=group(root);
@@ -177,7 +177,7 @@ export function counter(root:T.Group,dawn?:Dawn){
     book.visible=first;
     book.position.set(0,0,start?.21*(1-rise):0);book.rotation.y=start?-.09*rise:.04;
     medicine.visible=!start&&!dawn;
-    lin?.(t,cut==='lift'?drag:cut==='align'||proof||receiving?1:0,portrait?1:0,opening.visible||receiving,receiving);
+    lin?.(t,cut==='lift'?drag:cut==='align'||proof||receiving||portrait?1:0,portrait?1:0,opening.visible||receiving,receiving);
     const align=proof?1:cut==='align'?drag:0;
     loan.rotation.y=-.095*(1-align);
     loan.position.set(.103-.006*align,.001,.082*(1-align));

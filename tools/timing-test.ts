@@ -1,4 +1,5 @@
 import './handling-test';
+import './field-actions-test';
 import './footfall-test';
 import './story-test';
 import './cutaway-test';
