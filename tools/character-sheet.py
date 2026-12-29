@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright
 def modules(version):
     names = ['Characters', 'Mat', 'Textures']
     if version == 'after':
-        names.extend(['CharacterSkin', 'StageFloor', 'FootPlant', 'NightTailor', 'CastFace', 'Portrait', 'Coiffure', 'Prefect', 'Sculpt', 'Atelier', 'Costumes', 'Pigments', 'Brush'])
+        names.extend(['CharacterSkin', 'StageFloor', 'FootPlant', 'NightTailor', 'DressForms', 'HandProps', 'Salon', 'CastFace', 'Portrait', 'Coiffure', 'Prefect', 'Sculpt', 'Atelier', 'Costumes', 'Pigments', 'Brush'])
     sources = {}
     for name in names:
         path = Path('src/art') / f'{name}.ts'
@@ -43,6 +43,7 @@ process.stdout.write(JSON.stringify(modules));
     result['/three.js'] = (root / 'build/three.module.js').read_text(encoding='utf-8')
     result['/utils.js'] = (root / 'examples/jsm/utils/BufferGeometryUtils.js').read_text(encoding='utf-8')
     if version == 'after':
+        result['/sections.json'] = 'export default ' + Path('src/art/sections.json').read_text(encoding='utf-8')
         result['/face-cages.json'] = 'export default ' + Path('src/art/face-cages.json').read_text(encoding='utf-8')
     return result
 
@@ -80,7 +81,7 @@ if (!LEGACY) {
     T.DefaultLoadingManager.onLoad=res;
     T.DefaultLoadingManager.onError=rej;
   });
-  studio.prepareCast();
+  studio.prepareCast(true);
   await textures;
 }
 let seed = 764;
@@ -169,7 +170,7 @@ with sync_playwright() as pw:
 
         def serve(route):
             path = urlparse(route.request.url).path
-            if path == '/assets/people/railway-faces.webp':
+            if Path(path).parent.as_posix() == '/assets/people' and path.endswith('.webp'):
                 route.fulfill(content_type='image/webp', path='public' + path)
             elif path in files:
                 route.fulfill(content_type='text/html' if path == '/' else 'text/javascript', body=files[path])

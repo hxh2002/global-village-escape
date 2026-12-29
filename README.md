@@ -10,7 +10,7 @@
 
 **体素预览**　运行 `npm run build:voxels` 后打开 `output/inspect/character-preview.html`。可以检查 12 个模型、播放骨骼动作、从任意方向旋转和逐层剖切。建筑原网格与体素对照位于 `output/inspect/voxel-preview.html`。即玩版支持拖动图鉴模型，局内点右上角箭头或按 `[` `]` 转动视角。
 
-**3.4.0　第一章《夜班车》**　单机叙事追逃游戏，支持横屏键鼠和竖屏触控，需要 WebGL2。
+**3.5.0　第一章《夜班车》**　单机叙事追逃游戏，支持横屏键鼠和竖屏触控，需要 WebGL2。
 
 > 「林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。」
 > ——刘老师
@@ -35,6 +35,12 @@ npm run dev
 ```
 
 `npm run typecheck` 检查类型，`npm test` 检查追逐 AI、证据、停电、六种结局、存档、实习和按玩家输入通关，`npm run sim` 在 Node 运行 60 局，`npm run build` 生成可放在静态站点子目录下的 `dist/`。加载依赖模块、Worker 和字体需要 HTTP 服务。声音在第一次按键或触摸后解锁。
+
+## 3.5.0　五个人物的正面与背影
+
+![夜班车 · 五人试装](docs/atelier/bodies.webp)
+
+人物改用原画、离线三维重建和手工剪裁结合的方式。每件日常制服都有独立前襟与背面配准，衣摆、卷袖、靴子、头发与随身物分别随骨骼活动。见[人物近景](docs/atelier/faces.webp)、[制作方法和复现步骤](docs/CHARACTERS.md)以及[正背面原稿](docs/CAST_ART.md)。
 
 ## 3.4.0　脚下的雨，停住的钟
 

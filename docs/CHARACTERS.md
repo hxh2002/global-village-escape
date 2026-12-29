@@ -21,7 +21,7 @@
 
 ## 3.4 的运行路径
 
-[角色设定原稿](CAST_ART.md)记录了色稿、四张面部贴图和五张全身建模参考图。[固定灯光正面与侧面](atelier/faces.webp)和[动作检视](atelier/bodies.webp)展示了实机网格。
+[角色设定原稿](CAST_ART.md)记录了色稿、四张面部贴图和五组正背面全身建模参考图。[固定灯光正面与侧面](atelier/faces.webp)和[动作检视](atelier/bodies.webp)展示了实机网格。
 
 - `src/art/Characters.ts` 持有骨架，区分剧情与切片烘焙。衣装由 `Atelier.ts`、`NightTailor.ts` 负责。裙摆在髋骨坐标系避开后踢的小腿，前襟分别跟随大腿。渲染网格的分段和色彩不会改变碰撞体。
 - `CastFace.ts` 从 468 点曲面延展至头颅后部，眼睑跟随关节，视线仅影响眼窝区域。剧情相机、衣装间和实战用同一份面部资源。照明和衣料放在 `CharacterSkin.ts`。皮肤、刻度、金属、玻璃和衣料保持各自的反光强度。
@@ -33,3 +33,43 @@
 日常运行、开发和发布使用仓库中的 `face-cages.json` 与纹理，不需要安装下面的工具。重做网格时，在独立 Python 3.12 环境中安装 mediapipe 0.10.32、numpy、Pillow，把 [Face Landmarker float16 v1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) 与 [canonical_face_model.obj](https://raw.githubusercontent.com/google-ai-edge/mediapipe/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) 保存到项目的 `.sim/`，运行 `python tools/sculpt-faces.py`。数据源和修改说明见[授权清单](../CREDITS.md)。
 
 用 Python Playwright 和 Chromium 运行 `python tools/character-sheet.py after`，可设环境变量 `BUSTS=1` 观看头部，`CHROME` 指定浏览器，`OUT` 指定目录。启动 Vite 后，`python tools/station-view.py http://localhost:5173 .sim/station` 可检查地面、泵房、楼梯、阳台、火车与雨棚。手动核对衣摆时同时检查奔跑、转身、施救和搬运。自动检查使用 `npm test`、`npm run test:mini` 和 `npm run build:mini`。
+
+## 3.5 的剪裁与投影
+
+重做角色时先在[正背两面原稿](CAST_ART.md)里确定眼睛、肩峰、腰线、袖肘、裤脚的位置。正面图提供生成模型的轮廓，背面图给出背带、帽后纹理和衣褶的方向。衣料只在绑定姿态投影一次，镜头走到侧后方也不会改用另一张脸。
+
+| 文件 | 负责的工作 | 可以调整的量 |
+| --- | --- | --- |
+| [quick-sculpt.py](../tools/atelier/quick-sculpt.py) | 由正面透明稿通过 TripoSR 提取三维表面与颜色 | 初始分辨率、等值面和缓存 |
+| [section-scan.py](../tools/atelier/section-scan.py) | Blender 中焊接、去除碎片、重算法线、平滑、减面，沿身高方向取 63 个截面 | 截面间距、射线密度、减面目标 |
+| [fittings.py](../tools/atelier/fittings.py) | 从截面中分开躯干、裤腿与外侧袖子，提取与身高相关的尺度 | 剖面平滑和局部取样 |
+| [DressForms.ts](../src/art/DressForms.ts) | 把截面和原画标定点转为可弯曲的环线和衣片，设置开衩与前后两套 UV | 领口、宽松量、侧缝、衣摆、鞋面 |
+| [Salon.ts](../src/art/Salon.ts) | 头骨上的绘制区域、独立发束、发髻、报务帽和耳机线 | 轮廓、卷曲、发际线、牵引 |
+| [HandProps.ts](../src/art/HandProps.ts) | 包、工具、药箱和背部灯罩 | 挂点和活动范围 |
+| [CharacterSkin.ts](../src/art/CharacterSkin.ts) | 三维绑定、材质、侧缝混合、远景降面 | 粗糙度、光照、远近索引 |
+
+初模中的手掌、两脚之间、围巾下方会有粘连。只从 Blender 取体积和曲率参考，服装沿各自骨骼重建拓扑，披肩、下摆、内衬和中间的护襟各有一片网格。四人的日常制服和校长使用新裁片，三种节日服装保持单独的版型和染色。像素烘焙仍调用原来的模型。任何一张布料纹理加载失败，都保留该片的底色。
+
+`sections.json` 的每行依次保存中部半厚、轮廓半宽、脊线偏移、袖子半厚、最小横坐标、最大半厚、边缘半厚。横坐标以身高的 1/96 为单位，深度和偏移以身高的 1/10000 为单位。第 1 行在头顶向下 1/64 身高处。绑定点由 `Characters.ts` 制定。不会把衣摆的宽度写入角色碰撞半径。
+
+### 重做初模
+
+需要两个独立的 Python 环境。下列步骤已在 Windows 上使用 Python 3.12、ONNX Runtime 1.22.1、NumPy 2.2.6、SciPy 1.14.1、PyMCubes、Pillow，以及 Python 3.13 下的 bpy 5.2.6 运行。将 [TripoSR 的 ONNX 导出](https://huggingface.co/fernandotonon/QtMeshEditor-triposr-onnx/tree/01b2f1add36601f964a89fd8a3159919ced4aa40) 保存在 `.sim/tripo/`。下表列出 SHA-256 校验值。
+
+| 文件 | 摘要 |
+| --- | --- |
+| triposr_encoder_int8.onnx | `0439dd35121fde195e73f93b0d81113be67ef9c1caa1db6498ae6c16e12fe089` |
+| triposr_decoder.onnx | `68ab06fb5ed4646c6dc15293ec83de62ba11d50294030795e860bea96cd81706` |
+
+下面用 `python` 表示 ONNX 环境，`python-bpy` 表示装有 bpy 的解释器。运行命令时可以直接使用两个解释器的路径。
+
+```powershell
+New-Item -ItemType Directory -Force .sim/repro
+foreach ($actor in 'lin','guard','mara','chen','elias') {
+  python tools/atelier/quick-sculpt.py "public/assets/people/$actor-front.webp" --out ".sim/repro/$actor.npz" --resolution 256
+}
+python-bpy tools/atelier/section-scan.py .sim/repro/lin.npz .sim/repro/guard.npz .sim/repro/mara.npz .sim/repro/chen.npz .sim/repro/elias.npz --out .sim/repro/scan.json --blend .sim/repro/figures.blend
+python tools/atelier/fittings.py .sim/repro/scan.json .sim/repro/sections.json
+```
+
+复核五个初模的肩线和背部后再替换 `src/art/sections.json`。不同计算后端的浮点舍入可能改变少量剖面采样。权重和中间文件不随网页发布。

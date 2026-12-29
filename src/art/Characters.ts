@@ -15,10 +15,13 @@
 import * as THREE from 'three';
 import { dye, equipped } from './Costumes';
 import {gauntlet,greaves,greatcoat,helmet,tails} from './Prefect';
+import { chignon, signalLead } from './Salon';
 import { hairKnot } from './Coiffure';
 import { tailor, boots, sleeve, pennant } from './Atelier';
 import { gaitFrame, type Gait } from '../core/Gait';
 import { accents, clockFace, longCoat, railwayColours, silhouetteSleeve, stationMantle } from './NightTailor';
+import { medicineBag, satchel as travelBag, shutter, toolRoll } from './HandProps';
+import { breeches, fieldBoots, castCut, coatTails, fittings, jacket, sleeves } from './DressForms';
 import { FootPlant, type FloorSample } from './FootPlant';
 import { castFace } from './CastFace';
 import { portrait, eyeHeight } from './Portrait';
@@ -214,6 +217,7 @@ export class CharacterRig {
   private buildCivilian(o: Outfit,style:number): void {
     const story=this.source==='story';
     if(story)o=railwayColours(o,style);
+    const cut=story&&style===0?castCut[o.kind]:null;
     const isLib = o.kind === 'librarian', isTel = o.kind === 'telegraph';
     const isWatch = o.kind === 'watchmaker', isMed = o.kind === 'medic';
     const skin = { color: o.skin, rough: 0.75 };
@@ -238,6 +242,13 @@ export class CharacterRig {
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
       const leg = pivot(this.hips, [side * .101, 0, 0]);
       const lk = new Kit(leg, this.parts);
+      if(cut){
+        const knee=pivot(leg,[0,-.44,0]);
+        const kk=new Kit(knee,this.parts);
+        breeches(lk,kk,o,side);
+        fieldBoots(kk,o,side);
+        return [leg,knee];
+      }
       lk.cutCloth(pants,[[-.443,.074,.082],[-.404,.08,.089],[-.396,.078,.086],[-.378,.083,.09],[-.349,.079,.093],[-.16,.086,.093],[-.101,.081,.089],[-.044,.075,.087],[0,.072,.083]]);
       lk.line(topD,.0035,[side*.093,-.105,.007],[side*.088,-.27,.01],[side*.078,-.37,.011]);
       lk.line(topD,.003,[side*.081,-.185,.053],[side*.066,-.223,.078],[side*.017,-.25,.1]);
@@ -259,6 +270,11 @@ export class CharacterRig {
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
       const arm = pivot(this.torso, [side * .239, .524, 0]);
       const ak = new Kit(arm, this.parts);
+      if(cut){
+        const elbow=pivot(arm,[0,-.31,0]);
+        sleeves(ak,new Kit(elbow,this.parts),side,cut,o);
+        return [arm,elbow];
+      }
       ak.cutCloth(top,[[-.317,.061,.064],[-.274,.063,.068],[-.253,.068,.072],[-.243,.063,.066],[-.182,.069,.069],[-.061,.078,.084],[-.025,.084,.097],[.022,.081,.091],[.054,.057,.074],[.066,.019,.039],[.068,0,0]],.014,-.009*side);
 
       ak.line(topD,.003,[side*.061,-.265,.024],[side*.066,-.139,.035],[side*.079,-.034,.042]);
@@ -303,25 +319,32 @@ export class CharacterRig {
     this.eyes = eyePivot;
     if(isLib){
       const bun = this.addSway(pivot(this.head, [0, 0.3, -0.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
-      hairKnot(new Kit(bun.obj,this.parts),o);
+      if(story)chignon(new Kit(bun.obj,this.parts));
+      else hairKnot(new Kit(bun.obj,this.parts),o);
     }
 
     const coat=this.addSway(pivot(this.hips,[0,.085,0]),{k:82,c:9,back:story?.38:.18,gait:.13,idle:.003});
     if(story&&!isTel&&!isWatch)this.train=coat;
     const hem=new Kit(coat.obj,this.parts,[this.legL,this.legR]);
-    tailor(tk,hk,hem,o,style,story);
-    if(story){
-      longCoat(hem,o,style);
-      accents(tk,hd,o,style);
+    if(cut){
+      jacket(tk,cut,o);
+      coatTails(hem,cut,o);
+      fittings(tk,cut);
+    }else{
+      tailor(tk,hk,hem,o,style,story);
+      if(story)longCoat(hem,o,style);
     }
+    if(story)accents(tk,hd,o,style);
+    if(story&&isTel)signalLead(tk,this.head);
 
     if (isLib) {
-      const t1 = this.addSway(pivot(this.torso, [0.13, 0.57, -0.16]), { k: 55, c: 6, back: 0.59, gait: 0.1, idle: 0.03, wind: 2.1 });
+      const t1 = this.addSway(pivot(this.torso, cut?[.118,.592,-.218]:[0.13, 0.57, -0.16]), { k: 55, c: 6, back: 0.59, gait: 0.1, idle: 0.03, wind: 2.1 });
       pennant(new Kit(t1.obj,this.parts),o,false);
       const t2 = this.addSway(pivot(t1.obj, [0, -0.36, 0]), { k: 38, c: 5, back: 0.25, gait: 0.14, idle: 0.04, wind: 2.6, parent: t1, chain: 0.6 });
       pennant(new Kit(t2.obj,this.parts),o,true);
-      const satchel=this.addSway(pivot(this.hips,story?[-.214,.074,-.164]:[-.193,.09,-.135]),{k:72,c:8,back:.28,gait:.075,idle:.015});
-      new Kit(satchel.obj,this.parts)
+      const satchel=this.addSway(pivot(this.hips,story?[-.176,.068,-.168]:[-.193,.09,-.135]),{k:72,c:8,back:.28,gait:.075,idle:.015});
+      if(story)travelBag(new Kit(satchel.obj,this.parts),true);
+      else new Kit(satchel.obj,this.parts)
         .taper(leather!,.266,.285,.237,.109,.13,0,-.116,0,0,0,.045,.1)
         .box({color:0x994a24,rough:.76},.268,.118,.034,0,-.066,-.065)
         .box(brass,.063,.048,.023,0,-.123,-.094)
@@ -335,12 +358,16 @@ export class CharacterRig {
       bk.box(acc, 0.012, 0.054, 0.02, 0.069, -0.292, 0.125);                // 书签带
       for(const y of [-.29,-.267,-.085,-.066])bk.box(brass,.067,.005,.019,.069,y,-.071);
     } else if (isTel) {
-      const bag = this.addSway(pivot(this.hips, [0.215, 0.07, 0.02]), { k: 60, c: 6, back: 0.08, gait: 0.16, idle: 0.015 });
-      new Kit(bag.obj, this.parts)
+      const bag = this.addSway(pivot(this.hips, story?[-.196,.071,.092]:[0.215, 0.07, 0.02]), { k: 60, c: 6, back: 0.08, gait: 0.16, idle: 0.015 });
+      if(story)travelBag(new Kit(bag.obj,this.parts),false);
+      else new Kit(bag.obj, this.parts)
         .box(topD, 0.15, 0.19, 0.09, 0, -0.15, 0)
         .box(topD, 0.16, 0.09, 0.1, 0, -0.09, 0.005)
         .box(acc, 0.035, 0.035, 0.02, 0, -0.125, 0.055)
         .box(paper!, 0.1, 0.06, 0.02, 0, -0.04, -0.012); // 露出的电报纸
+    } else if (isWatch&&story){
+      const roll=this.addSway(pivot(this.hips,[-.136,.047,-.146]),{k:84,c:9,back:.14,gait:.04});
+      toolRoll(new Kit(roll.obj,this.parts));
     } else if (isWatch) {
       hk.box(leather!, 0.17, 0.13, 0.08, -0.1, -0.05, -0.14);            // 腰后工具包
       hk.box(leather!, 0.18, 0.045, 0.09, -0.1, 0.0, -0.14);
@@ -348,6 +375,10 @@ export class CharacterRig {
       hk.box(steel!, 0.025, 0.06, 0.025, -0.07, 0.035, -0.14);
     } else {
       const med = this.addSway(pivot(this.elbowR, [0.01, -0.4, 0.02]), { k: 45, c: 5, back: 0.1, gait: 0.22, idle: 0.02 });
+      if(story){
+        medicineBag(new Kit(med.obj,this.parts));
+        return;
+      }
       for(const side of [-1,1]) {
         new Kit(med.obj,this.parts)
           .box(acc,.029,.16,.116,.081*side,-.143,0)
@@ -385,14 +416,16 @@ export class CharacterRig {
     // ── 骨盆 + 腰带 ──
     const hk = new Kit(this.hips, this.parts);
     hk.taper(suit, 0.36, 0.4, 0.2, 0.24, 0.26, 0, 0.02, 0);
-    hk.box(plate, 0.42, 0.06, 0.27, 0, 0.11, 0);
-    hk.box(trim, 0.08, 0.07, 0.03, 0, 0.11, 0.14);
+    if(this.source==='voxel'){
+      hk.box(plate, 0.42, 0.06, 0.27, 0, 0.11, 0);
+      hk.box(trim, 0.08, 0.07, 0.03, 0, 0.11, 0.14);
+    }
 
     // ── 长外套下摆：三节链式，越往下越沉（甩尾滞后）──
     const t1 = this.addSway(pivot(this.hips, [0, 0.05, -0.01]), { k: 60, c: 9, back: 0.07, gait: 0.05, idle: 0.005 });
     if(this.source==='story'){
       this.train=t1;
-      longCoat(new Kit(t1.obj,this.parts,[this.legL,this.legR]),null,0);
+      coatTails(new Kit(t1.obj,this.parts,[this.legL,this.legR]),'guard');
     }
     else tails(new Kit(t1.obj,this.parts),0);
     const t2 = this.addSway(pivot(t1.obj, [0, -0.22, 0]), { k: 42, c: 7, back: 0.06, gait: 0.06, idle: 0.006, parent: t1, chain: 0.5 });
@@ -402,17 +435,23 @@ export class CharacterRig {
 
     // ── 躯干：收腰制服 + 肩 + 门襟扣条 + 肩章 / 领章 + 胸前身份编号冷光灯 ──
     const tk = new Kit(this.torso, this.parts);
-    greatcoat(tk);
-    if(this.source==='story')stationMantle(tk);
+    if(this.source==='story'){
+      jacket(tk,'guard');
+      fittings(tk,'guard');
+      stationMantle(tk);
+    }else greatcoat(tk);
     // 章纹向后延续，背对镜头仍能读出设备状态。两片铰接护盖从肩胛向外打开。
     tk.box(plate, 0.165, 0.39, 0.082, 0, 0.53, -0.15);
     tk.box(light, 0.073, 0.225, 0.016, 0, 0.535, -0.2);
     for (const side of [-1, 1]) {
-      tk.taper({color:0x4d9291,rough:.46,light:.24},.16,.241,.076,.284,.327,.301*side,.727,-.011,0,0,-.26*side,.17);
-      tk.box(light,.152,.016,.209,.317*side,.762,-.015,0,0,-.26*side);
+      if(this.source==='voxel'){
+        tk.taper({color:0x4d9291,rough:.46,light:.24},.16,.241,.076,.284,.327,.301*side,.727,-.011,0,0,-.26*side,.17);
+        tk.box(light,.152,.016,.209,.317*side,.762,-.015,0,0,-.26*side);
+      }
       const cover = pivot(this.torso, [0.257 * side, 0.729, -0.184]);
       this.covers.push(cover);
-      new Kit(cover, this.parts)
+      if(this.source==='story')shutter(new Kit(cover,this.parts),side);
+      else new Kit(cover, this.parts)
         .taper(coat, 0.213, 0.148, 0.395, 0.145, 0.097, 0, -0.178, 0, 0, 0, 0, 0.12)
         .box(trim, 0.218, 0.029, 0.145, 0, -0.017, 0)
         .box(light,.143,.033,.129,0,-.344,0)
@@ -424,7 +463,9 @@ export class CharacterRig {
       const arm = pivot(this.torso, [side * 0.31, 0.66, 0]);
       const ak = new Kit(arm, this.parts);
       const elbow = pivot(arm, [0, -0.42, 0]);
-      gauntlet(ak,new Kit(elbow,this.parts),side);
+      const ek=new Kit(elbow,this.parts);
+      if(this.source==='story')sleeves(ak,ek,side,'guard');
+      gauntlet(ak,ek,side,this.source==='story');
       return [arm, elbow];
     };
     [this.armL, this.elbowL] = mkArm(-1);

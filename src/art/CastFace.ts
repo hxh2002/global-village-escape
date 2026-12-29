@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Outfit } from './Characters';
 import type { Kit, Paint } from './CharacterSkin';
-import { coiffure } from './Coiffure';
+import { comb } from './Salon';
 import { antique, gauss, gold, loft, mix, sweep, tone } from './Sculpt';
 import cages from './face-cages.json';
 
@@ -54,7 +54,7 @@ function sculpt(slot:number) {
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
   g.setAttribute('gaze',new T.Float32BufferAttribute(gaze,1));
-  g.setAttribute('lid',new T.Float32BufferAttribute(lids,1));
+  g.setAttribute('follow',new T.Float32BufferAttribute(lids,1));
   g.setAttribute('pigment',new T.Float32BufferAttribute(pigment,1));
   g.setIndex(indices);
   return {g,w};
@@ -72,7 +72,7 @@ export function castFace(k:Kit,blink:T.Bone,o:Outfit,slot:number) {
     k.orb(skin,side*(w+.016),.18,.027,.01,.017,.014);
     if(slot<2)k.orb(gold,side*(w+.004),.148,.021,.008,.011,.009);
   }
-  coiffure(k,o);
+  comb(k,o,slot);
   if(slot===0){
     // Specular glints sit on the outer edge of the bridge.
     k.line(antique,.0035,[-.017,.218,.145],[0,.23,.154],[.017,.218,.145]);

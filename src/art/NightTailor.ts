@@ -107,17 +107,12 @@ export function longCoat(kit:Kit,o:Outfit|null,style:number){
 
 export function accents(torso:Kit,head:Kit,o:Outfit,style:number){
   if(o.kind==='librarian'){
-    maple(head,-.112,.434,.049,.067,true);
-    head.line(brass,.005,[-.211,.404,.037],[-.123,.428,.048],[.008,.478,.052]);
-    head.orb(gold,-.205,.409,.037,.012,.012,.012);
-    maple(torso,.129,.469,.185,.042,style===2);
+    maple(head,-.112,.383,.08,.062,true);
+    head.line(brass,.005,[-.202,.36,.065],[-.123,.38,.071],[.008,.432,.023]);
+    head.orb(gold,-.202,.36,.065,.012,.012,.012);
+    maple(torso,.129,.469,style?.185:.171,.042,style===2);
   }
   if(o.kind==='telegraph'){
-    // A little slack in the headphone lead keeps its route clear of her jaw.
-    torso.line(antique,.005,[.178,.683,.033],[.182,.613,.056],[.166,.529,.121],[.143,.411,.15]);
-    for(let i=0;i<12;i++){
-      const t=i/11;torso.ring(brass,.18-t*.031,.548-t*.113,.12+t*.034,.011,.0024,.44);
-    }
     for(let i=0;i<6;i++){
       const x=-.121+i*.019;
       torso.box(gold,i%3?.016:.007,.005,.008,x,.351,.142);
@@ -188,23 +183,6 @@ export function clockFace(h:Kit,pointer:Kit) {
 }
 
 export function stationMantle(k:Kit) {
-  const pt=(u:number,v:number):V=>{
-    const flare=1-v;
-    const gap=.139+.34*flare;
-    const a=gap+(tau-2*gap)*u;
-    const f=sin(14*a+flare*.27);
-    return [(.175+.316*flare+.01*f*flare)*power(sin(a),.78),
-      .782-(.328-.079*cos(a)+.028*sin(a*3))*flare**1.76,
-      (.159+.087*flare+.009*f)*power(cos(a),.66)];
-  };
-  for(const [mat,lo,hi] of [[midnight,0,1],[brass,.037,.052],[gold,.066,.072]] as const){
-    k.shape(mat,surface(52,hi===1?8:1,(u,v)=>{
-      const t=lo+(hi-lo)*v,point=pt(u,t);
-      if(hi!==1){point[0]*=1.005;point[2]*=1.009;}
-      const g=.84+.131*sin(u*tau*13);
-      return {point,tint:[g,g,g]};
-    }),true);
-  }
   for(const s of [-1,1]){
     sweep(k,jade,[[s*.132,.772,0,.055],[s*.238,.74,-.004,.112],[s*.335,.68,0,.132],
      [s*.386,.605,.006,.082]],.28,[s*.62,.78,0],true);

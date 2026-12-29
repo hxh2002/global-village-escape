@@ -5,12 +5,14 @@
 import * as THREE from 'three';
 import { matInstance } from './Mat';
 
+export type Cut = 'lin'|'mara'|'chen'|'elias'|'guard';
 export interface Paint {
+  cut?:Cut;
   color: number;
   rough: number;
   metal?: number;
   light?: number;
-  surface?:'skin'|'hair'|'iris'|'ink'|'portrait';
+  surface?:'skin'|'hair'|'iris'|'ink'|'portrait'|'front'|'back';
 }
 
 export interface Part {
@@ -18,7 +20,7 @@ export interface Part {
   form?:THREE.BufferGeometry;
   keep?:boolean|'proxy';
   pivot: THREE.Bone;
-  blink?: THREE.Bone;
+  follow?: THREE.Bone;
   paint: Paint;
   top: number; base: number; height: number; depthTop: number; depthBase: number;
   x: number; y: number; z: number;
@@ -31,10 +33,10 @@ export class Kit {
   constructor(private pivot: THREE.Bone, private parts: Part[], private flex?:Part["flex"]) {}
 
   // All curved parts are baked into the same indexed, bone-bound draw.
-  shape(p:Paint,form:THREE.BufferGeometry,keep:boolean|'proxy'=false,blink?:THREE.Bone){
+  shape(p:Paint,form:THREE.BufferGeometry,keep:boolean|'proxy'=false,follow?:THREE.Bone){
     this.box(p,0,0,0,0,0,0);
     const part=this.parts[this.parts.length-1];
-    part.blink=blink;part.form=form;part.flex=this.flex;part.keep=keep;
+    part.follow=follow;part.form=form;part.flex=this.flex;part.keep=keep;
     return this;
   }
   orb(p:Paint,x:number,y:number,z:number,w:number,h:number,d:number,rz=0,keep:boolean|'proxy'=false){
@@ -102,9 +104,35 @@ function portraitSheet(){
   }
   return atlas??null;
 }
-export function prepareCast(){portraitSheet()}
+// Bind by character rather than per piece. Both halves use the same rig and
+// shader. A delayed or missing half falls back to its own dyed base, and
+// other actors do not need to wait for it.
+function print(cut?:Cut){
+  const load=(side:string)=>{
+    const ready={value:0};
+    if(!cut||typeof document==='undefined'||typeof Image==='undefined')return {ready,value:null};
+    const value=new THREE.TextureLoader().load('./assets/people/'+cut+'-'+side+'.webp',()=>{ready.value=1;});
+    value.colorSpace=THREE.SRGBColorSpace;
+    value.anisotropy=4;
+    return {ready,value};
+  };
+  return {front:load('front'),back:load('back')};
+}
+const prints=new Map<Cut,ReturnType<typeof print>>();
+const plain=print();
+function wardrobe(cut?:Cut) {
+  if(!cut)return plain;
+  const pair=prints.get(cut)??print(cut);
+  prints.set(cut,pair);
+  return pair;
+}
+export function prepareCast(all=false){
+  portraitSheet();
+  if(all)for(const id of ['lin','mara','chen','elias','guard'] as const)wardrobe(id);
+}
 
-function outfitMaterial() {
+function outfitMaterial(cut?:Cut) {
+  const {front,back}=wardrobe(cut);
   const m = matInstance({ vertexColors: true, flat:false, ao: 0.33, aoH: 0.7, rim: .085, rimColor: 0xb5e7ee });
   // 保留全场统一的月光和接地处理。每片的粗糙度、金属度、设备灯通量随顶点传入。
   const base = m.onBeforeCompile;
@@ -116,12 +144,16 @@ function outfitMaterial() {
     base.call(m, shader, renderer);
     // 织纹和厚涂共用绑定姿态坐标，缩小时衰减以抑制闪点。
     shader.uniforms.eyeFocus={value:gaze};
+    shader.uniforms.garmentFront=front;
+    shader.uniforms.garmentBack=back;
+    shader.uniforms.frontReady=front.ready;
+    shader.uniforms.backReady=back.ready;
     shader.uniforms.faceSheet={value:portraitSheet()};
     shader.uniforms.faceReady=ready;
     const varyings = 'varying vec3 vFabric; varying float vRound; varying vec3 vPaint;\n';
     shader.vertexShader = 'attribute vec3 fabric; attribute float rounding; attribute vec3 paintInk; ' + varyings + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFabric = fabric; vRound = rounding; vPaint = paintInk;');
-    shader.fragmentShader = 'uniform sampler2D faceSheet; uniform float faceReady; uniform vec2 eyeFocus;\n'+varyings + shader.fragmentShader
+    shader.fragmentShader = 'uniform sampler2D garmentFront, garmentBack; uniform float frontReady, backReady; uniform sampler2D faceSheet; uniform float faceReady; uniform vec2 eyeFocus;\n'+varyings + shader.fragmentShader
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
   vec3 facet=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
   normal=normalize(mix(facet,normal,min(1.,vRound)));
@@ -172,7 +204,13 @@ function outfitMaterial() {
     vec3 hair = mix(pigment,outgoingLight,.17);
     float stripe = dot(N,normalize(vec3(.02,.89,.42))) + .07*dabs*fine;
     float shine = smoothstep(.78,.83,stripe)*(1.-smoothstep(.88,.96,stripe));
-    hair+=vec3(.052,.033,.048)*shine*(.46+.54*shadow)+sky*(rim*.155+.042*sun);
+    // Tapered sweeps carry their own horizontal and longitudinal axes.
+    // Fine strands fade before they are smaller than a screen pixel.
+    float streak = vPaint.x*34.+2.7*sin(vPaint.y*6.1+vPaint.x*2.9);
+    float visible = (1.-smoothstep(.65,3.1,fwidth(streak)))*fine;
+    float fibres=(.4*sin(streak)+.21*sin(streak*2.77))*.32*visible;
+    hair*=1.+fibres;
+    hair+=vec3(.042,.022,.015)*(shine+.32*max(0.,fibres))*(.46+.54*shadow)+sky*(rim*.117+.019*sun);
     outgoingLight=hair;
   }else if(type<3.5){
     vec2 p=vPaint.xy-eyeFocus;
@@ -191,7 +229,7 @@ function outfitMaterial() {
     outgoingLight=eye;
   }else if(type<4.5){
     outgoingLight=paint*(.83+vFabric.z);
-  }else{
+  }else if(type<6.5){
     // Keep the original painter's value groups, including the eye and lip
     // lines. Let the sun, wet ambient and backlit outline turn with the head.
     float irisMotion=max(vRound-1.,0.);
@@ -201,6 +239,23 @@ function outfitMaterial() {
     vec3 under=mix(vec3(.53,.42,.54),vec3(1.21,1.07,1.01),smoothstep(-.42,.14,ramp));
     vec3 litFace=baseFace*(under+sun*vec3(.18,.145,.098));
     outgoingLight=litFace*(.90+.10*clamp(length(outgoingLight),0.,1.6))+sky*rim*.072;
+  }else{
+    vec4 dye = type<7.5 ? texture2D(garmentFront,vPaint.xy) : texture2D(garmentBack,vPaint.xy);
+    if(vRound>1.){
+      vec4 facing = type<7.5 ? texture2D(garmentBack,vFabric.xz) : texture2D(garmentFront,vFabric.xz);
+      dye=mix(dye,facing,(vRound-1.)*frontReady*backReady);
+    }
+    float valid=(type<7.5 ? frontReady : backReady)*smoothstep(.37,.96,dye.a);
+    vec3 fabricColor=mix(paint,dye.rgb*(1.20+.08*dabs*fine),valid);
+    float luma=dot(fabricColor,vec3(.22,.67,.11));
+    float braid=smoothstep(.075,.3,luma)*smoothstep(.075,.29,fabricColor.r-fabricColor.b);
+    vec3 under=mix(vec3(.47,.49,.69),vec3(.99,.975,.99),smoothstep(-.4,.23,ramp));
+    under+=vec3(.22,.16,.091)*sun;
+    // Use the light accumulated by the rest of the scene as a fill. This
+    // keeps contact shadows and the flicker of nearby lamps in the paint.
+    vec3 lightAtThread=clamp(outgoingLight/(paint+.025),vec3(.08),vec3(2.5));
+    outgoingLight=fabricColor*mix(under,lightAtThread,.23)+sky*rim*.067;
+    outgoingLight+=braid*(.045+.3*sun+.13*rim)*vec3(1.,.67,.32);
 
   }
   // Keep the dark edge on the shadow side, with cool breaks in the ink.
@@ -209,9 +264,9 @@ function outfitMaterial() {
 
 }
 #include <opaque_fragment>`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFabric.x;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vPaint.z>6.5 ? .78 : vFabric.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFabric.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vFabric.z + .14);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vPaint.z>6.5 ? .14 : vFabric.z + .14);');
   };
   return m;
 }
@@ -241,23 +296,23 @@ export class CharacterSkin {
       const ankle=heels?.get(p.pivot);
       const shoe=ankle?boneId(ankle):-1;
       const start = vertices.length / 3;
-      const surface=p.paint.surface?{skin:1,hair:2,iris:3,ink:4,portrait:5}[p.paint.surface]:0;
+      const surface=p.paint.surface?{skin:1,hair:2,iris:3,ink:4,portrait:5,front:7,back:8}[p.paint.surface]:0;
       if(p.form){
-        const {position:points,color:paint,uv,lid,pigment,drape,gaze}=p.form.attributes;
-        const eye=p.blink?boneId(p.blink):-1;
+        const {position:points,color:paint,uv,follow,pigment,drape,gaze,join}=p.form.attributes;
+        const secondary=p.follow?boneId(p.follow):-1;
         const ids=p.form.index;
         for(let i=0;i<points.count;i++){
           paintInk.push(uv?.getX(i)??0,uv?.getY(i)??0,surface+(pigment?.getX(i)??0));
-          rounding.push(surface===5?1+(gaze?.getX(i)??0):surface===1?.999:surface===2?.91:p.paint.rough<.7?.9:.78);
+          rounding.push(join?1+join.getZ(i):surface===5?1+(gaze?.getX(i)??0):surface===1?.999:surface===2?.91:p.paint.rough<.7?.9:.78);
           pos.fromBufferAttribute(points,i).applyMatrix4(p.pivot.matrixWorld);
           vertices.push(pos.x,pos.y,pos.z);
           height=Math.max(height,pos.y);
           tint.setHex(p.paint.color);
           colors.push(tint.r*(paint?.getX(i)??1),tint.g*(paint?.getY(i)??1),tint.b*(paint?.getZ(i)??1));
-          fabric.push(p.paint.rough,p.paint.metal??0,p.paint.light??0);
-          if(eye>=0&&lid){
-            const q=lid.getX(i);
-            joints.push(bone,eye,0,0);weights.push(1-q,q,0,0);
+          fabric.push(join?.getX(i)??p.paint.rough,p.paint.metal??0,join?.getY(i)??p.paint.light??0);
+          if(secondary>=0&&follow){
+            const q=follow.getX(i);
+            joints.push(bone,secondary,0,0);weights.push(1-q,q,0,0);
           }else if(ankle){
             // Blend through the boot leather. The heel and sole stay rigid.
             const q=1-THREE.MathUtils.smoothstep(points.getY(i)-ankle.position.y,-.031,.071);
@@ -271,7 +326,20 @@ export class CharacterSkin {
             joints.push(bone,0,0,0);weights.push(1,0,0,0);
           }
         }
-        const dst=p.keep==='proxy'?proxy:p.keep?silhouette:detail;
+        // Reuse the bind vertices at a coarser step. Always sample the two
+        // boundaries and junctions so neighbouring halves meet at a distance.
+        const panel=p.paint.cut&&p.keep&&p.form.userData.panel;
+        if(panel){
+          const {columns,rows,reverse}=panel;
+          const stride=columns+1,dx=columns>=16?4:2,dy=rows>13?3:2;
+          for(let y=0;y<rows;y+=dy)for(let x=0;x<columns;x+=dx){
+            const a=start+y*stride+x,b=a+Math.min(dx,columns-x);
+            const down=Math.min(dy,rows-y)*stride;
+            if(reverse)proxy.push(a,a+down,b,b,a+down,b+down);
+            else proxy.push(a,b,a+down,b,b+down,a+down);
+          }
+        }
+        const dst=panel?detail:p.keep==='proxy'?proxy:p.keep?silhouette:detail;
         for(let i=0;i<(ids?.count??points.count);i++)dst.push(start+(ids?.getX(i)??i));
         p.form.dispose();
         continue;
@@ -327,7 +395,7 @@ export class CharacterSkin {
     geo.setIndex(proxy.concat(silhouette,detail));
     geo.setDrawRange(this.nearStart,Infinity);
     geo.computeVertexNormals();
-    this.mesh = new THREE.SkinnedMesh(geo, outfitMaterial());
+    this.mesh = new THREE.SkinnedMesh(geo, outfitMaterial(parts.find(p=>p.paint.cut)?.paint.cut));
     root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(bones));
     this.mesh.castShadow = this.mesh.receiveShadow = true;

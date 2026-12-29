@@ -8,7 +8,8 @@ import { OUTFITS, type Outfit } from '../art/Characters';
 import { castFace } from '../art/CastFace';
 import { railwayColours, accents } from '../art/NightTailor';
 import { eyeHeight } from '../art/Portrait';
-import { hairKnot } from '../art/Coiffure';
+import { chignon } from '../art/Salon';
+import { jacket, fittings } from '../art/DressForms';
 import { upperCoat, pennant } from '../art/Atelier';
 
 const skin=railwayColours(OUTFITS[0],0).skin;
@@ -26,15 +27,17 @@ function portraitRig(parent:T.Group,o:Outfit,style:number){
     const b=new T.Bone();b.position.set(x,y,z);parent.add(b);return b;
   }
   const coat=joint(model,0,.014,0);coat.scale.set(.66,.573,.75);
-  upperCoat(new Kit(coat,parts),o,style,true);
-  const tail=joint(coat,.13,.57,-.16);
+  const cloth=new Kit(coat,parts);
+  if(style)upperCoat(cloth,o,style,true);
+  else{jacket(cloth,'lin',o);fittings(cloth,'lin');}
+  const tail=style?joint(coat,.13,.57,-.16):joint(coat,.118,.592,-.218);
   pennant(new Kit(tail,parts),o,false);
   const head=joint(model,0,.391,0);
   const skull=joint(head,0,-.022,.012);skull.scale.set(.566,.497,.56);
   const eye=joint(skull,0,eyeHeight,0);
   castFace(new Kit(skull,parts),eye,o,0);
   accents(new Kit(coat,parts),new Kit(skull,parts),o,style);
-  hairKnot(new Kit(joint(skull,0,.3,-.15),parts),o);
+  chignon(new Kit(joint(skull,0,.3,-.15),parts));
   const mesh=new CharacterSkin(model,parts);
   parent.add(model);
   return (t:number,look:number,taking:boolean,lag:number)=>{

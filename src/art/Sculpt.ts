@@ -19,6 +19,7 @@ export function surface(columns:number,rows:number,sample:(u:number,v:number)=>S
                         closed=false,reverse=false){
   const g=new T.BufferGeometry(),pos:number[]=[],tint:number[]=[],uv:number[]=[],idx:number[]=[];
   const n=closed?columns:columns+1;
+  if(!closed)g.userData.panel={columns,rows,reverse};
   for(let j=0;j<=rows;j++)for(let i=0;i<n;i++){
     const p=sample(i/columns,j/rows);
     pos.push(...p.point);tint.push(...(p.tint??[1,1,1]));uv.push(...(p.uv??[0,0]));

@@ -178,7 +178,7 @@ function skirt(k:Kit,o:Outfit,style:number){
   }
 }
 
-function collar(k:Kit,o:Outfit,style:number){
+export function collar(k:Kit,o:Outfit,style:number){
   const {fold,edge}=paints(o);
   const lib=o.kind==='librarian',snow=style===3;
   const cloth=lib?edge:fold;

@@ -10,6 +10,8 @@
 
 [角色原画、投影纹理及生成记录](docs/CAST_ART.md)由 OpenAI 内置 imagegen 为本项目生成。使用 MediaPipe Face Landmarker 离线定位绘制的角色五官。游戏无需摄像头、识别服务、模型权重或远程 API。衣装、佩饰、站钟面罩、骨架和动作在项目内绑定。
 
+五个角色的体积研究使用 [TripoSR](https://github.com/VAST-AI-Research/TripoSR) 及其 [ONNX 导出](https://huggingface.co/fernandotonon/QtMeshEditor-triposr-onnx)，使用 [Blender](https://www.blender.org/) 清理初模并测量横截面。发布包使用原创画稿、截面数据与项目内的拓扑和绑定代码。模型权重、Blender 与推理程序均不随游戏分发。
+
 ## 随游戏分发的外部材料
 
 | 内容 | 来源与用途 | 许可证 |

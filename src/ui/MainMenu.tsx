@@ -264,7 +264,7 @@ export function MainMenu(props:Props) {
       </section>
       <footer className="term-bottom">
         <span>村历 87 年　·　十月二十日</span>
-        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.4.0</span>
+        <i aria-hidden="true"/><span className="ns-version">试玩版　/　3.5.0</span>
       </footer>
     </nav>
     {tab==='wardrobe'&&<Wardrobe close={back}/>}
