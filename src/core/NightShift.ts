@@ -1,5 +1,6 @@
 import type { MatchState } from './GameLogic';
 import { crew, type Inquiry } from './Inquiry';
+import {inspect,plans,rotate,validBoard,type BoardSave} from '../platform/Switchboard';
 
 // 借阅卡和交接单都使用全名，街坊一般叫他刘师傅。
 export const family = {brother:'刘建平',sister:'刘老师'} as const;
@@ -54,7 +55,8 @@ export const unlockAt=3;
 export const chapters=['夜班车','南岸','旧站台'] as const;
 export type Crossing={paper:boolean;wire:boolean;detained?:boolean};
 export type Journal={cleared:number;pages:number;documents?:number;finds:number;endings:Ending[];runs:number;
-  crossing?:Crossing; southProof?:Crossing; south?:number; replies?:number};
+  crossing?:Crossing; southProof?:Crossing; south?:number; replies?:number;
+  latestReply?:0|1; board?:BoardSave; returns?:number};
 // Old books know which endings occurred but not whether Mara was among the
 // missing. Keep the last *successful* journey together, never pool evidence.
 export function crossing(j:Journal):Crossing{
@@ -81,6 +83,9 @@ export function readJournal():Journal{
     const replies=cleared>=2&&Number.isInteger(j.replies)?j.replies&3:0;
     return {cleared,documents:Number.isInteger(j.documents)?j.documents&15:undefined,pages:Math.max(0,Math.min(j.pages,4)),finds:j.finds&63,runs:Math.max(j.runs,0),
       crossing:proof(j.crossing),south,southProof:south?proof(j.southProof):undefined,replies,
+      latestReply:(j.latestReply===1&&(replies&2))||replies===2?1:0,
+      board:cleared>=2&&validBoard(j.board)?j.board:undefined,
+      returns:cleared>=3&&Number.isInteger(j.returns)?j.returns&3:0,
       endings:j.endings.filter((e:unknown)=>typeof e==='string'&&Object.hasOwnProperty.call(finales,e))};
   }catch(error){return error instanceof SyntaxError?empty():memory}
 }
@@ -126,8 +131,36 @@ export function saveSouth(stage:number,reply?:0|1){
   j.south=stage;
   if(reply!==undefined){
     j.replies=(j.replies??0)|(1<<reply);
+    j.latestReply=reply;
     j.south=0;
     closeChapter(j,2);
+  }
+  return writeJournal(j);
+}
+export function startBoard(j:Journal):BoardSave{
+  return j.board??{step:0,tiles:plans[0].initial,via:j.latestReply??0};
+}
+export function playBoard(action:'turn'|'reset'|'advance'|'finish',index=0){
+  const j=readJournal();
+  if(j.cleared<2)return false;
+  const b=startBoard(j),p=plans[b.step];
+  const done=inspect(p,b.tiles).done;
+  switch(action){
+    case 'turn':
+      if(done||!Number.isInteger(index)||!b.tiles[index])return false;
+      j.board={...b,tiles:b.tiles.map((m,i)=>i===index?rotate(m):m)};
+      break;
+    case 'reset': j.board={...b,tiles:p.initial};break;
+    case 'advance':
+      if(!done||b.step>=plans.length-1)return false;
+      j.board={step:b.step+1,tiles:plans[b.step+1].initial,via:b.via};
+      break;
+    case 'finish':
+      if(!done||b.step!==plans.length-1||(index!==0&&index!==1))return false;
+      closeChapter(j,3);
+      j.returns=(j.returns??0)|(1<<index);
+      j.board=undefined;
+      break;
   }
   return writeJournal(j);
 }

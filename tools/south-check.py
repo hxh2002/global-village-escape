@@ -141,9 +141,17 @@ def run(browser, touch):
         capture('end')
         assert book()['cleared'] == 2 and book()['south'] == 0
         assert book()['replies'] == (2 if touch else 1)
-        press()
+        if touch:
+            press('e','article[data-page=end] footer button:first-child')
+            page.locator('.pumphouse').wait_for(state='attached')
+            frames(2)
+            assert '七号门接到刘老师' in page.locator('.pumphouse').inner_text()
+            page.touchscreen.tap(*point('.pumphouse header button'))
+        else:
+            press()
         frames(2)
         assert page.get_by_role('button', name='重访南岸').count()
+        assert page.get_by_role('button', name='前往旧站台').count()
         assert not errors, errors
     except Exception:
         print(page.locator('body').inner_text()[:250],errors)

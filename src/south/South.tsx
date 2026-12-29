@@ -9,6 +9,7 @@ import {quay} from './Quay'
 import './south.css'
 
 type Props={
+  onward:()=>void
   renderer:WebGLRenderer;audio:AudioEngine|null;quit:()=>void
   frame:MutableRefObject<((now:number)=>void)|undefined>
 }
@@ -24,7 +25,7 @@ function play(a:AudioEngine|null,cue:Cue){
   else a.chapter('bell')
 }
 
-export default function South({renderer,audio,quit,frame}:Props){
+export default function South({renderer,audio,quit,frame,onward}:Props){
   const [journal]=useState(readJournal)
   const [run]=useState(()=>new CrossingRun(crossing(journal),journal.south,cue=>play(audio,cue)))
   const [page,setPage]=useState<Page|null>('intro')
@@ -196,6 +197,7 @@ export default function South({renderer,audio,quit,frame}:Props){
         {!saved&&<p role="status">浏览器未能写入，本次记录只保留到关闭页面。</p>}
         <footer>
           {(page==='pause'||page==='intro')&&<button onClick={quit}>返回菜单</button>}
+          {page==='end'&&<button onClick={onward}>去旧站台</button>}
           {page==='pause'&&<button onClick={()=>turn('reset')}>重置本章进度</button>}
           {page==='reset'&&<button onClick={()=>turn('pause')}>取消</button>}
           {options?options.map((opt,i)=><button key={opt} data-selected={choice===i}

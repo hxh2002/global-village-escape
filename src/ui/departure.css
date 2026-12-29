@@ -130,6 +130,9 @@
   .term-body {padding-top:0;gap:12vh}
 }
 .ns-front button:focus-visible {outline-offset:-3px}
+.ns-front .term-return {display:flex;padding:0;align-items:center}
+.ns-front .term-return button {flex:1;font:700 clamp(13px,1.13vw,17px) var(--serif);min-height:44px;padding:0 9px;white-space:nowrap}
+.ns-front .term-return button+button {border-left:var(--hair)}
 @media(prefers-reduced-motion:reduce) {
   .ns-front *,.ns-art * {animation:none!important;transition:none!important}
 }

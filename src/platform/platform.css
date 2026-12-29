@@ -1,0 +1,73 @@
+.pumphouse {
+  position:absolute;inset:0;display:grid;grid-template-columns:58% 42%;grid-template-rows:100%;
+  font:550 16px/1.62 var(--serif);color:#ffeecf;isolation:isolate;
+  --pad:max(3vw,env(safe-area-inset-left),env(safe-area-inset-right));
+  --rim:max(2vh,env(safe-area-inset-top));
+  background:linear-gradient(90deg,#02101b42,transparent 24%,transparent 48%,#020815cb 70%),
+    radial-gradient(ellipse farthest-side at 32% 48%,transparent 46%,#030c1866 82%,#010914bf)
+}
+.pumphouse header {display:flex;position:absolute;top:var(--rim);left:var(--pad);right:var(--pad);
+  align-items:center;justify-content:space-between;letter-spacing:.085em;z-index:2}
+.pumphouse header b {background:#051426e3;border-left:3px solid #eeb55e;padding:6px 14px}
+.pumphouse button {
+  background:#071f31ee;border:1px solid #ce975f;cursor:pointer;min-height:44px;color:inherit;
+  font:700 15px/1.48 var(--serif);padding:6px 15px;touch-action:manipulation
+}
+.pumphouse button:enabled:hover,.pumphouse button.lit {background:#ffda91;color:#462617}
+.pumphouse button:focus-visible {outline:2px solid #ffe6af;outline-offset:3px}
+.brass-desk {width:100%;display:grid;place-items:center}
+.machine {position:relative;display:grid;width:min(45vw,66vh);aspect-ratio:1;grid-auto-rows:1fr}
+.machine .rotor {min-width:0;min-height:0;padding:0;background:transparent;border:0;border-radius:8%}
+.machine .rotor:enabled:hover,.machine .rotor[data-tip=true] {box-shadow:inset 0 0 0 2px #ffb467,inset 0 0 24px #ffcc783f;background:transparent}
+.machine .rotor:focus-visible {outline-offset:-3px}
+.machine .rotor:disabled {cursor:default}
+.machine b {
+  position:absolute;right:103%;transform:translateY(-50%);z-index:1;background:#113741f7;
+  writing-mode:vertical-rl;letter-spacing:.18em;padding:7px 2px 4px;color:#96ffed;
+  border:1px solid currentColor;font:bold clamp(12px,1.3vw,19px)/1.65 var(--serif);pointer-events:none
+}
+.machine b.out {left:103%;right:auto;color:#ffd18b;background:#3b2118}
+.machine b.out[data-on=true] {color:#94ffbe;background:#073934}
+.pumphouse article {
+  align-self:center;justify-self:start;width:calc(100% - var(--pad));max-width:550px;max-height:74vh;
+  padding:clamp(15px,2.6vw,48px);background:linear-gradient(118deg,#0a1929f7,#15303af7);font-size:clamp(16px,1.35vw,22px);
+  border-block:1px solid #dba756;box-shadow:inset 4px 0 #ad5331,0 14px 70px #020814cc
+}
+.pumphouse[data-home=true] {background:radial-gradient(ellipse at 34% 20%,#bc674f88,transparent 66%),linear-gradient(110deg,#311615ed,#0b1523f5)}
+.pumphouse[data-home=true] .machine {position:absolute;visibility:hidden}
+.pumphouse figure {width:min(45vw,89vh);transform:rotate(-4deg);margin:0;background:#eed7ad;box-shadow:0 23px 55px #0e070dbb;padding:12px}
+.pumphouse figure img {display:block;width:100%;max-height:54vh;object-fit:cover}
+.pumphouse figcaption {padding:14px 0 5px;text-align:center;color:#592e1a;font:700 clamp(14px,1.28vw,20px) var(--serif)}
+.pumphouse[data-home=true] article {background:#24191ae6;border:1px solid #cda26b}
+.pumphouse h1 {font:800 clamp(24px,2.5vw,42px)/1.43 var(--serif);margin:9px 0}
+.pumphouse small {letter-spacing:.075em;font:700 13px/1.6 var(--sans);color:#fed497;display:block}
+.pumphouse article button {margin:14px 10px 3px 0}
+.pumphouse article .option {width:100%;margin:6px 0;text-align:left}
+.pumphouse p {margin:8px 0 12px;white-space:pre-line}
+.pumphouse p[role] {color:#ffcb7c;font-weight:700;margin-bottom:0}
+.pumphouse .charge {height:4px;background:#000b16;overflow:hidden;margin:16px 0 11px}
+.pumphouse .charge i {background:#60ffda;display:block;height:100%}
+@media(max-aspect-ratio:1/1){
+  .pumphouse {grid-template-columns:100%;grid-template-rows:min(64vh,calc(90vw + 70px)) 1fr;
+    background:linear-gradient(#030f20b5,transparent 18%,transparent 48%,#01111ad9 68%)}
+  .brass-desk {padding-top:calc(44px + var(--rim))}
+  .machine {width:min(78vw,calc(51vh - 45px))}
+  .pumphouse figure {width:min(80vw,58vh);padding:8px}
+  .pumphouse figure img {max-height:34vh}
+  .pumphouse figcaption {padding:9px 0 3px}
+  .pumphouse article {align-self:start;justify-self:center;width:calc(100% - var(--pad) * 2);
+    max-width:660px;max-height:calc(100% - max(10px,env(safe-area-inset-bottom)));padding:14px 18px;font-size:16px}
+  .pumphouse h1 {font-size:21px;margin:3px 0}
+  .pumphouse article button {margin:8px 8px 2px 0;padding:6px 11px}
+  .pumphouse p {margin:4px 0;line-height:1.55}
+  .pumphouse .charge {margin:9px 0}
+}
+@media(max-height:525px) and (min-aspect-ratio:1/1) {
+  .pumphouse {font-size:13px}
+  .machine {width:66vh}
+  .pumphouse article {max-height:calc(100vh - 80px);margin-top:43px;padding:11px 15px;font-size:14px}
+  .pumphouse article button {font-size:14px;margin:6px 7px 3px 0;padding-inline:9px}
+  .pumphouse h1 {font-size:19px;margin:2px 0}
+  .pumphouse p {margin:3px 0;line-height:1.4}
+  .pumphouse small {font-size:11px}
+}

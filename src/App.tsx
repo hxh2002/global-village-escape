@@ -35,7 +35,8 @@ import { PerfOverlay } from './ui/PerfOverlay';
 import { injectGlobalUIStyles } from './ui/theme';
 
 const South=lazy(()=>import('./south/South'));
-type Screen = 'menu' | 'briefing' | 'game' | 'result' | 'south';
+const Platform=lazy(()=>import('./platform/Platform'));
+type Screen = 'menu' | 'briefing' | 'game' | 'result' | 'south' | 'platform';
 
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, interact: false, skill1: false, skill2: false };
 
@@ -199,7 +200,7 @@ export default function App() {
           // can move a witness, advance the station clock or reveal a clue.
           view.frame(dt,g.getState(),[],elapsed);
         }
-        if(screenRef.current==='south'){
+        if(screenRef.current==='south'||screenRef.current==='platform'){
           consumeInput();input.pauseQueued=false;
           southFrame.current?.(now);
           return;
@@ -386,6 +387,14 @@ export default function App() {
       screenRef.current='south';
     });
   };
+  const goPlatform=()=>{
+    if(readJournal().cleared<2)return;
+    click();
+    enterWorld(()=>{
+      resetInput();setHud(null);setScreen('platform');
+      screenRef.current='platform';
+    });
+  };
   const finishFilm=()=>{
     click();input.pauseQueued=false;input.mx=input.mz=0;input.sprint=false;consumeInput();
     setFilm(null);
@@ -408,9 +417,12 @@ export default function App() {
         click();setMeeting(false);enterWorld(()=>startMatch('civilian',actor,true,first));
       }}/>}
       {screen==='south'&&glRenderer&&<Suspense fallback={<LoadingScreen/>}>
-        <South frame={southFrame} renderer={glRenderer} audio={audioRef.current} quit={toMenu}/>
+        <South frame={southFrame} renderer={glRenderer} audio={audioRef.current} quit={toMenu} onward={goPlatform}/>
       </Suspense>}
-      {!film && !meeting && screen === 'menu' && <MainMenu onSouth={goSouth} onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen==='platform'&&glRenderer&&<Suspense fallback={<LoadingScreen/>}>
+        <Platform frame={southFrame} renderer={glRenderer} audio={audioRef.current} quit={toMenu}/>
+      </Suspense>}
+      {!film && !meeting && screen === 'menu' && <MainMenu onPlatform={goPlatform} onSouth={goSouth} onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {!film && screen==='game' && !!page && hud?.inquiry && <ChapterPage key={page} state={hud} page={page} resume={choice=>{
         click();consumeInput();

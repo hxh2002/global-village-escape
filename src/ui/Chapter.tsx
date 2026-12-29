@@ -7,6 +7,7 @@ import { nightClock, replyAddress } from '../core/CaseNotes';
 import { Mark } from './Marks';
 import { Overlay } from './Overlay';
 import { replies } from '../south/Records';
+import { returns } from '../platform/Letters';
 import { C, FONT, smallLabel, stamp } from './theme';
 
 // 用每份原件的票孔、签章和手写改动表现线索，保留文字抄录供小屏阅读。
@@ -123,6 +124,10 @@ export function Casebook(){
     {j.cleared>=1&&<><h3>南岸　·　沿河路七号</h3>
       {!j.replies&&<p>刘老师在七号门等消息。回到主菜单，跟玛拉去查当晚的值班簿。</p>}
       {replies.map((item,i)=>(j.replies??0)&(1<<i)?<p key={i}><b>{item.title}</b>　{item.line}</p>:null)}
+    </>}
+    {j.cleared>=2&&<><h3>旧站台　·　周一</h3>
+      {!j.returns&&<p>刘师傅还在泵房。去旧站台，接他回来。</p>}
+      {returns.map((item,i)=>(j.returns??0)&(1<<i)?<p key={i}><b>{item.title}</b>　{item.text}</p>:null)}
     </>}
   </article>
 }
