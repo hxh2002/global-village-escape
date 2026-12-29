@@ -1,3 +1,4 @@
+import {schoolHead,grille} from '../../engine/model/heads'
 import {dress,type FootPair} from './animation'
 import {Joint} from '../../engine/model'
 import {glow} from '../../engine/model'
@@ -15,10 +16,6 @@ const uniforms=[
 ]
 const black=0x0d152a,paper=0xffe5b0,brass=0xf2b452,iron=0x59657a,red=0xd5483e
 const sides=[-1,1]
-function grille(p:Joint,x:number,y:number,z:number,metal:number){
-  p.box(x,y,z,11,6,3,black)
-  for(let i=-2;i<=2;i++)p.box(x+2*i,y,z+1.6,1.12,4.5,1.34,metal)
-}
 function lamp(p:Joint,z:number,col:number){
   p.ball(0,0,z,5.7,5.73,4.4,black).ball(0,0,z+2.5,5.3,5.3,3.3,brass)
     .ball(0,0,z+4.5,4.2,4.2,2.7,col).ball(-1,1,z+6.3,2.45,2.3,1.6,0xfff3d7+glow)
@@ -41,14 +38,8 @@ export function guardian(root:Joint,id:number,frame:number,pose:Pose,rig:Paramet
   body.box(0,6,6,5,8,2.22,black).box(0,7,7,2,3,1.33,lit)
   if(id===0){
     // The school unit has a smooth mask, peaked uniform cap and hinged shoulder covers.
-    h.ball(0,0,-2,13.66,12,13.5,base).ball(0,0,4,12.4,10.4,10,metal)
-     .box(0,0,12,22,5.12,5,black).box(0,-.13,14.5,17,1.75,1.58,lit)
-    grille(h,0,-6,11,base)
-    h.ball(0,7,0,16.72,4.13,16,base).ball(0,11,0,18.06,5.9,16,coat)
-     .ball(0,8,0,17.4,1.85,16.2,trim).ball(0,5,11,15,1.92,9,black)
-     .ball(0,11.23,15,3.26,3.35,1.8,trim).box(0,11.2,16.6,1.8,4,1.4,paper)
+    schoolHead(h,base,coat,trim,metal,lit)
     for(const d of sides){
-      h.ball(d*12,-1,-1,2.25,4.8,4.7,trim)
       const hinge=body.joint(d*10,14,-7,active?.55:0,0,d*(active?1.03:.28))
       hinge.box(0,-6,0,8,17,4.3,coat).box(0,-6,-2.1,2,12,1.2,lit).box(0,1.5,0,9,2,5,trim)
     }

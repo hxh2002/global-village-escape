@@ -216,13 +216,16 @@ export function coatTails(k:Kit,cut:Cut,o?:Outfit){
     }
     const draw=(mat:Paint,cols:number,sub:number,reverse:boolean,
                 l:number,r:number,lo:number,hi:number,lift:number,keep:boolean)=>{
-      const pull:number[]=[];
+      const pull:number[]=[],pattern:number[]=[];
       const g=surface(cols,sub,(u,v)=>{
-        const p=station(lerp(l,r,u),lerp(hi,lo,v),lift);
+        const q=lerp(l,r,u),t=lerp(hi,lo,v);
+        const p=station(q,t,lift);
+        pattern.push(side*(back?3-q:1+q),t);
         pull.push(p.pull);
         return p;
       },false,(side*direction<0)!==reverse);
       g.setAttribute('drape',new Float32BufferAttribute(pull,1));
+      g.setAttribute('pattern',new Float32BufferAttribute(pattern,2));
       k.shape(mat,g,keep);
     };
     const steps=2*(rows.length-1);
@@ -278,10 +281,14 @@ export function cape(k:Kit,cut:'lin'|'guard'){
       return {point:[side*x*power(sin(a),.88),y,b*z*power(cos(a),.79)] as V,uv:tex(512+screenX*ux+offset,uy)};
     };
     const reverse=b*side<0;
-    k.shape(print(cut,back,lin?0x21284b:0x1e1d37),surface(16,12,at,false,reverse),true);
-    k.shape(lin?hide:seal,surface(16,12,(u,v)=>at(u,v,-.005),false,!reverse));
+    function mantle(p:Paint,g:BufferGeometry,keep=false){
+      g.userData.mantle=side;
+      k.shape(p,g,keep);
+    }
+    mantle(print(cut,back,lin?0x21284b:0x1e1d37),surface(16,12,at,false,reverse),true);
+    mantle(lin?hide:seal,surface(16,12,(u,v)=>at(u,v,-.005),false,!reverse));
     for(const line of [0,.051]){
-      k.shape(line?gold:bronze,surface(16,1,(u,v)=>at(u,line+v*(line?.009:.017),.002),false,reverse));
+      mantle(line?gold:bronze,surface(16,1,(u,v)=>at(u,line+v*(line?.009:.017),.002),false,reverse));
     }
   }
 }
@@ -455,7 +462,7 @@ export function breeches(thigh:Kit,calf:Kit,o:Outfit,side:number){
   calf.orb(tone(o.pants),0,-.003,0,.079,.072,.086,0,true);
 }
 
-export function fittings(k:Kit,cut:Cut){
+export function fittings(k:Kit,cut:Cut,six=false){
   if(cut==='lin'){
     cape(k,'lin');
     // Pleats rise towards the back and cross over the open neckline.
@@ -472,9 +479,11 @@ export function fittings(k:Kit,cut:Cut){
     k.ring(gold,.144,.483,.169,.028,.003);
   }
   if(cut==='mara'){
-    loft(k,hide,[[.097,.169,.133],[.114,.171,.14],[.142,.165,.131]],.89,32);
-    k.box(bronze,.067,.049,.015,0,.118,.145);
-    k.box(hide,.048,.034,.018,0,.118,.15);
+    if(!six){
+      loft(k,hide,[[.097,.169,.133],[.114,.171,.14],[.142,.165,.131]],.89,32);
+      k.box(bronze,.067,.049,.015,0,.118,.145);
+      k.box(hide,.048,.034,.018,0,.118,.15);
+    }
     for(const s of [-1,1]){
       sweep(k,bronze,[[s*.004,.542,.138,.011],[s*.053,.545,.141,.034],
         [s*.079,.569,.123,.028],[s*.095,.565,.109,.0002]],.45,[0,0,1],true);
@@ -489,7 +498,8 @@ export function fittings(k:Kit,cut:Cut){
   }
   if(cut==='chen'){
     // A real pendant casts its own shadow across the leather.
-    const y=.307,z=.13;
+    const y=.307,z=six?.181:.13;
+    if(six)k.line(bronze,.005,[-.09,.55,.098],[-.064,.464,.154],[0,.389,z],[.07,.458,.164],[.088,.55,.098]);
     k.orb(antique,0,y,z,.068,.072,.017,0,true);
     k.ring(gold,0,y,z+.016,.058,.006);
     k.orb(tone(0xffe2ad),0,y,z+.015,.056,.055,.009,0,true);

@@ -1,0 +1,272 @@
+{
+  "base": {
+    "actor": "elias",
+    "setup": "1054bada49deb8fb4d0afb0651752f0e338e0f4c04c9f4ebc9ce9772d5d0fb69",
+    "note": "Locked 320 px per unit, padded film gate to include the old cap and arms",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 112837,
+        "vs_art": {
+          "iou": 0.63464,
+          "mean_px": 15.25,
+          "p95_px": 39.563
+        },
+        "head_iou": 0.80189,
+        "possible_void_px": 133
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 105762
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 57078
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 112867,
+        "vs_art": {
+          "iou": 0.6447,
+          "mean_px": 14.797,
+          "p95_px": 38.15
+        },
+        "head_iou": 0.80148,
+        "possible_void_px": 95
+      }
+    },
+    "art_mirror_iou": 0.89301
+  },
+  "1": {
+    "actor": "elias",
+    "setup": "1054bada49deb8fb4d0afb0651752f0e338e0f4c04c9f4ebc9ce9772d5d0fb69",
+    "note": "MeshPen shapes, solid color blocks with three lighting bands, stock bindings",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.98211,
+          "mean_px": 0.498,
+          "p95_px": 5.0
+        },
+        "pixels": 114685,
+        "vs_art": {
+          "iou": 0.64573,
+          "mean_px": 14.823,
+          "p95_px": 39.537
+        },
+        "head_iou": 0.9521,
+        "possible_void_px": 147
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.97287,
+          "mean_px": 0.866,
+          "p95_px": 8.0
+        },
+        "pixels": 108221
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.94084,
+          "mean_px": 2.069,
+          "p95_px": 11.2
+        },
+        "pixels": 57711
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.98234,
+          "mean_px": 0.496,
+          "p95_px": 5.0
+        },
+        "pixels": 114741,
+        "vs_art": {
+          "iou": 0.6561,
+          "mean_px": 14.348,
+          "p95_px": 37.969
+        },
+        "head_iou": 0.95134,
+        "possible_void_px": 92
+      }
+    },
+    "art_mirror_iou": 0.89301
+  },
+  "2": {
+    "actor": "elias",
+    "setup": "1054bada49deb8fb4d0afb0651752f0e338e0f4c04c9f4ebc9ce9772d5d0fb69",
+    "note": "Bilateral cloth strips, knee and elbow folds, mobile cape, printed dye, belt and face detailing",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.99173,
+          "mean_px": 0.163,
+          "p95_px": 1.0
+        },
+        "pixels": 114541,
+        "vs_art": {
+          "iou": 0.64568,
+          "mean_px": 14.826,
+          "p95_px": 39.378
+        },
+        "head_iou": 0.9521,
+        "possible_void_px": 125
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.99082,
+          "mean_px": 0.225,
+          "p95_px": 2.0
+        },
+        "pixels": 108169
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.9729,
+          "mean_px": 1.042,
+          "p95_px": 7.991
+        },
+        "pixels": 59284
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.99198,
+          "mean_px": 0.159,
+          "p95_px": 1.0
+        },
+        "pixels": 114568,
+        "vs_art": {
+          "iou": 0.65604,
+          "mean_px": 14.344,
+          "p95_px": 37.976
+        },
+        "head_iou": 0.95134,
+        "possible_void_px": 92
+      }
+    },
+    "art_mirror_iou": 0.89301
+  },
+  "final": {
+    "actor": "elias",
+    "setup": "1054bada49deb8fb4d0afb0651752f0e338e0f4c04c9f4ebc9ce9772d5d0fb69",
+    "note": "Lighter wire rims, separated eyebrows and lips, one hip belt, lined waist, refined fabric values and reserved angles",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.99969,
+          "mean_px": 0.006,
+          "p95_px": 0.0
+        },
+        "pixels": 114577,
+        "vs_art": {
+          "iou": 0.64595,
+          "mean_px": 14.816,
+          "p95_px": 39.378
+        },
+        "head_iou": 0.9521,
+        "possible_void_px": 128
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.9995,
+          "mean_px": 0.013,
+          "p95_px": 0.0
+        },
+        "pixels": 108223
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.99721,
+          "mean_px": 0.059,
+          "p95_px": 0.0
+        },
+        "pixels": 59388
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.99969,
+          "mean_px": 0.006,
+          "p95_px": 0.0
+        },
+        "pixels": 114604,
+        "vs_art": {
+          "iou": 0.65632,
+          "mean_px": 14.338,
+          "p95_px": 37.982
+        },
+        "head_iou": 0.95134,
+        "possible_void_px": 95
+      },
+      "low": {
+        "vs_previous": {
+          "iou": 0.96099,
+          "mean_px": 1.183,
+          "p95_px": 10.591
+        },
+        "pixels": 113270
+      },
+      "rear": {
+        "vs_previous": {
+          "iou": 0.95856,
+          "mean_px": 1.257,
+          "p95_px": 11.0
+        },
+        "pixels": 108435
+      },
+      "high": {
+        "vs_previous": {
+          "iou": 0.96058,
+          "mean_px": 1.453,
+          "p95_px": 11.197
+        },
+        "pixels": 75749
+      }
+    },
+    "art_mirror_iou": 0.89301
+  },
+  "small": {
+    "front": {
+      "84": {
+        "before": 0.63996,
+        "after": 0.64609
+      },
+      "132": {
+        "before": 0.63446,
+        "after": 0.64467
+      },
+      "188": {
+        "before": 0.6368,
+        "after": 0.64808
+      }
+    },
+    "back": {
+      "84": {
+        "before": 0.64934,
+        "after": 0.65674
+      },
+      "132": {
+        "before": 0.64277,
+        "after": 0.65271
+      },
+      "188": {
+        "before": 0.64546,
+        "after": 0.65667
+      }
+    }
+  }
+}

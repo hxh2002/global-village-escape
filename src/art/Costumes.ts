@@ -5,6 +5,13 @@ export const costumes=[
   {name:'初雪巡夜',description:'借来的羊毛大衣，袖口还缝着上一个人的名字。',top:0xeedebe,topDark:0x405a70,pants:0x313854,accent:0x5fe2dd}
 ] as const;
 const key='eev.outfits.v1';
+const edition='eev.six.v1';
+let illustrated=(()=>{try{return localStorage.getItem(edition)!=='off'}catch{return true}})();
+export const sixHeads=()=>illustrated;
+export function setSixHeads(on:boolean){
+  illustrated=on;
+  try{localStorage.setItem(edition,on?'on':'off')}catch{/* Current session only. */}
+}
 const valid=(i:number)=>Number.isInteger(i)&&i>=0&&i<costumes.length?i:0;
 const worn=(()=>{
   try{

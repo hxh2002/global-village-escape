@@ -1,6 +1,6 @@
 """Run against a static build. Capture the real canvas without save or game hooks."""
 from pathlib import Path
-import shutil, sys
+import os, shutil, sys
 from playwright.sync_api import sync_playwright
 
 url, folder = sys.argv[1:3]
@@ -9,7 +9,7 @@ out.mkdir(exist_ok=True, parents=True)
 errors = []
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
-        executable_path=shutil.which('chromium') or shutil.which('google-chrome'),
+        executable_path=os.getenv('CHROME') or shutil.which('chromium') or shutil.which('google-chrome'),
         args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     for width, height in [(1280, 720), (390, 844)]:
         phone = width < 500
@@ -36,12 +36,28 @@ with sync_playwright() as pw:
         page.goto(url)
         action('衣装')
         page.get_by_label('拖动旋转角色', exact=False).wait_for()
+        edition = page.get_by_role('button', name='六头身', exact=True)
+        assert edition.get_attribute('aria-pressed') == 'true'
+        assert page.locator('.tailor-cast .ns-illustrated').count() == 4
+        page.wait_for_timeout(750)
+        page.screenshot(path=str(out / f'{width}-tailor.png'))
+        action('六头身')
+        assert edition.get_attribute('aria-pressed') == 'false'
+        assert page.locator('.tailor-cast .ns-illustrated').count() == 0
+        action('返回')
+        page.reload()
+        action('衣装')
+        assert edition.get_attribute('aria-pressed') == 'false'
+        action('六头身')
         action('近景')
+        page.wait_for_timeout(600)
+        page.screenshot(path=str(out / f'{width}-close.png'))
         action('雨季来信')
         action('试跑')
         action('穿上这套衣装')
         action('返回')
         action('衣装')
+        assert edition.get_attribute('aria-pressed') == 'true'
         assert page.get_by_role('button', name='雨季来信').get_attribute('aria-pressed') == 'true'
         action('返回')
         action('开始故事')

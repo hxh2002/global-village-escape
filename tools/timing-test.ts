@@ -5,6 +5,7 @@ import './story-test';
 import './cutaway-test';
 import './station-test';
 import './atelier-test';
+import './six-test';
 import './art-upgrade-test';
 import './cinema-test';
 import './playtest-test';

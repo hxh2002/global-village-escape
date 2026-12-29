@@ -1,3 +1,5 @@
+import {sixHeads} from '../art/Costumes';
+
 // Etched signs used on the ticket, the film controls and the action strip.
 const marks={
   dash:'M6 12l3-5 6 1 3 4h4M4 22l6-6 3-4-3-4m1 7 5 2-1 5M14 4a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM1 9h4M0 14h4',
@@ -44,7 +46,7 @@ export function Crest(){
 }
 
 export function Portrait({index}:{index:number}){
-  return <span aria-hidden="true" className="ns-face" style={{
+  return <span aria-hidden="true" className={sixHeads()?'ns-face ns-illustrated':'ns-face'} style={{
     backgroundPosition:(index%2?'100%':'0%')+' '+(index>=2?'100%':'0%')
   }}/>
 }

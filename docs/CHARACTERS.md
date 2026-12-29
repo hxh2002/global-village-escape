@@ -1,5 +1,40 @@
 # 《夜班车》人物美术与动作
 
+## 7.0　六头身造型
+
+[桌面近景](atelier/six/close.webp) · [竖屏试穿](atelier/six/wardrobe.webp) · [跑步和互动动作](atelier/six/motion.webp)
+
+![五人正面、斜侧、侧面与背面实渲](atelier/six/lineup.webp)
+
+剧情版与像素版共用 [五官、发型、头饰和校长面罩的三维绘制代码](../src/engine/model/heads.ts)。像素版仍填充格点，剧情版把球体、方块和连杆直接合并到蒙皮网格。以站立地面到颅顶为六个下颌至颅顶的高度，帽檐、耳机和发束另计。衣装、过场和对局共用造型选择，关闭「六头身」可还原 6.0 的头部和服装渲染。设置保存在 `eev.six.v1`，换装和章节存档沿用原键。
+
+### 试穿记录
+
+| 角色 | 重点 | 正面头部 IoU | 正面全身 IoU | 背面全身 IoU |
+| --- | --- | ---: | ---: | ---: |
+| [林秋](atelier/six/lin/report.json) | 细镜框、抬肩、长衣摆 | 68.8 → 94.0% | 82.6 → 85.2% | 81.7 → 84.0% |
+| [玛拉](atelier/six/mara/report.json) | 耳麦、接听、短外套腰带 | 61.5 → 96.6% | 81.0 → 86.1% | 79.7 → 84.7% |
+| [陈守时](atelier/six/chen/report.json) | 表链、围裙、弯腰 | 81.9 → 96.1% | 65.9 → 66.9% | 65.5 → 66.4% |
+| [伊莱亚斯](atelier/six/elias/report.json) | 医药箱与救援姿势 | 80.2 → 95.2% | 63.5 → 64.6% | 64.5 → 65.6% |
+| [校长](atelier/six/guard/report.json) | 警戒面罩、肩盖、长制服 | 59.9 → 94.4% | 68.7 → 72.0% | 67.4 → 70.6% |
+
+数值由旧版和新版分别与同一张目标图比较。目标的下颌以上来自像素引擎按六头身投影的格点，下方沿用原正背设定图。头部数据反映两个渲染器对同一套设计的还原程度。陈守时和伊莱亚斯的肩宽、站姿与旧设定仍有差距。轮廓分数无法判断表情或布料内部穿插。
+
+[动作对照](atelier/six/motion.webp) 每行依次展示奔跑、翻越、救援、工作。玛拉最后一张为接听，校长中间两张为挥击与拾取。[披肩与布料](../src/art/Drape.ts) 在脚部 IK 后更新。肩盖跟随抬臂，肘膝补间骨分担折角。两片 7 × 4 控制网格以 60 Hz 求解，固定腰线，每步四轮长度约束与同侧腿部胶囊碰撞。里衬、外层、滚边共享控制点。围巾和挎包仍用受限弹簧，未做全身自碰撞。极端姿势下，布片之间及其与道具之间仍可能局部重叠。
+
+### 复核
+
+在仓库根目录运行 `npm test` 检查绑定比例、四权重归一、固定腰线、停步回落、16 套衣装和校长制服。使用 Python、OpenCV、NumPy、Playwright 和 Chromium 复查下列画面。旧版和候选版共用同一正交相机、320 像素每世界单位、768 × 1024 画布和固定灯位。四个常规方向外另留低机位、斜后方、俯视三组角度和光照，只在终验时查看。
+
+```sh
+python tools/atelier/fit.py lin .sim/six-lin-base --six --note "classic"
+python tools/atelier/fit.py lin .sim/six-lin-final --six --baseline .sim/six-lin-base --final --note "six"
+```
+
+输出目录必须尚未创建。替换角色名即可复测其他人。开发迭代时在基线和终验间另存 `1` 和 `2` 两轮，用 `--previous` 指向上一轮。每人目录下保留各轮四视图、差异热图、局部放大、动作和终验图。原始图、掩码和逐行宽度在本机 `.sim/six-*`。备齐各轮后运行 `python tools/atelier/six-archive.py` 复查指标并导出压缩图与衣装头像。AMAX 与本机对 84、132、188 像素高的 30 组正背剪影复算一致。
+
+[林秋抬手](atelier/six/lin/2-motion.webp) · [玛拉腰带](atelier/six/mara/final-motion.webp) · [陈守时细节](atelier/six/chen/final-details.webp) · [伊莱亚斯四视图](atelier/six/elias/final-review.webp) · [校长留出视角](atelier/six/guard/reserve.webp)
+
 ## 小尺寸复查
 
 用 [small-mask.py](../tools/atelier/small-mask.py)读取固定相机导出的二值掩码。以基线人物高 84、132、188 像素等比缩小整幅画面，各版本共享采样网格。OpenCV 区域重采样后按覆盖一半判定。AMAX 工作站只在内存中读取掩码，CPU 计算的十二组结果和本地完全一致。这里测的是小尺寸下的外形保留，五官、材质和动作仍需看实机。

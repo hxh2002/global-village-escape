@@ -56,15 +56,17 @@ export function longCoat(kit:Kit,o:Outfit|null,style:number){
   };
   const panel=(mat:Paint,lo:number,hi:number,a:number,b:number,inset:number,flip=false,keep=false)=>{
     const cols=hi-lo>.5?48:3,rows=b-a>.2?12:1;
-    const pull:number[]=[];
+    const pull:number[]=[],pattern:number[]=[];
     const g=surface(cols,rows,(s,v)=>{
       const u=lo+s*(hi-lo), t=b-v*(b-a);
+      pattern.push(u<=.5?1+4*u:4*u-5,t);
       const w=smooth(Math.abs(u-.5),.12,.425);
       pull.push(smooth(t,0,.45)*(.07+.89*w));
       const value=.94+.116*cos(12*tau*u+t*.83)+.054*sin(18*tau*u+t*.39)-.092*t;
       return {point:point(u,t,inset),tint:[value,value,value]};
     },false,flip);
     g.setAttribute('drape',new T.Float32BufferAttribute(pull,1));
+    g.setAttribute('pattern',new T.Float32BufferAttribute(pattern,2));
     kit.shape(mat,g,keep);
   };
   panel(top,0,1,0,1,0,false,true);

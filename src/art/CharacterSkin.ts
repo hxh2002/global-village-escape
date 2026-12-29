@@ -1,9 +1,10 @@
 /**
- * 大部分饰物使用刚性绑定。外套下摆逐渐分配给左右腿和衣摆枢轴。
+ * 饰物使用刚性绑定。六头身外套在布片控制点间插值，旧造型仍用腿与衣摆枢轴。
  * 大轮廓的索引排在前面，远景只缩短 drawRange，两个 LOD 共用骨架和缓存。
  */
 import * as THREE from 'three';
 import { matInstance } from './Mat';
+import type { Tailoring } from './Drape';
 
 export type Cut = 'lin'|'mara'|'chen'|'elias'|'guard';
 export interface Paint {
@@ -271,6 +272,54 @@ function outfitMaterial(cut?:Cut) {
   return m;
 }
 
+// Three bands of pigment, a cool shadow, warm key and narrow edge light.
+// The live light field still contributes to the value and to specular glints.
+function inkMaterial(cut?:Cut){
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.79})
+  const {front,back}=wardrobe(cut)
+  m.userData.gaze=new THREE.Vector2()
+  m.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{garmentFront:front,garmentBack:back,frontReady:front.ready,backReady:back.ready})
+    const vary='varying vec3 vFabric,vPaint; varying float vRound;\n'
+    shader.vertexShader=vary+'attribute vec3 fabric,paintInk; attribute float rounding;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvFabric=fabric; vPaint=paintInk; vRound=rounding;')
+    shader.fragmentShader=vary+'uniform sampler2D garmentFront,garmentBack; uniform float frontReady,backReady;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 base=diffuseColor.rgb;
+      float glow=vFabric.z;
+      if(vPaint.z>6.5){
+        // Printed folds and embroidery are registered on the old body cut.
+        // Keep the saddle leather and gold while dyeing large areas anew.
+        bool front=vPaint.z<7.5;
+        vec4 dye=front?texture2D(garmentFront,vPaint.xy):texture2D(garmentBack,vPaint.xy);
+        if(vRound>1.){
+          vec4 peer=front?texture2D(garmentBack,vFabric.xz):texture2D(garmentFront,vFabric.xz);
+          dye=mix(dye,peer,(vRound-1.)*frontReady*backReady);
+        }
+        float value=dot(dye.rgb,vec3(.22,.67,.11));
+        float braid=smoothstep(.025,.13,dye.r-dye.b);
+        // Pull ochre midtones towards the uniform. Preserve narrow metallic highlights.
+        float thread=braid*(.29+.71*smoothstep(.095,.23,value));
+        vec3 printColor=mix(base*(.61+.73*smoothstep(.009,.21,value)),dye.rgb*1.38,.15+.76*thread);
+        base=mix(base,printColor,smoothstep(.36,.9,dye.a)*(front?frontReady:backReady));
+        glow=0.;
+      }
+      float key=dot(normal,normalize(vec3(-.52,.76,.49)));
+      float facing=abs(dot(normal,normalize(vViewPosition)));
+      float edge=1.-smoothstep(.03,.27,facing);
+      float paper=smoothstep(-.14,-.05,key);
+      float glint=smoothstep(.61,.69,key);
+      vec3 tint=mix(vec3(.37,.35,.55),vec3(.79,.73,.78),paper);
+      tint+=glint*vec3(.28,.26,.19);
+      vec3 ink=base*tint;
+      ink=mix(ink,vec3(.011,.008,.042),.72*edge);
+      ink+=vec3(.11,.19,.21)*smoothstep(.14,.49,normal.y)*edge;
+      outgoingLight=ink*.88+min(outgoingLight,vec3(1.3))*.14+
+        totalEmissiveRadiance*.86+base*glow;
+      #include <opaque_fragment>`)
+  }
+  return m
+}
+
 export class CharacterSkin {
   private readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly farCount: number;
@@ -278,7 +327,7 @@ export class CharacterSkin {
   readonly height: number;
   private distant = false;
 
-  constructor(root: THREE.Group, parts: Part[], heels?: ReadonlyMap<THREE.Bone,THREE.Bone>) {
+  constructor(root: THREE.Group, parts: Part[], heels?: ReadonlyMap<THREE.Bone,THREE.Bone>,six=false,tailor?:Tailoring) {
     root.updateMatrixWorld(true);
     const bones: THREE.Bone[] = [];
     let height = 0;
@@ -300,6 +349,9 @@ export class CharacterSkin {
       if(p.form){
         const {position:points,color:paint,uv,follow,pigment,drape,gaze,join}=p.form.attributes;
         const secondary=p.follow?boneId(p.follow):-1;
+        const fold=tailor?.folds.get(p.pivot);
+        const mantle=p.form.userData.mantle;
+        const pattern=p.form.attributes.pattern;
         const ids=p.form.index;
         for(let i=0;i<points.count;i++){
           paintInk.push(uv?.getX(i)??0,uv?.getY(i)??0,surface+(pigment?.getX(i)??0));
@@ -310,9 +362,21 @@ export class CharacterSkin {
           tint.setHex(p.paint.color);
           colors.push(tint.r*(paint?.getX(i)??1),tint.g*(paint?.getY(i)??1),tint.b*(paint?.getZ(i)??1));
           fabric.push(join?.getX(i)??p.paint.rough,p.paint.metal??0,join?.getY(i)??p.paint.light??0);
-          if(secondary>=0&&follow){
+          if(tailor&&pattern){
+            tailor.cloth.bind(pattern.getX(i),pattern.getY(i),boneId,joints,weights);
+          }else if(tailor&&p.pivot===tailor.torso&&p.paint.cut&&points.getY(i)<.255){
+            const q=THREE.MathUtils.smoothstep(points.getY(i),.121,.255);
+            joints.push(bone,boneId(tailor.hips),0,0);weights.push(q,1-q,0,0);
+          }else if(tailor&&mantle){
+            const q=THREE.MathUtils.smoothstep(Math.abs(points.getX(i)),.105,.365);
+            joints.push(bone,boneId(tailor.shoulders[mantle<0?0:1]),0,0);
+            weights.push(1-q,q,0,0);
+          }else if(secondary>=0&&follow){
             const q=follow.getX(i);
             joints.push(bone,secondary,0,0);weights.push(1-q,q,0,0);
+          }else if(fold&&Math.abs(points.getY(i)-fold.y)<fold.band){
+            const q=THREE.MathUtils.smoothstep(Math.abs(points.getY(i)-fold.y),.009,fold.band);
+            joints.push(boneId(fold.middle),bone,0,0);weights.push(1-q,q,0,0);
           }else if(ankle){
             // Blend through the boot leather. The heel and sole stay rigid.
             const q=1-THREE.MathUtils.smoothstep(points.getY(i)-ankle.position.y,-.031,.071);
@@ -395,7 +459,8 @@ export class CharacterSkin {
     geo.setIndex(proxy.concat(silhouette,detail));
     geo.setDrawRange(this.nearStart,Infinity);
     geo.computeVertexNormals();
-    this.mesh = new THREE.SkinnedMesh(geo, outfitMaterial(parts.find(p=>p.paint.cut)?.paint.cut));
+    const cut=parts.find(p=>p.paint.cut)?.paint.cut;
+    this.mesh = new THREE.SkinnedMesh(geo, six?inkMaterial(cut):outfitMaterial(cut));
     root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(bones));
     this.mesh.castShadow = this.mesh.receiveShadow = true;

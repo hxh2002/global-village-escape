@@ -112,11 +112,11 @@ for(let actor=0;actor<4;actor++){
       assert.ok(joints.array.every(i=>i<mesh.skeleton.bones.length));
       let mixed=false;
       for(let i=0;i<weights.count;i++){
-        const a=weights.getX(i),b=weights.getY(i),c=weights.getZ(i);
-        assert.ok(a>=0&&b>=0&&c>=0&&Math.abs(a+b+c-1)<1e-5);
-        mixed ||= a>0&&b>0&&c>0;
+        const a=weights.getX(i),b=weights.getY(i),c=weights.getZ(i),d=weights.getW(i);
+        assert.ok(a>=0&&b>=0&&c>=0&&d>=0&&Math.abs(a+b+c+d-1)<1e-5);
+        mixed ||= a>0&&b>0&&c>0&&d>0;
       }
-      assert.ok(mixed,'the hem follows both legs');
+      assert.ok(mixed,'the hem spans a complete cloth cell');
       const start=g.drawRange.start,near=g.index!.count-start;
       triangles.add(near/3);
       rig.update(1/30,4.9,.23,'run','healthy',15);

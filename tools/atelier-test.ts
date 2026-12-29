@@ -13,7 +13,7 @@ for(const [slot,name] of (['lin','mara','chen','elias','guard'] as const).entrie
     assert(size>4096&&size<500_000);
   }
   const kind=slot===4?'custodian':'civilian';
-  const rig=new CharacterRig(kind,slot,0);
+  const rig=new CharacterRig(kind,slot,0,'story',false);
   const {geometry:g,skeleton}=rig.surface;
   const {paintInk,skinWeight,position,rounding,fabric}=g.attributes;
   let front=0,back=0,joined=0,hem=0;
