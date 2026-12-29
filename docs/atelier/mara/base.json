@@ -1,0 +1,52 @@
+{
+  "actor": "mara",
+  "setup": "1b1b5f7ca4e6d9e79a00f6e022121e0fbc547cdaa380d94286ef800544bd9a64",
+  "note": "5.0 South Bank baseline before tailoring",
+  "views": {
+    "front": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 89246,
+      "vs_art": {
+        "iou": 0.68729,
+        "mean_px": 10.228,
+        "p95_px": 28.194
+      },
+      "possible_void_px": 215
+    },
+    "quarter": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 83995
+    },
+    "side": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 49101
+    },
+    "back": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 89259,
+      "vs_art": {
+        "iou": 0.68244,
+        "mean_px": 10.657,
+        "p95_px": 30.56
+      },
+      "possible_void_px": 181
+    }
+  },
+  "art_mirror_iou": 0.88681
+}

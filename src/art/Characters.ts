@@ -142,6 +142,7 @@ export class CharacterRig {
   private elbowL!: THREE.Bone; private elbowR!: THREE.Bone;
   private folder?: THREE.Bone;
   private reading=0;
+  private listening=false;
   private handing=0;
   private toward=0;
   private readonly covers: THREE.Bone[] = [];
@@ -237,14 +238,16 @@ export class CharacterRig {
     const width = story ? isWatch?1.135:isMed?1.055:isTel?.875:.825 : isWatch ? 1.07 : isLib ? .85 : isMed ? .99 : .88;
     if(story)this.torso.scale.set(width,isWatch?.886:isMed?1.093:isTel?.965:1,isWatch?1.28:isMed?1.11:1.02);
     else this.torso.scale.set(width, isWatch ? 0.94 : isMed ? 1.04 : 1, isWatch ? 1.15 : 1.04);
+    if(cut==='mara')this.torso.position.y=.111;
 
     // ── 腿：大腿 / 膝 / 小腿 / 脚踝 / 鞋（鞋头与鞋跟分开）──
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
-      const leg = pivot(this.hips, [side * (cut==='lin'?.117:.101), 0, 0]);
+      const leg = pivot(this.hips, [side * (cut==='lin'?.117:cut==='mara'?.139:.101), 0, 0]);
       const lk = new Kit(leg, this.parts);
       if(cut){
         const knee=pivot(leg,[0,-.44,0]);
         if(cut==='lin')knee.scale.x=.84;
+        if(cut==='mara')knee.scale.set(.684,1,.903);
         const kk=new Kit(knee,this.parts);
         breeches(lk,kk,o,side);
         fieldBoots(kk,o,side);
@@ -271,9 +274,14 @@ export class CharacterRig {
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
       const arm = pivot(this.torso, cut==='lin'?[side*.28,.541,0]:[side*.239,.524,0]);
       if(cut==='lin')arm.scale.set(.85,.946,.92);
+      if(cut==='mara'){
+        arm.position.set(side*.195,.502,0);
+        arm.scale.set(.94,1.072,.97);
+      }
       const ak = new Kit(arm, this.parts);
       if(cut){
         const elbow=pivot(arm,[0,-.31,0]);
+        if(cut==='mara')elbow.scale.set(.87,1.051,.879);
         sleeves(ak,new Kit(elbow,this.parts),side,cut,o);
         return [arm,elbow];
       }
@@ -310,9 +318,9 @@ export class CharacterRig {
     this.head = pivot(this.torso, [0, 0.6, 0.018]);
     this.head.scale.set(1.01 / width, .895, 1.035);
     if(story){
-      const size=isWatch?.824:isMed?.764:cut==='lin'?.717:.79;
+      const size=isWatch?.824:isMed?.764:cut==='lin'?.717:cut==='mara'?.639:.79;
       this.head.scale.set(size/width,(size+.026)/this.torso.scale.y,(size+.033)/this.torso.scale.z);
-      this.head.position.y=isWatch?.637:cut==='lin'?.649:.622;
+      this.head.position.y=isWatch?.637:cut==='lin'?.649:cut==='mara'?.642:.622;
     }
     const hd = new Kit(this.head, this.parts);
     const eyePivot = pivot(this.head, [0, eyeHeight, 0]);
@@ -325,7 +333,7 @@ export class CharacterRig {
       else hairKnot(new Kit(bun.obj,this.parts),o);
     }
 
-    const coat=this.addSway(pivot(this.hips,[0,.085,0]),{k:82,c:9,back:story?.38:.18,gait:.13,idle:.003});
+    const coat=this.addSway(pivot(this.hips,[0,cut==='mara'?.188:.085,0]),{k:82,c:9,back:story?.38:.18,gait:.13,idle:.003});
     if(story&&!isTel&&!isWatch)this.train=coat;
     const hem=new Kit(coat.obj,this.parts,[this.legL,this.legR]);
     if(cut){
@@ -360,7 +368,8 @@ export class CharacterRig {
       bk.box(acc, 0.012, 0.054, 0.02, 0.069, -0.292, 0.125);                // 书签带
       for(const y of [-.29,-.267,-.085,-.066])bk.box(brass,.067,.005,.019,.069,y,-.071);
     } else if (isTel) {
-      const bag = this.addSway(pivot(this.hips, story?[-.196,.071,.092]:[0.215, 0.07, 0.02]), { k: 60, c: 6, back: 0.08, gait: 0.16, idle: 0.015 });
+      const bag = this.addSway(pivot(this.hips,cut==='mara'?[-.17,.205,.113]:story?[-.196,.071,.092]:[0.215, 0.07, 0.02]), { k: 60, c: 6, back: 0.08, gait: 0.16, idle: 0.015 });
+      if(cut==='mara')bag.obj.scale.set(.695,.975,.92);
       if(story)travelBag(new Kit(bag.obj,this.parts),false);
       else new Kit(bag.obj, this.parts)
         .box(topD, 0.15, 0.19, 0.09, 0, -0.15, 0)
@@ -540,6 +549,7 @@ export class CharacterRig {
     this.toward=yaw;
   }
   readSlip(){this.reading=1.45}
+  listen(held:boolean){this.listening=held}
 
   update(dt: number, speed: number, yaw: number, action: Action, state: CivState,
          distance = 0, flashes = true, shake = true, cornerLook = 0,
@@ -732,7 +742,7 @@ export class CharacterRig {
     // 职业动作只占用空闲手臂，设施、救援、受伤等姿势优先。
     let leftYaw = 0;
     if (state === 'healthy' && (action === 'idle' || action === 'walk' || action === 'run')) {
-      const gesture = Math.max(0, Math.sin(t * 0.89 + this.seed)) ** 5;
+      const gesture = this.listening?0:Math.max(0, Math.sin(t * 0.89 + this.seed)) ** 5;
       if (this.trade === 'librarian') {
         p.armLX = -0.32 + p.armLX * 0.2;
         p.elbL = -1.47 - 0.25 * gesture;
@@ -764,7 +774,11 @@ export class CharacterRig {
     }
 
     if(!cust&&(state==='healthy'||state==='injured')){
-      if(action==='send'){
+      if(this.listening&&this.trade==='telegraph'&&action==='idle'){
+        p.armLX=-1.30; p.elbL=-2.46; p.armLZ=.084; leftYaw=.18;
+        p.headRZ=.138;p.headRX=.083+.032*Math.sin(t*4.5);p.torsoRY=.045;
+        p.armRX=-.43;p.elbR=-1.06;
+      }else if(action==='send'){
         const tap=Math.sin(t*24);
         p.armLX=-.68; p.elbL=-1.5; leftYaw=.44;
         p.armRX=-.94; p.elbR=-.77+.16*tap;

@@ -42,6 +42,8 @@ def run(browser, touch):
         page.wait_for_timeout(35)
 
     def capture(tag):
+        if tag in ('gate','call','end'):
+            frames(8)
         prefix = 'phone' if touch else 'desk'
         page.screenshot(path=str(out / f'{prefix}-{tag}.png'))
         print(prefix,tag,page.locator('.south').inner_text()[:40].replace('\n',' '),flush=True)
@@ -131,6 +133,7 @@ def run(browser, touch):
         stop()
         capture('dial')
         choose_second()
+        capture('call')
         if touch:
             choose_second()
         else:

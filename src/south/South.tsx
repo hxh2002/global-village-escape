@@ -67,13 +67,25 @@ export default function South({renderer,audio,quit,frame}:Props){
   }
   useLayoutEffect(()=>{
     const scene=quay(renderer,()=>{if(frame.current)paint(0)})
-    let last=0,acc=0,dirty=true
-    function paint(dt:number){scene.render(run,dt,!!modal.current)}
+    const still=matchMedia('(prefers-reduced-motion: reduce)').matches
+    let last=0,acc=0,dirty=true,previous:Page|null=null,pose=0
+    function paint(dt:number){scene.render(run,dt,modal.current)}
     frame.current=now=>{
       const dt=last?Math.min(.1,(now-last)/1000):0
       last=now
       if(document.hidden)return
-      if(modal.current){if(dirty)paint(0);dirty=false;return}
+      if(previous!==modal.current){
+        previous=modal.current;dirty=true
+        pose=previous&&['intro','gate','call','end'].includes(previous)?1.05:0
+      }
+      if(modal.current){
+        if(pose>0){
+          if(still){paint(.38);pose=0}
+          else{paint(dt);pose-=dt}
+        }else if(dirty)paint(0)
+        dirty=false
+        return
+      }
       dirty=true
       const held=keys.current
       const dir=Number(held.has('KeyD')||held.has('ArrowRight')||held.has('right'))-
@@ -168,7 +180,7 @@ export default function South({renderer,audio,quit,frame}:Props){
           onClick={e=>{if(!e.detail)jump.current=true}}><Mark name="V" size={25}/><small>跳跃</small></button>
       </div>
     </>}
-    {page&&entry&&<div className="shore-dialog" role="dialog" aria-label={entry.title} ref={controls}>
+    {page&&entry&&<div className="shore-dialog" data-scene={['intro','gate','call','end'].includes(page)} role="dialog" aria-label={entry.title} ref={controls}>
       <article key={page} data-page={page} className="eev-anim-slide eev-scroll">
         <small>{entry.tag}</small>
         <h1>{entry.title}</h1>

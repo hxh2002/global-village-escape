@@ -62,6 +62,10 @@
   border-left:5px double #aa543a;line-height:1.8;letter-spacing:.015em
 }
 .shore-dialog [data-page] p[role] {color:#ffbf89;background:none;border:0;padding:0}
+@media(min-width:741px) and (min-aspect-ratio:122/100){
+  .shore-dialog[data-scene=true] {justify-content:flex-end;align-items:center;background:linear-gradient(90deg,transparent 22%,#02102094 56%,#020913e6)}
+  .shore-dialog[data-scene=true] article {width:min(59vw,734px)}
+}
 @media(max-width:740px){
   .south aside {bottom:calc(var(--foot) + 89px);padding-inline:10px}
   .shore-route {padding:6px 14px 12px 10px}

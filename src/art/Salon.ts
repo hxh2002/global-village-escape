@@ -31,17 +31,17 @@ export function signalLead(k:Kit,head:Bone){
 function headset(k:Kit,o:Outfit){
   // The smaller side cap leaves the coils against her temples visible.
   const green=tone(o.top),band=tone(o.topDark);
-  const pose=([x,y,z]:V)=>({point:[x-.068,y+.331*x-.084*z,z-.015] as V});
+  const pose=([x,y,z]:V)=>({point:[x-.043,y+.369*x-.084*z-.023,z-.01] as V});
   loft(k,band,[[.382,.046,.05],[.403,.146,.147],[.423,.151,.15]],.94,26,true,pose);
   loft(k,green,[[.42,.149,.149],[.452,.154,.151],[.486,.162,.16],
     [.511,.145,.142],[.526,.051,.058],[.526,.0001,.0001]],.96,28,true,pose);
   for(const y of [.425,.488])loft(k,honey,[[y,y>.45?.164:.155,y>.45?.161:.153],
     [y+.004,y>.45?.163:.154,y>.45?.161:.153]],.96,32,false,pose);
-  k.orb(gold,-.069,.439,.141,.015,.017,.006);
+  k.orb(gold,-.054,.429,.144,.015,.017,.006);
   for(const s of [-1,1]){
     for(let j=0;j<3;j++){
-      sweep(k,j===2?honey:gold,[[-.069,.441-j*.006,.14,.004],[-.069+s*.023,.447-j*.006+s*.007,.139,.004],
-        [-.069+s*(.056-.009*j),.46+s*.014-j*.011,.13,.0002]],.46);
+      sweep(k,j===2?honey:gold,[[-.054,.43-j*.006,.144,.004],[-.054+s*.023,.437-j*.006+s*.007,.143,.004],
+        [-.054+s*(.056-.009*j),.45+s*.014-j*.011,.137,.0002]],.46);
     }
     for(let j=0;j<5;j++){
       const r=[.068,.063,.052,.046,.036][j];
@@ -123,19 +123,19 @@ export function comb(k:Kit,o:Outfit,slot:number){
   if(mara){
     // Tight asymmetric copper coils. Their radii decrease towards the nape.
     for(let band=0;band<4;band++){
-      const count=band<2?15:12;
+      const count=band<2?17:13;
       for(let i=0;i<count;i++){
         const a=(i+band*.381)/count*tau,c=cos(a),s=sin(a);
         const rear=(1-c)*.5;
         const y=.362+.038*band-.021*band*band-rear*(.039+.034*band)-Math.max(0,1-c*c)*.021*band;
         if(c>.47&&band>1)continue;
         const w=.02+.008*sin(34*a+.86*band);
-        const r=.162-.015*band;
+        const r=.184-.014*band;
         const path:Curve=[];
         for(let j=0;j<=8;j++){
           const t=j/8,u=t*tau*1.09+i*.8;
           const side=.03*cos(u)+.041*(t-.51);
-          const rad=r+.009*sin(u+.61)+.009*sin(t*PI);
+          const rad=r+.016*sin(u+.61)+.014*sin(t*PI);
           const floor=.225+.115*smooth(c,.35,.79);
           const height=c>0?Math.max(floor,y):y;
           path.push([s*rad+c*side,height+w*sin(u)-t*.016,c*rad-s*side-.016,

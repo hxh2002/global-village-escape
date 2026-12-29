@@ -1,0 +1,76 @@
+{
+  "actor": "mara",
+  "setup": "1b1b5f7ca4e6d9e79a00f6e022121e0fbc547cdaa380d94286ef800544bd9a64",
+  "note": "5.1 candidate vs original, seven camera and light combinations",
+  "views": {
+    "front": {
+      "vs_previous": {
+        "iou": 0.71209,
+        "mean_px": 8.598,
+        "p95_px": 25.18
+      },
+      "pixels": 76724,
+      "vs_art": {
+        "iou": 0.86016,
+        "mean_px": 3.176,
+        "p95_px": 9.391
+      },
+      "possible_void_px": 202
+    },
+    "quarter": {
+      "vs_previous": {
+        "iou": 0.78671,
+        "mean_px": 7.49,
+        "p95_px": 24.683
+      },
+      "pixels": 76562
+    },
+    "side": {
+      "vs_previous": {
+        "iou": 0.79863,
+        "mean_px": 5.301,
+        "p95_px": 15.378
+      },
+      "pixels": 45631
+    },
+    "back": {
+      "vs_previous": {
+        "iou": 0.7133,
+        "mean_px": 8.559,
+        "p95_px": 25.181
+      },
+      "pixels": 76678,
+      "vs_art": {
+        "iou": 0.85047,
+        "mean_px": 3.633,
+        "p95_px": 10.597
+      },
+      "possible_void_px": 220
+    },
+    "low": {
+      "vs_previous": {
+        "iou": 0.76426,
+        "mean_px": 7.029,
+        "p95_px": 20.375
+      },
+      "pixels": 75554
+    },
+    "rear": {
+      "vs_previous": {
+        "iou": 0.78788,
+        "mean_px": 6.325,
+        "p95_px": 17.188
+      },
+      "pixels": 73640
+    },
+    "high": {
+      "vs_previous": {
+        "iou": 0.85882,
+        "mean_px": 5.218,
+        "p95_px": 14.0
+      },
+      "pixels": 52367
+    }
+  },
+  "art_mirror_iou": 0.88681
+}

@@ -3,6 +3,7 @@ import {CharacterRig} from '../art/Characters'
 import {bind,box,brass,canvas,cherry,cyl,disposeSet,flat,glow,group,hoop,ink,orb,plane,rng,stroke} from '../cinema/Workshop'
 import {getSettings} from '../core/Settings'
 import {banks,river} from './River'
+import type {Page} from './Records'
 import {beam,docks,ferryWidth,floorAt,lamps,radius,stops,type CrossingRun} from './Crossing'
 
 const slate=0x293349,cedar=0x693d32,dark=0x151728,cream=0xffe7a5
@@ -178,14 +179,16 @@ export function quay(renderer:T.WebGLRenderer,refresh:()=>void){
   let focus=0,lastY=0,air=false,first=true
   const ground=()=>lastY
   return {
-    render(g:CrossingRun,dt:number,reading:boolean){
+    render(g:CrossingRun,dt:number,page:Page|null){
       const el=renderer.domElement,aspect=el.width/Math.max(1,el.height)
-      const h=Math.max(7.6,Math.min(12.6,6.1/aspect)),w=h*aspect
-      const desired=g.x+Math.min(w*(aspect<.8?.226:.164),2.45)
-      if(first||Math.abs(desired-focus)>w*.44||g.after>0)focus=desired
+      const close=page==='call'||page==='gate'||page==='intro'||page==='end'
+      const wide=aspect>1.22&&el.clientWidth>740
+      const h=close?(wide?2.62:3.55):Math.max(7.6,Math.min(12.6,6.1/aspect)),w=h*aspect
+      const desired=g.x+(close?w*(wide?.274:.025):Math.min(w*(aspect<.8?.226:.164),2.45))
+      if(first||close||Math.abs(desired-focus)>w*.44||g.after>0)focus=desired
       first=false
       focus+=(desired-focus)*(1-Math.exp(-10*dt))
-      const y=h*(aspect<.9?.181:.174)+.24
+      const y=close?g.y+(wide?1.19:.61):h*(aspect<.9?.181:.174)+.24
       camera.left=-w/2;camera.right=w/2;camera.top=h/2;camera.bottom=-h/2
       camera.position.set(focus,4.1+y,23)
       camera.lookAt(focus,y,0)
@@ -199,15 +202,19 @@ export function quay(renderer:T.WebGLRenderer,refresh:()=>void){
       lampsOnDeck[0].color.set(g.ferry<50.82?0x68ffbe:0xd65d36)
       lampsOnDeck[1].color.set(g.ferry>56.18?0x68ffbe:0xd65d36)
       halos[0].visible=g.ferry<50.82;halos[1].visible=g.ferry>56.18
+      signal.visible=!close
       signal.position.set(g.target.x,floorAt(g.target.x)!+2.09+(reduced?0:.082*Math.sin(g.time*4.8)),.22)
       lastY=g.aboard?.15:floorAt(g.x)??-2
       shadow.visible=lastY>=0
       shadow.position.set(g.x,lastY+.023,0)
-      const speed=Math.abs(g.vx)
+      const speed=close?0:Math.abs(g.vx)
       actor.root.position.set(g.x,g.y,0)
       light.position.set(g.x,g.y+1.07,-.69)
-      actor.update(dt,speed,g.facing*(reading?.46:speed>.2?1.49:1.09),
-        reading?'idle':!g.grounded?'vault':speed>.25?'run':'idle','healthy',0,false,false,0,g.gait,ground)
+      actor.listen(page==='call')
+      actor.setDocument(page==='gate')
+      if(page==='gate')actor.readSlip()
+      actor.update(dt,speed,close?(page==='call'?.55:.29):g.facing*(speed>.2?1.49:1.09),
+        close?'idle':!g.grounded?'vault':speed>.25?'run':'idle','healthy',0,false,false,0,close?undefined:g.gait,ground)
       air=!g.grounded
       renderer.setRenderTarget(null)
       renderer.render(scene,camera)
