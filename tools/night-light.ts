@@ -7,7 +7,7 @@ import {AudioFX,stationEvent} from '../src/arcade/audio'
 import {sx} from '../src/arcade/render'
 import {FrameLoop} from '../src/engine'
 import {CIV_SPEED,CIV_SPRINT,CUST_SPEED,type GameEvent} from '../src/core/GameLogic'
-import {guardPace,quickPace} from '../src/core/Quick'
+import {quickPace} from '../src/core/Quick'
 
 const audio=new AudioFX()
 const frames=new FrameLoop(frame)
@@ -41,7 +41,7 @@ const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('nav butto
 let s:Station,route=0,q=0,dir=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
 const choices=Array.from(document.querySelectorAll<HTMLButtonElement>('section button'))
 let turning=0,mode=0,slow=false
-const speeds=[CIV_SPEED,CIV_SPRINT,CUST_SPEED*guardPace].map(v=>v*quickPace)
+const speeds=[CIV_SPEED*quickPace.civilian,CIV_SPRINT*quickPace.civilian,CUST_SPEED*quickPace.custodian]
 function pose(dt:number){s.engine.inDistrict(()=>advance(dt))}
 function advance(dt:number){
   const [x,z,u,v]=routes[route],len=Math.hypot(u-x,v-z)

@@ -4,7 +4,7 @@ import { Awareness, inView } from './Awareness';
 import { Stones, type StoneView } from './Stones';
 import type { FirstJob } from './CaseNotes';
 import {districts} from '../world/Districts';
-import { cordon, lockRadius, guardPace, quickPace, quickTiming, type Quick } from './Quick';
+import { cordon, lockRadius, quickPace, quickTiming, type Quick } from './Quick';
 import {canSee,observer} from './Sight';
 import { elevation } from '../world/Levels';
 import { finds, telegram } from './NightShift';
@@ -238,7 +238,7 @@ export class GameLogic {
 
   private talentCd=0;
   get talentLeft(){return this.talentCd}
-  private get timeLimit(){return this.quick?100:MATCH_TIME}
+  private get timeLimit(){return this.quick?quickTiming.limit:MATCH_TIME}
   private get gateTime(){return this.quick?quickTiming.gate:GATE_TIME}
   private get scanRange(){return this.quick?.boss===0?17:SCAN_R}
   private get scanDelay(){return this.quick?.boss===3?12:SCAN_CD}
@@ -308,6 +308,8 @@ export class GameLogic {
       this.fastForward();
       return;
     }
+    // Consume only the remaining time, including a rounding tail at 30/60 Hz.
+    if(this.quick&&this.time+dt>=this.timeLimit-1e-9)dt=this.timeLimit-this.time;
     this.time += dt;
     this.talentCd=Math.max(0,this.talentCd-dt);
     if(this.inquiry)this.advanceInquiry(this.inquiry,dt);
@@ -1024,10 +1026,10 @@ export class GameLogic {
     const len = Math.hypot(mx, mz);
     if (len < 0.05) { u.speedNow = 0; return; }
     const nx = mx / len, nz = mz / len;
-    if(this.quick&&u.role==='custodian')speed*=guardPace*(this.quick.boss===5&&u.carrying?1.25:1);
+    if(this.quick?.boss===5&&u.role==='custodian'&&u.carrying)speed*=1.25;
     if(this.quick?.boss===4&&u.role==='civilian'&&cordon(4,this.tasks,u))speed*=.65;
     const ox = u.x, oz = u.z;
-    const travel=speed*dt*(this.quick&&u.state!=='down'?quickPace:1);
+    const travel=speed*dt*(this.quick&&u.state!=='down'?quickPace[u.role]:1);
     [u.x, u.z] = resolveCollision(u.x + nx * travel, u.z + nz * travel);
     const targetRot = Math.atan2(nx, nz);
     u.rot += wrap(targetRot - u.rot) * Math.min(1, dt * 14);
@@ -1217,14 +1219,14 @@ export class GameLogic {
       // 有队友被拘束且监护者离得远 → 先救人
       const r = this.civs.find(o => o.state === 'restrained' && safeDistance(o) > 8);
       const left=this.timeLimit-this.time;
-      if (r && this.closestHelper(r) === u && (!this.quick||left>range(u,r)/(CIV_SPEED*quickPace)+4)) return 'rescue:' + r.id;
+      if (r && this.closestHelper(r) === u && (!this.quick||left>range(u,r)/(CIV_SPEED*quickPace.civilian)+4)) return 'rescue:' + r.id;
       // Finish a nearby lever if the work left costs less than the detour.
       // Allow a small margin to avoid swapping targets at the break-even point.
       if(this.quick){
         const local=this.exits.find(p=>!p.open&&range(u,p)<8);
         if(local){
-          const seconds=(1-local.progress)*this.gateTime+escapeCost(local)/(CIV_SPEED*quickPace);
-          if(seconds<left&&seconds+.6<escapeCost(e)/(CIV_SPEED*quickPace))return 'lever:'+local.id;
+          const seconds=(1-local.progress)*this.gateTime+escapeCost(local)/(CIV_SPEED*quickPace.civilian);
+          if(seconds<left&&seconds+.6<escapeCost(e)/(CIV_SPEED*quickPace.civilian))return 'lever:'+local.id;
         }
       }
       return 'escape:' + e.id;

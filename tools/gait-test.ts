@@ -11,15 +11,20 @@ import {detail} from '../src/engine/render/pixel'
 const close=(a:number,b:number)=>assert(Math.abs(a-b)<1e-6,a+' != '+b)
 const idle={mx:0,mz:0,sprint:false,interact:false,skill1:false,skill2:false}
 const mode={runner:0,name:'林秋',boss:0,bossName:'监护者'}
-for(const [guard,sprint,speed,hits] of [[false,false,4.14,4],[false,true,5.52,5],[true,false,5.4096,4]] as const){
+const walk=4.248,run=5.664,pursuit=5.4096
+assert(walk<pursuit&&run>pursuit&&run/pursuit<1.06)
+for(const [guard,sprint,talent,speed,hits] of [
+  [false,false,false,walk,4],[false,true,false,run,5],
+  [false,false,true,6.372,5],[true,false,false,pursuit,4],
+] as const){
   for(const hz of [30,60,120]){
-    const g=new GameLogic(guard?'custodian':'civilian',1,false,undefined,mode)
+    const g=new GameLogic(guard?'custodian':'civilian',1,false,undefined,talent?{...mode,runner:4}:mode)
     const u=g['units'].find(u=>u.isLocal)!
     Object.assign(u,{x:0,z:0,rot:Math.PI/2})
     let count=0
     for(let i=0;i<hz;i++){
       const last=u.gait
-      g.update(1/hz,{...idle,mx:1,sprint})
+      g.update(1/hz,{...idle,mx:1,sprint,ability:talent&&i===0})
       const stride=u.gait!
       const steps=g.drainEvents().filter(e=>e.type==='step'&&e.id===u.id)
       if(Math.floor(stride.beat)===Math.floor(last?.beat??0)){
@@ -28,6 +33,9 @@ for(const [guard,sprint,speed,hits] of [[false,false,4.14,4],[false,true,5.52,5]
         continue
       }
       assert.equal(steps.length,1)
+      // First contact after half a stride, then one sound per stride.
+      const hitTime=(count+.5)*stride.length/speed
+      assert(i/hz<hitTime+1e-8&&(i+1)/hz>=hitTime-1e-8)
       const e=steps[0]
       assert(e.type==='step')
       const foot=feetAt(stride)[++count%2]
@@ -35,7 +43,10 @@ for(const [guard,sprint,speed,hits] of [[false,false,4.14,4],[false,true,5.52,5]
       close(e.x,foot.x);close(e.z,foot.z)
       close(e.x,(count-.5+stride.stance*.5)*stride.length)
       const cues:Sound[]=[]
-      stationEvent(g.getState(),e,cue=>cues.push(cue),sx)
+      stationEvent(g.getState(),e,(cue,opts)=>{
+        cues.push(cue)
+        if(cue!=='heavy')assert.equal(opts?.rate,guard?.78:(sprint||talent)?1.08:1)
+      },sx)
       assert.equal(cues.length,guard?2:1)
       assert.equal(cues.includes('heavy'),guard)
     }

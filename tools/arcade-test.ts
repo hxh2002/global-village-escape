@@ -547,10 +547,11 @@ for(let i=0;i<6;i++){
   const civ=new GameLogic('civilian',19,false,undefined,rules(i))
   const me=()=>civ.getState().units.find(u=>u.isLocal)!
   assert.equal(me().name,runners[i].name)
-  assert.equal(civ.getState().timeLeft,100)
+  assert.equal(civ.getState().timeLeft,240)
   civ.update(.03,{...idle,ability:true})
   assert.equal(civ.talentLeft>0,i!==0&&i!==3)
   const guard=new GameLogic('custodian',19,false,undefined,rules(i))
+  assert.equal(guard.getState().timeLeft,240)
   assert.equal(guard.custodian.name,bosses[i].name)
   for(let j=0;j<200;j++)guard.update(.04,idle)
   guard.update(.04,{...idle,skill1:true})
@@ -607,7 +608,22 @@ for(let i=0;i<6;i++){
   assert.equal(r.hazards[0].kind,first)
   assert(hit[r.hazards[2].kind][0]>26)
 }
-assert.deepEqual(quickTiming,{repair:21,gate:9})
+assert.deepEqual(quickTiming,{limit:240,repair:21,gate:9})
+for(const district of [0,1])for(const side of ['civilian','custodian'] as const){
+  const g=new GameLogic(side,19,false,undefined,{...rules(0),district})
+  g['time']=99.99
+  g.update(.03,idle)
+  assert.equal(g.getState().phase,'playing')
+  g['time']=239.98
+  g.update(.01,idle)
+  assert.equal(g.getState().phase,'playing')
+  g.update(.04,idle)
+  const end=g.getState()
+  assert.equal(end.phase,'ended')
+  assert.equal(end.time,240)
+  assert.equal(end.timeLeft,0)
+  assert.equal(end.stats.removed,4)
+}
 assert.deepEqual(districts.map(d=>d.name),['转运总站','东塔夜市'])
 withinLayout(districts[1].cover,()=>{
   assert.equal(materialAt(0,RAIL_Z),'cobble')
@@ -647,9 +663,11 @@ for(const [district,map] of districts.entries()){
   for(let seed=1;seed<=120;seed++){
     const g=new GameLogic('civilian',seed,true,undefined,{...rules(seed%6),district})
     let s=g.getState()
-    while(s.phase==='playing'&&s.time<101){
+    while(s.phase==='playing'&&s.time<quickTiming.limit){
       g.update(1/30,idle);g.drainEvents();s=g.getState()
     }
+    assert.equal(s.phase,'ended')
+    assert(s.time<=quickTiming.limit)
     assert.equal(s.units.length,5)
     assert.equal(s.stats.removed+s.stats.escaped,4)
     assert.equal(s.outcome,s.stats.escaped>=3?'civilian_win':s.stats.escaped===2?'draw':'custodian_win')

@@ -16,9 +16,9 @@ export const traits=[
   ['押送','搬运时移速提高 25%，封锁距离 30 米'],
 ]
 export type Quick={runner:number;name:string;boss:number;bossName:string;district?:number}
-export const quickPace=1.15
-export const guardPace=1.12
-export const quickTiming={repair:21,gate:9} as const
+// Keep the guard's pace fixed when tuning the survivors' sprint advantage.
+export const quickPace={civilian:1.18,custodian:1.15*1.12} as const
+export const quickTiming={limit:4*60,repair:21,gate:9} as const
 export const lockRadius=(boss?:number)=>boss===5?30:12
 export const cordonRadius=(id:number)=>id===2?6:id===4?3.2:0
 export function cordon(id:number,sites:{x:number;z:number;lockedFor:number}[],p:{x:number;z:number}){

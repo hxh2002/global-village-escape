@@ -1,7 +1,7 @@
 import {actionSlots,talentIcons,type Present} from './actions'
 import {avatar,puppet,texture,oval,pool} from './render'
 import {kits,perks,bosses,runners,Run,stops,canPlay} from './game'
-import {talents,traits} from '../core/Quick'
+import {quickTiming,talents,traits} from '../core/Quick'
 import {type Station} from './station'
 
 export type Mode='civilian'|'custodian'|'express'|'challenge'
@@ -155,8 +155,8 @@ export function pickPerk(s:Run,choose:(i:number)=>void){
 }
 export function instructions(mode:Mode){
   const help={
-    civilian:['四人修好任意四处电箱，拉闸后靠近出口。逃出三人即胜，两人平局。','左手拖摇杆，按住疾跑键加速，松开恢复步行。点带路跟随光点。靠近目标时会出现操作键，点维修后等指针入黄区再点校验。','救援可派队友救人，走近也能亲自救。遇险可翻矮墙、藏柜子。在草地捡石子，面朝目标扔出，最远 9 米。撞墙会反弹，撞击声可引开监护者。','WASD 移动 · 按住 Shift 疾跑 · E 互动 · C 带路 · X 天赋 · Q 捡石 / 投石 · R 救援 · V 翻墙'],
-    custodian:['阻止四名逃生者修好电箱、打开闸门。最多一人撤离即胜，两人平局。','拖摇杆追人，靠近后攻击两次。点带走，再送到红桩点拘束。','巡逻可沿红点寻路，点名预警后标记移动中的人。封锁会中断附近一台电箱的维修。','WASD 移动 · E 攻击或互动 · C 巡逻 · Q 点名 · R 封锁'],
+    civilian:[`限时 ${quickTiming.limit/60} 分钟。修好任意四处电箱，拉闸后靠近出口。逃出三人即胜，两人平局。`,'左手拖摇杆，按住疾跑键可略快于监护者，松开恢复步行。点带路跟随光点。靠近目标时会出现操作键，点维修后等指针入黄区再点校验。','救援可派队友救人，走近也能亲自救。遇险可翻矮墙、藏柜子。在草地捡石子，面朝目标扔出，最远 9 米。撞墙会反弹，撞击声可引开监护者。','WASD 移动 · 按住 Shift 疾跑 · E 互动 · C 带路 · X 天赋 · Q 捡石 / 投石 · R 救援 · V 翻墙'],
+    custodian:[`限时 ${quickTiming.limit/60} 分钟。阻止四名逃生者修好电箱、打开闸门。最多一人撤离即胜，两人平局。`,'拖摇杆追人，靠近后攻击两次。点带走，再送到红桩点拘束。','巡逻可沿红点寻路，点名预警后标记移动中的人。封锁会中断附近一台电箱的维修。','WASD 移动 · E 攻击或互动 · C 巡逻 · Q 点名 · R 封锁'],
     challenge:['每关连续击退两名监护者，中途选一项能力。自动奔跑和射击，点按跳跃，空中可连跳。','每周目三关，二周目首领强化。前五关各解锁一位逃生者，全部通关开放 1V4 和无尽模式。','踩中小怪可反击。每站可用一次道具，集票可再用。空格跳跃 · X 绝技 · G 道具'],
     express:['自动奔跑和射击。点屏幕跳过地面攻击，再点一次可在空中连跳。','卷宗和巡线机要贴地躲过。收集车票能加快技能冷却，放技能时短暂无敌。','无限轮战，每击退一位首领就能选一次补给。','踩中小怪可反击。每站可用一次道具，集票可再用。空格跳跃 · X 绝技 · G 道具'],
   }

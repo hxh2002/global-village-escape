@@ -37,7 +37,10 @@ export function stationEvent(s:MatchState,e:GameEvent,play:PlaySound,right:Proje
         const foot=m==='cobble'&&!exposedAt(e.x,e.z)?'concrete':surfaces[m].step
         const opts=locate(ear,e,e.heavy?26:14,right)
         if(!opts)break
-        play(foot,{...opts,rate:e.heavy?.78:1,priority:u.isLocal?2:1})
+        // The gait event sets the cadence. Brighten the running impact
+        // without scheduling extra sounds between footfalls.
+        const rate=e.heavy?.78:u.action==='run'?1.08:1
+        play(foot,{...opts,rate,priority:u.isLocal?2:1})
         if(e.heavy)play('heavy',opts)
       }else if(e.type==='hit')local('hurt',e,15,4)
       else local('swing',u,15,3)

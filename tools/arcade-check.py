@@ -156,7 +156,9 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     step(4)
     assert p.locator('#best').inner_text()=='000010'
     assert p.locator('.head').bounding_box()['y']>=74
-    click('start');step(30)
+    click('start')
+    assert p.locator('#timer').inner_text()=='04:00'
+    step(30)
     assert '捡石子' in p.locator('#one').inner_text()
     route_box=p.locator('#route').bounding_box()
     assert p.locator('#act,#two,#talent').evaluate_all('a=>a.every(b=>b.hidden&&b.disabled)')
@@ -182,7 +184,8 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     assert p.evaluate('frameCount()')==0 and p.locator('#timer').inner_text()==t
     click('resume');step(20)
     assert p.evaluate('frameCount()')==1 and p.locator('#timer').inner_text()!=t
-    for _ in range(21):
+    # The mock clock advances 50 ms per frame, 5 seconds per batch.
+    for _ in range(48):
         step(100)
         if p.locator('#retry').count():break
     assert p.locator('#retry').count()==1
@@ -190,7 +193,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     assert p.evaluate("calls.length>0 && +calls[0].data>10")
     shot('result')
     click('retry');step(10)
-    assert p.locator('#timer').inner_text()=='01:40'
+    assert p.locator('#timer').inner_text()=='04:00'
     click('pause');click('exit');click('challenge');click('stop0')
     step(22);p.keyboard.press('Space');step(5);click('power');step(2)
     assert p.locator('#power').is_disabled()
@@ -289,9 +292,9 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
     click('next');step(5)
     assert p.locator('#act').inner_text()=='攻击'
     p.close()
-    # Both routes use public buttons only. A warning gives the civilian AI
-    # time to stop before a scan. Two evacuees are a draw, four a win.
-    for seed,expected,outcome in [(13,'势均力敌','draw'),(1,'逃离成功','escaped')]:
+    # Public controls only. With the four-minute limit, seed 4 yields two
+    # escapes (draw), while seed 1 gets at least three out (win).
+    for seed,expected,outcome in [(4,'势均力敌','draw'),(1,'逃离成功','escaped')]:
         p=setup(390,844,clock+";Date.now=()=>"+str(seed))
         actions=p.evaluate("""() => {
             const button=id=>document.getElementById(id), tap=id=>{
@@ -300,7 +303,7 @@ with TemporaryDirectory() as folder, ZipFile(package) as z, sync_playwright() as
             };
             const actions=[];
             tap('start'); advance(2);
-            for(let i=0;i<1100&&!button('retry');i++){
+            for(let i=0;i<2400&&!button('retry');i++){
                 const a=button('act').textContent;
                 if(['维修','拉闸','解救','扶起','快进'].includes(a)){
                     tap('act'); actions.push(a);
