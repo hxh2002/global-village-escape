@@ -1,3 +1,4 @@
+import {atStation,furniture,workingSide} from '../world/Worktops';
 import {advanceGait,type Gait} from './Gait';
 import { Awareness, inView } from './Awareness';
 import { Stones, type StoneView } from './Stones';
@@ -252,7 +253,7 @@ export class GameLogic {
 
     const district=districts[quick?.district??0]??districts[0];
     this.district=district;
-    this.stones=new Stones(district.cover);
+    this.stones=new Stones(quick?district.cover:furniture);
     this.tasks = district.sites.map(t => ({ id: t.id, label: t.label ?? '', x: t.x, z: t.z, rot: t.rot ?? 0, progress: 0, done: false, workers: 0, lockedFor: 0 }));
     this.exits = district.exits.map(e => ({ id: e.id, label: e.label ?? '', x: e.x, z: e.z, powered: false, progress: 0, open: false }));
     this.posts = RESTRAINTS.map(p => ({ id: p.id, x: p.x, z: p.z, occupant: null }));
@@ -266,7 +267,7 @@ export class GameLogic {
     }
     this.inDistrict(()=>this.updateVisibility());
   }
-  inDistrict<T>(visit:()=>T){return withinLayout(this.district.cover,visit)}
+  inDistrict<T>(visit:()=>T){return this.quick?withinLayout(this.district.cover,visit):atStation(visit)}
 
   private mkUnit(id: string, role: Role, name: string, charIndex: number, x: number, z: number): Internal {
     return {
@@ -1165,8 +1166,13 @@ export class GameLogic {
     } else if (kind === 'task') {
       const t = this.tasks.find(t => t.id === id);
       if (!t || t.done || t.lockedFor > 0) { u.goal = ''; u.think = 0; return; }
-      const ax = t.x + Math.sin(t.rot) * 0.85, az = t.z + Math.cos(t.rot) * 0.85;
-      if (range(u,t)>1.36 || !clear(u,t)) { if (this.isBusy(u)) u.action = 'idle'; this.moveTo(u, ax, az, CIV_SPEED, dt, .38); return; }
+      const {x:ax,z:az}=this.quick?{x:t.x+Math.sin(t.rot)*.85,z:t.z+Math.cos(t.rot)*.85}:workingSide(t);
+      if (range(u,t)>1.36 || !clear(u,t)) {
+        if (this.isBusy(u)) u.action = 'idle';
+        // Keep the arrival circle inside the 1.36 m interaction radius.
+        this.moveTo(u,ax,az,CIV_SPEED,dt,this.quick ? .38 : .15);
+        return;
+      }
       u.speedNow = 0;
       if (u.action !== 'work'||this.actionTarget.get(u.id)!==t.id) this.beginAction(u, 'work', t.id);
       this.continueCivAction(u, dt);

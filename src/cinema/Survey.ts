@@ -6,9 +6,9 @@ import { depot, registry, substation, type Room } from '../world/Levels';
 // builders share the same thresholds, even if a district moves in a new map.
 type Look = { room:Room; yaw:number; pitch:number; field:number; elevation:number; depth:number };
 const locations:Record<FirstJob,Look>={
-  task_4:{room:registry, yaw:.46, pitch:.47, field:11.6, elevation:2.85, depth:.8},
-  task_1:{room:depot, yaw:.45, pitch:.56, field:9.55, elevation:1.43, depth:-1.14},
-  task_3:{room:substation, yaw:-.42, pitch:.92, field:11.8, elevation:-.95, depth:1.1}
+  task_4:{room:registry, yaw:.39, pitch:.371, field:14.88, elevation:4.66, depth:-1.26},
+  task_1:{room:depot, yaw:.53, pitch:.49, field:10.67, elevation:2.03, depth:-1.46},
+  task_3:{room:substation, yaw:-.382, pitch:.79, field:12.7, elevation:-.26, depth:-.46}
 };
 
 export class Survey {
@@ -32,6 +32,7 @@ export class Survey {
     // Leave negative space for the route list, not a second 3D viewport.
     const pivotX=portrait?.5:.69, pivotY=portrait?.211:.45;
     focus.set(room.south*.6+(room.x0+room.x1)*.2,site.elevation,room.z1+site.depth);
+    if(portrait&&room===registry)focus.y-=.63;
     camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
       .multiplyScalar(50).add(focus);
     camera.lookAt(focus);

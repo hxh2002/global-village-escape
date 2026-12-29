@@ -1,5 +1,6 @@
+import {stationPath} from '../world/Worktops';
 import { useState } from 'react';
-import { BLOCKS, TASKS, EXITS, ROADS, RAIL_Z, WORLD, findPath } from '../world/MapData';
+import { BLOCKS, TASKS, EXITS, ROADS, RAIL_Z, WORLD } from '../world/MapData';
 import { stairs,rooms } from '../world/Levels';
 import type { MatchState } from '../core/GameLogic';
 import { stationHint } from '../core/CaseNotes';
@@ -33,7 +34,7 @@ export function StationPlan({state:s,choose}:{state?:MatchState;choose?:(id:stri
     return index>=0?index:4;
   });
   const target=sites[selected];
-  const route=me&&!departed(me)?[[me.x,me.z],...findPath(me.x,me.z,target.x,target.z)]:[];
+  const route=me&&!departed(me)?[[me.x,me.z],...stationPath(me.x,me.z,target.x,target.z)]:[];
   const available=s?objectives(s.tasks):[];
   const active=(id:string)=>available.some(t=>t.id===id);
   const gate=s?.exits.find(e=>e.id===target.id);

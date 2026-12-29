@@ -1,3 +1,4 @@
+import {stationPath} from './world/Worktops';
 /**
  * App.tsx — 总装
  *
@@ -65,7 +66,7 @@ export default function App() {
   const deskRef=useRef(desk);
   deskRef.current=desk;
   const route=useRef<string>();
-  const [navigation]=useState(()=>new Navigation());
+  const [navigation]=useState(()=>new Navigation(stationPath));
   const trail=useRef<Trail>();
   const pending=useRef<number[]>([]);
   const readNow=useRef(false);

@@ -28,7 +28,7 @@ function pack(cells:Map<number,Block>,pitch:number){
   return {pitch,origin:[x0,y0,z0],palette,rows:Buffer.from(runs).toString('base64')}
 }
 
-const world=buildWorld()
+const world=buildWorld(0,'voxel')
 const sheets=[]
 const objects=world.root.children.filter((m):m is Mesh=>m instanceof Mesh)
 for(const o of world.occluders){

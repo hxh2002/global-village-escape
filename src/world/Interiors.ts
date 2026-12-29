@@ -1,3 +1,4 @@
+import { landmark, type Foundry } from './Landmarks';
 import * as THREE from 'three';
 import { MP, glow } from '../art/Mat';
 import { box, cyl } from './StationCraft';
@@ -7,7 +8,8 @@ import { partitions, stairs, rooms, registry, substation, type Rect } from './Le
 // the shelving, outside the route, or under the handrails.
 export function interiors(
   add:(g:THREE.Group, footprint?:Rect, top?:number, roof?:boolean, group?:object)=>void,
-  light:(e:{id:string;x:number;y:number;z:number;color:number;intensity:number;distance:number})=>unknown
+  light:(e:{id:string;x:number;y:number;z:number;color:number;intensity:number;distance:number})=>unknown,
+  foundry?: Foundry
 ){
   const steel=MP.iron(), timber=MP.woodDark(), teal=MP.color(0x246568), brass=MP.color(0xefaa53,.38,.42);
   const paper=MP.color(0xf9dda1), vermilion=MP.color(0xa23727), enamel=MP.color(0x163a42);
@@ -68,14 +70,17 @@ export function interiors(
       }
     }
     const ceiling=y+3.28;
-    box(roof,width+.18,.22,back-z0+.18,pump?MP.panel(3,4):MP.tin(4,3),x,ceiling,(z0+back)/2);
-    for(let i=0;i<=width;i++)box(roof,.08,.1,back-z0+.24,teal,x0+i,ceiling+.12,(z0+back)/2);
-    for(const side of [-1,1]){
-      box(roof,width+.35,.23,.22,timber,x,ceiling,side>0?back:z0);
-      box(roof,width+.38,.05,.25,brass,x,ceiling+.036,side>0?back:z0);
+    if(foundry)landmark(r,roof,floor,foundry);
+    else {
+      box(roof,width+.18,.22,back-z0+.18,pump?MP.panel(3,4):MP.tin(4,3),x,ceiling,(z0+back)/2);
+      for(let i=0;i<=width;i++)box(roof,.08,.1,back-z0+.24,teal,x0+i,ceiling+.12,(z0+back)/2);
+      for(const side of [-1,1]){
+        box(roof,width+.35,.23,.22,timber,x,ceiling,side>0?back:z0);
+        box(roof,width+.38,.05,.25,brass,x,ceiling+.036,side>0?back:z0);
+      }
+      box(roof,width*.66,.43,1.58,teal,x,ceiling+.27,z-.9);
+      for(let i=-2;i<=2;i++)box(roof,width*.107,.07,1.18,pump?steel:glass,x+i*width*.122,ceiling+.52,z-.9);
     }
-    box(roof,width*.66,.43,1.58,teal,x,ceiling+.27,z-.9);
-    for(let i=-2;i<=2;i++)box(roof,width*.107,.07,1.18,pump?steel:glass,x+i*width*.122,ceiling+.52,z-.9);
     add(roof,{x0,x1,z0,z1:back},ceiling+.55,true,r);
     // The envelope dissolves as a unit. Keep floor markings, rails and furniture independent.
     for(const p of partitions.filter(p=>p.room===r && p.style!=='stair')){

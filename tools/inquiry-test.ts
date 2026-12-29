@@ -2,7 +2,9 @@ import { strict as assert } from 'node:assert';
 import { GameLogic, type Input, type TaskPoint, type Unit } from '../src/core/GameLogic';
 import { type Inquiry, type Investigator, objectives } from '../src/core/Inquiry';
 import { guideTarget } from '../src/core/Guide';
-import { range, waypoint } from '../src/core/Pursuit';
+import {atStation,stationPath,workingSide} from '../src/world/Worktops';
+import {TASKS,resolveCollision,isWalkable} from '../src/world/MapData';
+import { range } from '../src/core/Pursuit';
 
 const idle:Input={mx:0,mz:0,interact:false,sprint:false,skill1:false,skill2:false};
 function fixture(actor:Investigator=0){
@@ -84,6 +86,18 @@ for(const relay of [2,3,5]){
 }
 console.log('v2.4 · all roles, custody chain, interrupted telegram, blackout, relays OK');
 
+// A hand can reach the worktop without the actor walking through it.
+for(const t of TASKS){
+  const p=workingSide(t);
+  atStation(()=>{
+    assert.ok(isWalkable(p.x,p.z),t.id+' has no working side');
+    assert.ok(range(p,t)+.15<1.36);
+    assert.deepEqual(resolveCollision(p.x,p.z),[p.x,p.z]);
+    assert.notDeepEqual(resolveCollision(t.x,t.z),[t.x,t.z]);
+  });
+  assert.deepEqual(resolveCollision(t.x,t.z),[t.x,t.z],'station grid leaked into the arcade');
+}
+
 // 无状态注入，全程通过玩家输入行走、校验、发报和撤离。
 export function playInquiry(seed:number,actor:Investigator){
   const g=new GameLogic('civilian',seed,false,actor);
@@ -101,7 +115,10 @@ export function playInquiry(seed:number,actor:Investigator){
     else if(near<(target.verb==='撤离'?1.15:1.43)){
       inp.interact=me.action!=='work' && me.action!=='lever';
     }else{
-      if(frame%5===0)bearing=waypoint(me,target.site).bearing;
+      if(frame%5===0){
+        const [nx,nz]=stationPath(me.x,me.z,target.site.x,target.site.z)[0]??[target.site.x,target.site.z];
+        bearing=Math.atan2(nx-me.x,me.z-nz);
+      }
       inp.mx=Math.sin(bearing);inp.mz=-Math.cos(bearing);
       inp.sprint=s.threat>.4;
     }
@@ -112,9 +129,9 @@ export function playInquiry(seed:number,actor:Investigator){
 // Keep the old routes through map revisions, verify all four roles can
 // save the original, and exercise loss with and without a backup telegram.
 for(const [seed,actor,paper,sent,escaped] of [
-  [7,3,'lost',true,2],[18,0,'safe',true,3],[5,2,'safe',true,3],[93,1,'safe',true,4],
-  [1,0,'safe',true,2],[88,0,'safe',true,3],[3,2,'safe',true,2],[6,1,'safe',true,3],
-  [11,2,'safe',true,3],[24,3,'safe',true,3],[18,2,'lost',false,3],
+  [7,3,'safe',true,3],[18,0,'safe',true,4],[5,2,'safe',true,2],[93,1,'safe',true,3],
+  [1,0,'safe',true,4],[88,0,'lost',false,2],[3,2,'safe',true,3],[6,1,'lost',true,2],
+  [11,2,'safe',true,2],[24,3,'lost',false,3],[18,2,'lost',true,3],[5,1,'safe',true,1],
 ] as const){
   const full=playInquiry(seed,actor);
   assert.equal(full.tasksDone,4);

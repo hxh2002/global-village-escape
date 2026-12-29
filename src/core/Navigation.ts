@@ -15,6 +15,7 @@ export interface Trail {
 // The ground markers, the compass and optional walking assistance share one
 // route. Never steer around an unseen pursuer or interact on the player's behalf.
 export class Navigation {
+  constructor(private readonly route=findPath){}
   private goal='';
   private path:Trail['path']=[];
   private from:Point={x:0,z:0};
@@ -59,7 +60,7 @@ export class Navigation {
     this.last=s.time;
     if(this.goal!==goal||range(u,this.from)>.55||range(p,this.end)>.28||!this.path.length){
       this.from={x:u.x,z:u.z};this.end={x:p.x,z:p.z};
-      this.goal=goal;this.path=findPath(u.x,u.z,p.x,p.z);
+      this.goal=goal;this.path=this.route(u.x,u.z,p.x,p.z);
     }
     while(this.path.length>1&&Math.hypot(this.path[0][0]-u.x,this.path[0][1]-u.z)<.19)
       this.path=this.path.slice(1);

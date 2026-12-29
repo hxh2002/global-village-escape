@@ -1,7 +1,8 @@
+import {atStation,stationPath} from '../world/Worktops';
 import { GameLogic, type GameEvent, type Input } from './GameLogic';
 import { Approach, stride } from './Handling';
 import { createSkillCheck, inBand } from './SkillCheck';
-import { findPath, hasLineOfSight, resolveCollision } from '../world/MapData';
+import { hasLineOfSight, resolveCollision } from '../world/MapData';
 
 export const routes = [
   { name:'西线 · 货运交班', tasks:[3,1,2], start:[-16,12], gate:0, staff:0 },
@@ -44,7 +45,7 @@ export class FieldRun {
 
   private guide() {
     const u = this.state.units[0], t = this.target;
-    const path = findPath(u.x, u.z, t.x, t.z);
+    const path = stationPath(u.x, u.z, t.x, t.z);
     let x=u.x,z=u.z;
     this.distance=0;
     for (const p of path) {
@@ -86,7 +87,7 @@ export class FieldRun {
       t.progress=u.actionProgress=0;
       if('workers' in t)t.workers=0;
       const d=dt*(run?4.8:3.6)*stride(input)/Math.hypot(input.mx,input.mz);
-      const [x,z]=resolveCollision(u.x+d*input.mx,u.z+d*input.mz);
+      const [x,z]=atStation(()=>resolveCollision(u.x+d*input.mx,u.z+d*input.mz));
       u.speedNow=Math.hypot(x-u.x,z-u.z)/dt;
       u.x=x; u.z=z;
       u.rot=Math.atan2(input.mx,input.mz);

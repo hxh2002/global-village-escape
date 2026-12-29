@@ -22,7 +22,7 @@ function inspect(){
   const grid=new GridHelper(34,34,0x619cad,0x436788)
   grid.material.transparent=true;grid.material.opacity=.36
   scene.add(grid)
-  const world=buildWorld()
+  const world=buildWorld(0,'voxel')
   const members=world.root.children.filter((o):o is Mesh=>o instanceof Mesh)
   const wagon=world.occluders.find(o=>o.z0< -24&&o.x0<0&&o.x1>0)!
   const targets=[

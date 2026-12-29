@@ -489,12 +489,8 @@ export class GameView {
     for (const task of st.tasks) {
       const h = this.world.consoles.get(task.id);
       if (!h) continue;
-      h.rotor.rotation.z = -task.progress*Math.PI*(task.id==='task_5'?2:10);
       const sending=task.id==='task_0' && st.units.some(u=>u.action==='send');
-      h.keyArm.rotation.x = task.workers||sending ? .19 + Math.sin(this.time*17)*.17 : 0;
-      h.needle.rotation.z = 1.2 - task.progress * 2.4;
-      h.paper.scale.z = 0.05 + task.progress * 0.95;
-      h.paper.position.z = 0.1 + task.progress * 0.22;
+      h.operate(task.progress,task.workers>0,this.time,sending);
       const locked = task.lockedFor > 0;
       h.lockBars.visible = locked;
       const lampMat = h.lamp.material as THREE.MeshBasicMaterial;

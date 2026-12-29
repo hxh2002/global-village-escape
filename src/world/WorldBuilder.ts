@@ -1,3 +1,5 @@
+import {recordsDesk} from './StationInstruments';
+import type { Foundry } from './Landmarks';
 import { box, cyl, stationMetalwork, eaves, streets } from './StationCraft';
 /**
  * WorldBuilder.ts — 由 MapData 生成第七示范村·转运站的全部可见场景
@@ -38,7 +40,7 @@ export interface Emitter {
 export interface Cover { x0: number; z0: number; x1: number; z1: number; h: number }
 export type Occluder = Cutaway;
 
-export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; needle: THREE.Object3D; lockBars: THREE.Object3D; emitter: Emitter; paper: THREE.Mesh; rotor: THREE.Group; keyArm: THREE.Group }
+export interface ConsoleHandle { id: string; group: THREE.Group; lamp: THREE.Mesh; lockBars: THREE.Object3D; emitter: Emitter; operate:(progress:number,active:boolean,time:number,sending:boolean)=>void }
 export interface GateHandle { id: string; leafA: THREE.Object3D; leafB: THREE.Object3D; lampR: THREE.Mesh; lampG: THREE.Mesh; emitter: Emitter; lever: THREE.Object3D; axis: 'x' | 'z' }
 export interface LockerHandle { id: string; door: THREE.Object3D; open: number }
 export interface PostHandle { id: string; lamp: THREE.Mesh; ring: THREE.Mesh; emitter: Emitter }
@@ -118,7 +120,7 @@ function worldUV(mesh: THREE.Mesh, scale = 0.5) {
 const WINDOW_ON = 0xF0B862, WINDOW_OFF = 0x1c2530;
 
 // ── 主构建 ──────────────────────────────────────────────────────────
-export function buildWorld(facades: 0 | 1 | 2 = 0): World {
+export function buildWorld(facades: 0 | 1 | 2 = 0, edition: 'story' | 'voxel' = 'story'): World {
   const root = new THREE.Group();
   root.name = 'world';
   const statics = new THREE.Group();
@@ -335,15 +337,27 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
 
   // ── 建筑 ──
   for (const b of BLOCKS) if(b.kind!=='partition'&&b.kind!=='wagon')buildBlock(b);
+  const foundry:Foundry|undefined=edition==='story'?{fans:[],drips,steam:steamPts,light:addEmitter}:undefined;
   interiors((g,footprint,h,canopy,group)=>{
     const mesh=batch.bake(g,true);
     root.add(mesh);
     if(footprint&&h!==undefined) {
       const shell=cutaway(mesh,footprint,canopy);
       shell.group=group;
+      // Share the roof's stipple uniform and LOD. No moving part can
+      // remain suspended above the player after the shell opens.
+      if(canopy&&foundry){
+        for(const {blades,centre,speed} of foundry.fans.splice(0)){
+          const hub=batch.bake(blades,false,true);
+          hub.material=shell.material;
+          hub.position.copy(centre);
+          mesh.add(hub);
+          animators.push(t=>{hub.rotation.y=speed*t});
+        }
+      }
       occluders.push(shell);
     }
-  },addEmitter);
+  },addEmitter,foundry);
 
   function buildBlock(b: Block) {
     const firstWindow=windows.length,firstShell=occluders.length;
@@ -993,6 +1007,13 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
   TASKS.forEach((t, i) => {
     const slab = slabs.find(s => s.x0 <= t.x && s.x1 >= t.x && s.z0 <= t.z && s.z1 >= t.z);
     const g = new THREE.Group(); g.position.set(t.x, slab?.h ?? elevation(t.x,t.z), t.z); g.rotation.y = t.rot ?? 0;
+    if(i===1||i===4){
+      const desk=recordsDesk(g,t.id,batch);
+      root.add(g);
+      const emitter=addEmitter({id:t.id,x:t.x-.792,y:1.72+g.position.y,z:t.z+.21,color:0xffbb62,intensity:1.31,distance:3.3,priority:1.5});
+      consoles.set(t.id,{id:t.id,group:g,...desk,emitter});
+      return;
+    }
     const body = box(g, 1.25, 1.0, 0.62, MP.panel(1, 1), 0, 0.5, 0); worldUV(body, 0.6);
     box(g, 1.32, 0.08, 0.7, MP.woodDark(), 0, 1.04, 0.02);
     const back = box(g, 1.25, 0.75, 0.2, MP.panel(1, 1), 0, 1.45, -0.22); back.rotation.x = -0.18;
@@ -1049,16 +1070,6 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
         const coil = new THREE.Mesh(new THREE.TorusGeometry(.23,.035,5,10),MP.rust());
         coil.position.set(-.66,.67+j*.086,.03); coil.rotation.y=1.57;g.add(coil);
       }
-    } else if(i===1 || i===4) {
-      rotor.position.set(.73,1.27,0);
-      cyl(rotor,.11,.11,.18,6,brass,0,0,0).rotation.x=Math.PI/2;
-      box(rotor,.047,.34,.047,MP.iron(),0,.147,.11);
-      cyl(rotor,.047,.047,.19,6,MP.rust(),0,.292,.195).rotation.x=Math.PI/2;
-      // 装卸计数器和卷宗格
-      for(let j=0;j<(i===4?5:3);j++) {
-        box(g,.68,.078,.35,MP.color(j%2?0xa35a3d:0x694137),-.23,1.912+j*.088,-.19,(j%3-1)*.06);
-        box(g,.23,.051,.016,MP.color(0xf1dda1),-.3,1.916+j*.088,-.008);
-      }
     } else {
       rotor.position.set(-.38,2.08,-.23);
       cyl(g,.25,.25,.13,12,MP.iron(),-.38,2.08,-.32).rotation.x=Math.PI/2;
@@ -1073,7 +1084,13 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     batch.pack(g, [needle, paper, lamp, lockBars, rotor, keyArm]);
     root.add(g);
     const em = addEmitter({ id: t.id, x: t.x+.34*Math.sin(g.rotation.y), y: 1.91 + g.position.y, z: t.z+.34*Math.cos(g.rotation.y), color: 0xE1B65B, intensity: 0.9, distance: 4, priority: 1.5 });
-    consoles.set(t.id, { id: t.id, group: g, lamp, needle, lockBars, emitter: em, paper, rotor, keyArm });
+    consoles.set(t.id,{id:t.id,group:g,lamp,lockBars,emitter:em,operate(progress,active,time,sending){
+      rotor.rotation.z=-progress*Math.PI*(t.id==='task_5'?2:10);
+      keyArm.rotation.x=active||sending ? .19+Math.sin(time*17)*.17 : 0;
+      needle.rotation.z=1.2-progress*2.4;
+      paper.scale.z=.05+progress*.95;
+      paper.position.z=.1+progress*.22;
+    }});
   });
 
   // ── 储物柜 ──
