@@ -28,16 +28,29 @@ export function signalLead(k:Kit,head:Bone){
   k.orb(gold,plug.x,plug.y,plug.z,.011,.012,.01);
 }
 
-function headset(k:Kit,o:Outfit){
+function headset(k:Kit,o:Outfit,tailored:boolean){
   // The smaller side cap leaves the coils against her temples visible.
   const green=tone(o.top),band=tone(o.topDark);
-  const pose=([x,y,z]:V)=>({point:[x-.043,y+.369*x-.084*z-.023,z-.01] as V});
+  const pose=([x,y,z]:V)=>{
+    const pleat=tailored?.007*sin(x*58+z*9)*Math.max(0,(.51-y)*10):0;
+    return {point:[x-.043,y+.369*x-.084*z-.023+pleat,z-.01] as V};
+  };
   loft(k,band,[[.382,.046,.05],[.403,.146,.147],[.423,.151,.15]],.94,26,true,pose);
   loft(k,green,[[.42,.149,.149],[.452,.154,.151],[.486,.162,.16],
     [.511,.145,.142],[.526,.051,.058],[.526,.0001,.0001]],.96,28,true,pose);
   for(const y of [.425,.488])loft(k,honey,[[y,y>.45?.164:.155,y>.45?.161:.153],
     [y+.004,y>.45?.163:.154,y>.45?.161:.153]],.96,32,false,pose);
   k.orb(gold,-.054,.429,.144,.015,.017,.006);
+  if(tailored){
+    // The cockade and braid sit above the curls on the tilted front panel.
+    k.orb(honey,-.067,.449,.154,.029,.026,.006)
+      .orb(gold,-.067,.449,.161,.012,.012,.004);
+    for(const s of [-1,1])for(let j=0;j<3;j++){
+      const y=.448-.006*j;
+      sweep(k,gold,[[-.067,y,.161,.002],[-.067+s*.034,y+.01*s,.155,.004],
+        [-.067+s*(.067-.004*j),y+.021*s+.014,.143,.0002]],.54);
+    }
+  }
   for(const s of [-1,1]){
     for(let j=0;j<3;j++){
       sweep(k,j===2?honey:gold,[[-.054,.43-j*.006,.144,.004],[-.054+s*.023,.437-j*.006+s*.007,.143,.004],
@@ -52,13 +65,13 @@ function headset(k:Kit,o:Outfit){
   }
 }
 
-export function comb(k:Kit,o:Outfit,slot:number){
+export function comb(k:Kit,o:Outfit,slot:number,tailored=false){
   const cut=castCut[o.kind];
   const lin=slot===0,mara=slot===1,chen=slot===2;
   const dye=[
     [0x231927,0x402733,0x291a28,0x4d2e33],
-    [0x70261c,0xab4723,0x88311b,0xb95a2b],
-    [0x968075,0xceac93,0xb6a299,0xe2cdb3],
+    tailored?[0x551f18,0x90361f,0x71291a,0x9f4a27]:[0x70261c,0xab4723,0x88311b,0xb95a2b],
+    tailored?[0x78635a,0xb09b8d,0x947d71,0xbda995]:[0x968075,0xceac93,0xb6a299,0xe2cdb3],
     [0x201722,0x37242a,0x17161e,0x4d3231],
   ][slot];
   const lock=(i:number,points:Curve,out:V,keep=false,thickness=.66)=>{
@@ -70,6 +83,19 @@ export function comb(k:Kit,o:Outfit,slot:number){
     const trail:Curve=points.map(([x,y,z,w],j)=>[x+out[0]*w*thickness,y+out[1]*w*thickness,z+out[2]*w*thickness,
       !j||j===points.length-1?.0002:.00155]);
     sweep(k,hair(glint),trail,.44,out,false,5,2);
+    if(tailored&&points.length>=4){
+      // A warm, broken edge on one side of the lock. Sweep the flyaway
+      // along the strand's local tangent so the tip separates in profile.
+      const curl:Curve=points.map(([x,y,z,w],j)=>{
+        const t=j/(points.length-1),a=points[Math.max(0,j-1)],b=points[Math.min(j+1,points.length-1)];
+        const tangent=new Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
+        const lift=sin(PI*t)*(.003+.004*sin(i*2+t*PI));
+        const offset=tangent.cross(new Vector3(...out)).normalize().multiplyScalar(w*.49+.008*t)
+          .addScaledVector(new Vector3(...out),w*thickness*.87+lift);
+        return [x+offset.x,y+offset.y,z+offset.z,.00015+.0018*sin(PI*t)];
+      });
+      sweep(k,hair(mix(color,glint,.59)),curl,.79,out,false,5,3);
+    }
   };
   // Camera-independent projection of the back plate. Never project skin or
   // the face over the nape. The fringe above the brow has its own geometry.
@@ -97,7 +123,8 @@ export function comb(k:Kit,o:Outfit,slot:number){
     for(const s of [-1,1]){
       for(let j=0;j<10;j++){
         const q=j/9,y=.318+.109*q+.007*sin(j*.61);
-        lock(j,[[-.012+.019*q,y+.009,.159-.087*q,.018],
+        const part=tailored?.014*(1-q):0;
+        lock(j,[[-.012+.019*q-part*.48,y+.009+part,.159-.087*q,.018],
           [s*.053-.007,y+.029+.012*cos(q*PI*1.27*s+.54),.147-.079*q,.023],
           [s*(.128-.019*q),y-.019,.113-.098*q,.029],
           [s*(.153-.015*q),y-.072+.014*q,.00-.083*q,.029],
@@ -127,7 +154,8 @@ export function comb(k:Kit,o:Outfit,slot:number){
       for(let i=0;i<count;i++){
         const a=(i+band*.381)/count*tau,c=cos(a),s=sin(a);
         const rear=(1-c)*.5;
-        const y=.362+.038*band-.021*band*band-rear*(.039+.034*band)-Math.max(0,1-c*c)*.021*band;
+        const wave=tailored?.034*s+.014*sin(7*a+.71*band):0;
+        const y=.362+.038*band-.021*band*band-rear*(.039+.034*band)-Math.max(0,1-c*c)*.021*band+wave;
         if(c>.47&&band>1)continue;
         const w=.02+.008*sin(34*a+.86*band);
         const r=.184-.014*band;
@@ -156,15 +184,15 @@ export function comb(k:Kit,o:Outfit,slot:number){
         [x-.008,.335+.009*sin(j),.156,.013],[x+.011,.346,.151,.007],
         [x+.009,.362,.141,.0001]],[0,.21,.93],j%3===0);
     }
-    headset(k,o);
+    headset(k,o,tailored);
     return;
   }
 
   if(chen){
     for(const s of [-1,1]){
       for(let j=0;j<8;j++){
-        const t=j/7;
-        lock(j,[[s*.097,.36-.107*t,.091,.012],[s*.149,.367-.119*t,.073,.027],
+        const t=j/7,recede=tailored?.036*t:0;
+        lock(j,[[s*(.097+recede),.36-.107*t,.091-recede,.012],[s*.149,.367-.119*t,.073-recede,.027],
           [s*.174,.347-.101*t,.018,.027],[s*.17,.311-.128*t,-.063,.022],
           [s*.125,.293-.156*t,-.128,.018],[s*.066,.267-.122*t,-.154,.0002]],
           [s*.91,.261,.28],j%3===1,.61);

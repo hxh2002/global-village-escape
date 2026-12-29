@@ -27,7 +27,7 @@ def save(path, img):
     cv.imencode(path.suffix, img)[1].tofile(path)
 
 
-def capture(who, dest, reserve, six, candidate):
+def capture(who, dest, reserve, classic):
     js = subprocess.check_output(['node', '-e',
         "process.stdout.write(require('esbuild').buildSync({entryPoints:[process.argv[1]],"
         "bundle:true,write:false,format:'iife'}).outputFiles[0].contents)", str(CAMERA)])
@@ -52,36 +52,17 @@ def capture(who, dest, reserve, six, candidate):
         page.goto('http://127.0.0.1/')
         page.add_script_tag(content=js.decode())
         index = CAST.index(who)
-        page.evaluate('a=>fit(...a)', [index, six and candidate])
+        page.evaluate('a=>fit(...a)', [index, classic])
         for view, args in (ANGLES | RESERVE if reserve else ANGLES).items():
             data = page.evaluate('a=>capture(...a)', args)
             (dest / f'{view}.png').write_bytes(base64.b64decode(data))
-        if six:
-            for step, angle in enumerate([65, 96, -35, 36]):
-                page.evaluate('a=>motion(...a)', [index, step])
-                data = page.evaluate('a=>capture(a, 0, 0)', angle)
-                (dest / f'move-{step}.png').write_bytes(base64.b64decode(data))
-            ref = page.evaluate('i=>reference(i)', index)
+        for step, angle in enumerate([65, 96, -35, 36]):
+            page.evaluate('a=>motion(...a)', [index, step])
+            data = page.evaluate('a=>capture(a, 0, 0)', angle)
+            (dest / f'move-{step}.png').write_bytes(base64.b64decode(data))
         browser.close()
         if errors:
             raise RuntimeError(errors)
-        if six:
-            return ref
-
-
-def pixel_plate(img, ref, direction):
-    # Draw occupied cells of the original pixel engine, independently of the
-    # story mesher. Keep the old body plate, replacing only the head band.
-    line = round(864 - ref['chin'] * 320)
-    img[:line] = 0
-    for x, y, z, col in sorted(ref['cells'], key=lambda c: direction*c[2]):
-        u = 384 + direction*x*320*ref['width']
-        v = 864 - (ref['center']+y*ref['unit'])*320
-        w, h = ref['width']*160, ref['unit']*160
-        img[round(v-h):round(v+h), round(u-w):round(u+w)] = (col & 255, col >> 8 & 255, col >> 16 & 255, 255)
-    return img
-
-
 # extents and edge comparison adapted from dollkit views.py / compare.py,
 # commit 43263be. MIT, see dollkit-LICENSE.txt. Include inner edges and
 # measure distances in both directions, so missing pieces count as well.
@@ -158,7 +139,7 @@ def main():
     p.add_argument('--baseline', type=Path)
     p.add_argument('--previous', type=Path)
     p.add_argument('--final', action='store_true')
-    p.add_argument('--six', action='store_true')
+    p.add_argument('--classic', action='store_true')
     p.add_argument('--note', required=True)
     a = p.parse_args()
     dest, baseline = a.out, a.baseline or a.out
@@ -166,15 +147,13 @@ def main():
         p.error('comparison needs --baseline')
     plates = {v: Path(f'public/assets/people/{a.actor}-{v}.webp') for v in ['front', 'back']}
     fingerprint = hashlib.sha256(CAMERA.read_bytes() + Path(__file__).read_bytes()
-        + (b''.join(Path(x).read_bytes() for x in ['src/art/Proportions.ts', 'src/engine/model/heads.ts',
-            'src/engine/model/joint.ts', 'src/engine/model/volume.ts']) if a.six else b'')
         + b''.join(src.read_bytes() for src in plates.values())).hexdigest()
     if a.baseline:
         prev = json.loads((baseline/'report.json').read_text())
         if prev['setup'] != fingerprint:
             raise ValueError('Do not change framing, measurement or source plates between trials')
     dest.mkdir(exist_ok=False, parents=True)
-    ref = capture(a.actor, dest, not a.baseline or a.final, a.six, bool(a.baseline))
+    capture(a.actor, dest, not a.baseline or a.final, a.classic)
     report = dict(actor=a.actor, setup=fingerprint, note=a.note, views={})
     sheets, details, refs, validation = [], [], {}, []
     for v in (ANGLES | RESERVE if a.final else ANGLES):
@@ -195,20 +174,29 @@ def main():
                 # Fixed at baseline. Never refit an individual iteration.
                 img = read(plates[v])
                 _, top, _, height = cv.boundingRect((img[:, :, 3] > 127).astype(np.uint8))
-                _, y, _, h = cv.boundingRect(m.astype(np.uint8))
+                # Fixed ground plane and height classes, independent of the mesh.
+                h = round(320 * (2.44 if a.actor == 'guard' else 2.0))
+                y = 864 - h
                 s = h / height
                 mat = np.float32([[s, 0, W/2-img.shape[1]*s/2], [0, s, y-top*s]])
                 img = cv.warpAffine(img, mat, (W, H))
-                if a.six:
-                    img = pixel_plate(img, ref, 1 if v == 'front' else -1)
                 save(dest/f'{v}-art.png', img)
             art = read(baseline/f'{v}-art.png')
             r = refs[v] = mask(art)
             score, heat = compare(r, m)
             info['vs_art'] = score
-            if a.six:
-                line = round(864 - ref['chin'] * 320)
-                info['head_iou'] = iou(r[:line], m[:line])
+            line = 864 - round(320 * (1.94 if a.actor == 'guard' else 1.59))
+            info['head_iou'] = iou(r[:line], m[:line])
+            shared = r & m
+            # Compare large colour masses, avoiding sensitivity to a single thread.
+            def lab(image):
+                bgr = cv.GaussianBlur(show(image), (13, 13), 2.5)
+                return cv.cvtColor(bgr.astype(np.float32)/255, cv.COLOR_BGR2LAB)
+            distances = np.linalg.norm(lab(art) - lab(new), axis=2)
+            info['mean_lab_distance'] = round(float(distances[shared].mean()), 3)
+            info['head_lab_distance'] = round(float(distances[:line][shared[:line]].mean()), 3)
+            save(dest/f'{v}-pigment.png', cv.applyColorMap(
+                np.clip(distances * shared * 4, 0, 255).astype(np.uint8), cv.COLORMAP_MAGMA))
             save(dest/f'{v}-heat.png', heat)
             # Flag candidate small voids and sudden changes inside the outline.
             holes = cv.morphologyEx(m.astype(np.uint8), cv.MORPH_CLOSE, np.ones((7, 7), np.uint8)) > 0
@@ -228,15 +216,15 @@ def main():
     report['art_mirror_iou'] = iou(refs['front'], refs['back'][:, ::-1])
     save(dest/'review.png', np.vstack([np.hstack(sheets[:2]), np.hstack(sheets[2:])]))
     save(dest/'details.png', np.hstack(details))
-    if a.six:
-        rows = [sheet([(str(i), show(read(folder/f'move-{i}.png'))) for i in range(4)], .45)
+    rows = [sheet([(str(i), show(read(folder/f'move-{i}.png'))) for i in range(4)], .45)
                 for folder in [a.previous or baseline, dest]]
-        save(dest/'motion.png', np.vstack(rows))
+    save(dest/'motion.png', np.vstack(rows))
     if validation:
         save(dest/'reserve.png', np.hstack(validation))
     raw = json.dumps(report, indent=2, ensure_ascii=False)
     (dest/'report.json').write_text(raw, encoding='utf8')
-    print(a.actor, [(v, d.get('vs_art',d['vs_previous'])) for v,d in report['views'].items()], report['art_mirror_iou'])
+    print(a.actor, [(v, d['vs_art']['iou'], d['head_iou'], d['mean_lab_distance'])
+                    for v, d in report['views'].items() if v in plates])
 
 
 if __name__ == '__main__':

@@ -6,6 +6,10 @@
 
 小工具中的字标、站台和图标由 `src/arcade/` 的绘制代码生成。界面使用 TakWolf 的 [Fusion Pixel 12px 2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10) 简体中文等宽版子集，修改后命名为 Night Express Subset。字体和上游字形的许可全文随 [licenses.json](src/arcade/entry/licenses.json) 分发。小工具包不包含下列剧情版的字体、图像、录音和 3D 依赖。
 
+## 8.0.0　车站群像
+
+使用 [OpenGame GCD](https://opengame.io/gcd) 的六份本地 GLB 做人体比例研究，目录编号为 621、745、916、1127、2090、1206。[Blender 测量工具](tools/atelier/armature-fit.py)提取肩宽相对身高的比例，汇总前五人双手的掌部截面和指节比例。仓库保留量化尺寸，角色网格、服装、贴图、骨架和动作由本项目制作。没有随游戏或仓库分发 GCD 模型、原图或动画。下载和使用原始素材请参阅 [OpenGame 许可](https://github.com/opengamehq/game-character-database/blob/main/LICENSE.md)。
+
 ## 5.0.0　南岸
 
 远岸全景由 OpenAI 内置 imagegen 为本项目生成，见[制作记录](docs/SOUTH.md)。[沿河风场](src/south/Wind.ts)改编自 Felix Yang 的 [Vitrine · A Bend in June](https://github.com/felixpy/vitrine/blob/76684e8aec1caa04d4728ceab590a2216abc0f15/src/scenes/three-tableaux/works/a-bend-in-june/wind.ts)，© 2026 Felix Yang，[MIT 许可](public/licenses/vitrine.txt)。树冠、落叶、栈桥、水光和人物交互由本项目实时绘制。落水和拨号使用现有 Web Audio 音效系统合成。

@@ -1,5 +1,5 @@
 /**
- * 饰物使用刚性绑定。六头身外套在布片控制点间插值，旧造型仍用腿与衣摆枢轴。
+ * 饰物使用刚性绑定。剧情版外套在布片控制点间插值，体素烘焙沿用腿与衣摆枢轴。
  * 大轮廓的索引排在前面，远景只缩短 drawRange，两个 LOD 共用骨架和缓存。
  */
 import * as THREE from 'three';
@@ -132,7 +132,7 @@ export function prepareCast(all=false){
   if(all)for(const id of ['lin','mara','chen','elias','guard'] as const)wardrobe(id);
 }
 
-function outfitMaterial(cut?:Cut) {
+function outfitMaterial(cut?:Cut,tailored=false) {
   const {front,back}=wardrobe(cut);
   const m = matInstance({ vertexColors: true, flat:false, ao: 0.33, aoH: 0.7, rim: .085, rimColor: 0xb5e7ee });
   // 保留全场统一的月光和接地处理。每片的粗糙度、金属度、设备灯通量随顶点传入。
@@ -140,9 +140,10 @@ function outfitMaterial(cut?:Cut) {
   const gaze=new THREE.Vector2();
   m.userData.gaze=gaze;
   const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => key + '|gouache';
+  m.customProgramCacheKey = () => key + (tailored?'|print':'|gouache');
   m.onBeforeCompile = (shader, renderer) => {
     base.call(m, shader, renderer);
+    if(tailored)shader.fragmentShader='#define STATION_PRINT\n'+shader.fragmentShader;
     // 织纹和厚涂共用绑定姿态坐标，缩小时衰减以抑制闪点。
     shader.uniforms.eyeFocus={value:gaze};
     shader.uniforms.garmentFront=front;
@@ -162,6 +163,8 @@ function outfitMaterial(cut?:Cut) {
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
+  // Screen-door fade keeps depth writes and the same physical silhouette.
+  if(opacity<1. && fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))>opacity)discard;
   float wool = smoothstep(.61,.79,vFabric.x)*(1.-step(.1,vFabric.y));
   float thread = sin(vOil.y*347.+vOil.x*98.)*sin(vOil.x*261.-vOil.z*157.);
   float close = 1.-smoothstep(.002,.009,length(fwidth(vOil)));
@@ -201,6 +204,14 @@ function outfitMaterial(cut?:Cut) {
     under += vec3(.13,.15,.13)*sun + vec3(.06,.015,.015)*value;
     vec3 skin=mix(paint*under,outgoingLight,.20);
     outgoingLight=skin+sky*rim*.135;
+    #ifdef STATION_PRINT
+      // Warm reflected light at the terminator. The neck and concha share
+      // the face's shadow palette rather than a single unmodulated colour.
+      float plane=smoothstep(-.69,.63,ramp);
+      vec3 skinTone=mix(vec3(.41,.24,.32),vec3(1.03,.92,.83),plane);
+      float throat=smoothstep(1.49,1.62,vOil.y);
+      outgoingLight=mix(paint*skinTone,outgoingLight,.32)*mix(1.,.72,throat)+sky*rim*.076;
+    #endif
   }else if(type<2.5){
     vec3 hair = mix(pigment,outgoingLight,.17);
     float stripe = dot(N,normalize(vec3(.02,.89,.42))) + .07*dabs*fine;
@@ -213,6 +224,13 @@ function outfitMaterial(cut?:Cut) {
     hair*=1.+fibres;
     hair+=vec3(.042,.022,.015)*(shine+.32*max(0.,fibres))*(.46+.54*shadow)+sky*(rim*.117+.019*sun);
     outgoingLight=hair;
+    #ifdef STATION_PRINT
+      float band=dot(N,normalize(vec3(-.37,.83,.42)))+.046*dabs*fine;
+      float strand=sin(streak*1.9+.8*dabs)*visible;
+      vec3 reflected=mix(vec3(.32,.29,.48),vec3(.99,.84,.83),smoothstep(-.44,.52,band));
+      outgoingLight=mix(outgoingLight,paint*reflected,.44);
+      outgoingLight+=paint*(.25+.19*strand)*smoothstep(.47,.6,band)*(1.-smoothstep(.62,.8,band));
+    #endif
   }else if(type<3.5){
     vec2 p=vPaint.xy-eyeFocus;
     float r=length(p);
@@ -240,6 +258,17 @@ function outfitMaterial(cut?:Cut) {
     vec3 under=mix(vec3(.53,.42,.54),vec3(1.21,1.07,1.01),smoothstep(-.42,.14,ramp));
     vec3 litFace=baseFace*(under+sun*vec3(.18,.145,.098));
     outgoingLight=litFace*(.90+.10*clamp(length(outgoingLight),0.,1.6))+sky*rim*.072;
+    #ifdef STATION_PRINT
+      // Preserve brush values at the eyelids. Roll light gently through
+      // the cheekbones while keeping a crisp, cool edge on the shadow side.
+      float lightSide=smoothstep(-.52,.43,ramp);
+      vec3 skinGrade=mix(vec3(.54,.42,.59),vec3(1.11,1.1,1.15),lightSide);
+      float ridge=smoothstep(.69,.88,value)*fine;
+      vec3 pearly=vec3(1.,.71,.51)*(.028*ridge+.009*dabs*fine);
+      vec3 gouache=mix(baseFace,vec3(dot(baseFace,vec3(.26,.66,.08))),.064);
+      outgoingLight=mix(litFace,gouache*skinGrade,.73)+pearly+sky*rim*.082;
+      outgoingLight+=vec3(.21,.18,.135)*smoothstep(.4,.83,max(printed.r,printed.g))*irisMotion;
+    #endif
   }else{
     vec4 dye = type<7.5 ? texture2D(garmentFront,vPaint.xy) : texture2D(garmentBack,vPaint.xy);
     if(vRound>1.){
@@ -257,6 +286,12 @@ function outfitMaterial(cut?:Cut) {
     vec3 lightAtThread=clamp(outgoingLight/(paint+.025),vec3(.08),vec3(2.5));
     outgoingLight=fabricColor*mix(under,lightAtThread,.23)+sky*rim*.067;
     outgoingLight+=braid*(.045+.3*sun+.13*rim)*vec3(1.,.67,.32);
+    #ifdef STATION_PRINT
+      // Broad value groups preserve the insignia at play scale. At close
+      // range a lighter edge follows the actual cloth normal, including folds.
+      float selvage=smoothstep(.66,.93,edge)*fine;
+      outgoingLight+=fabricColor*(.052*dabs*fine+.083*selvage)+sky*.045*selvage;
+    #endif
 
   }
   // Keep the dark edge on the shadow side, with cool breaks in the ink.
@@ -272,54 +307,6 @@ function outfitMaterial(cut?:Cut) {
   return m;
 }
 
-// Three bands of pigment, a cool shadow, warm key and narrow edge light.
-// The live light field still contributes to the value and to specular glints.
-function inkMaterial(cut?:Cut){
-  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.79})
-  const {front,back}=wardrobe(cut)
-  m.userData.gaze=new THREE.Vector2()
-  m.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{garmentFront:front,garmentBack:back,frontReady:front.ready,backReady:back.ready})
-    const vary='varying vec3 vFabric,vPaint; varying float vRound;\n'
-    shader.vertexShader=vary+'attribute vec3 fabric,paintInk; attribute float rounding;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvFabric=fabric; vPaint=paintInk; vRound=rounding;')
-    shader.fragmentShader=vary+'uniform sampler2D garmentFront,garmentBack; uniform float frontReady,backReady;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 base=diffuseColor.rgb;
-      float glow=vFabric.z;
-      if(vPaint.z>6.5){
-        // Printed folds and embroidery are registered on the old body cut.
-        // Keep the saddle leather and gold while dyeing large areas anew.
-        bool front=vPaint.z<7.5;
-        vec4 dye=front?texture2D(garmentFront,vPaint.xy):texture2D(garmentBack,vPaint.xy);
-        if(vRound>1.){
-          vec4 peer=front?texture2D(garmentBack,vFabric.xz):texture2D(garmentFront,vFabric.xz);
-          dye=mix(dye,peer,(vRound-1.)*frontReady*backReady);
-        }
-        float value=dot(dye.rgb,vec3(.22,.67,.11));
-        float braid=smoothstep(.025,.13,dye.r-dye.b);
-        // Pull ochre midtones towards the uniform. Preserve narrow metallic highlights.
-        float thread=braid*(.29+.71*smoothstep(.095,.23,value));
-        vec3 printColor=mix(base*(.61+.73*smoothstep(.009,.21,value)),dye.rgb*1.38,.15+.76*thread);
-        base=mix(base,printColor,smoothstep(.36,.9,dye.a)*(front?frontReady:backReady));
-        glow=0.;
-      }
-      float key=dot(normal,normalize(vec3(-.52,.76,.49)));
-      float facing=abs(dot(normal,normalize(vViewPosition)));
-      float edge=1.-smoothstep(.03,.27,facing);
-      float paper=smoothstep(-.14,-.05,key);
-      float glint=smoothstep(.61,.69,key);
-      vec3 tint=mix(vec3(.37,.35,.55),vec3(.79,.73,.78),paper);
-      tint+=glint*vec3(.28,.26,.19);
-      vec3 ink=base*tint;
-      ink=mix(ink,vec3(.011,.008,.042),.72*edge);
-      ink+=vec3(.11,.19,.21)*smoothstep(.14,.49,normal.y)*edge;
-      outgoingLight=ink*.88+min(outgoingLight,vec3(1.3))*.14+
-        totalEmissiveRadiance*.86+base*glow;
-      #include <opaque_fragment>`)
-  }
-  return m
-}
-
 export class CharacterSkin {
   private readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly farCount: number;
@@ -327,7 +314,7 @@ export class CharacterSkin {
   readonly height: number;
   private distant = false;
 
-  constructor(root: THREE.Group, parts: Part[], heels?: ReadonlyMap<THREE.Bone,THREE.Bone>,six=false,tailor?:Tailoring) {
+  constructor(root: THREE.Group, parts: Part[], heels?: ReadonlyMap<THREE.Bone,THREE.Bone>,tailored=false,tailor?:Tailoring) {
     root.updateMatrixWorld(true);
     const bones: THREE.Bone[] = [];
     let height = 0;
@@ -460,7 +447,7 @@ export class CharacterSkin {
     geo.setDrawRange(this.nearStart,Infinity);
     geo.computeVertexNormals();
     const cut=parts.find(p=>p.paint.cut)?.paint.cut;
-    this.mesh = new THREE.SkinnedMesh(geo, six?inkMaterial(cut):outfitMaterial(cut));
+    this.mesh = new THREE.SkinnedMesh(geo, outfitMaterial(cut,tailored));
     root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(bones));
     this.mesh.castShadow = this.mesh.receiveShadow = true;

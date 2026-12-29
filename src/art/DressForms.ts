@@ -92,7 +92,7 @@ const body:Record<Cut,number[][]>={
   ],
 };
 
-export function jacket(k:Kit,cut:Cut,o?:Outfit){
+export function jacket(k:Kit,cut:Cut,o?:Outfit,tailored=false){
   const color=o?.top??0x20223a;
   const rows=body[cut];
   for(const back of [false,true]){
@@ -116,9 +116,12 @@ export function jacket(k:Kit,cut:Cut,o?:Outfit){
   }
   if(o){
     loft(k,{...tone(o.skin),surface:'skin'},[[.52,.094,.087],[.597,.084,.083],[.687,.075,.074,.007],[.747,.075,.079,.008]],.94,22);
-    if(cut==='lin')collar(k,o,0);
+    if(cut==='lin'){
+      if(!tailored)collar(k,o,0);
+    }
     else if(cut==='mara'){
-      loft(k,tone(0xf4d6a1),[[.576,.094,.09],[.62,.089,.088],[.633,.084,.083]],.91,24);
+      loft(k,tone(0xf4d6a1),[[.553,.11,.106],[.601,.092,.094],[.633,.084,.083]],.91,32,true,
+        ([x,y,z],a)=>({point:[x,y-(tailored?.056*Math.max(0,cos(a))**6:0),z]}));
       loft(k,tone(0x182d2b),[[.531,.134,.123],[.599,.096,.101]],.94,28);
       loft(k,bronze,[[.594,.103,.107],[.598,.102,.106]],.9,24,false);
     }
@@ -127,7 +130,7 @@ export function jacket(k:Kit,cut:Cut,o?:Outfit){
       const section=(v:number)=>[.548+.11*v,.135-.042*v,.111-.024*v] as [number,number,number];
       for(const [mat,lo,hi] of [[velvet,0,1],[burnish,.88,.96]] as const){
         loft(k,mat,[section(lo),section(hi)],.92,24,true,([x,y,z],a)=>({
-          point:[mat===velvet?x:x*1.02,y-.041*cos(a),mat===velvet?z:z*1.02],
+          point:[mat===velvet?x:x*1.02,y-(tailored&&cut==='elias'?.089:.041)*cos(a),mat===velvet?z:z*1.02],
         }));
       }
     }
@@ -178,8 +181,9 @@ const sizes:Record<Cut,number[]>={
   guard:[.817,.217,.285,.147,.349,.62,.18,0x881927],
 };
 
-export function coatTails(k:Kit,cut:Cut,o?:Outfit){
-  const [length,waist,fan,depth,base,frontGap,backGap,inner]=sizes[cut];
+export function coatTails(k:Kit,cut:Cut,o?:Outfit,tailored=false){
+  const [baseLength,waist,fan,depth,base,frontGap,backGap,inner]=sizes[cut];
+  const length=tailored?({chen:.486,elias:.482,guard:.684,lin:.49,mara:.166})[cut]:baseLength;
   const rows=tails[cut];
   const guard=cut==='guard',lin=cut==='lin',aid=cut==='elias',apron=cut==='chen';
   const lining=tone(inner);
@@ -196,7 +200,8 @@ export function coatTails(k:Kit,cut:Cut,o?:Outfit){
       const section=crossSection(cut,p(0),waist+fan*t**(lin?1.12:1.42)+.025*sin(t*PI),
         lerp(depth,base,t**1.33),'tail');
       const {shift,exp}=section;
-      const w=cut==='mara'?.152+.072*t:Math.max(section.w,guard?.212:apron?.231:.186);
+      const flare=tailored?(guard?.067:apron?.04:aid?.038:0)*t:0;
+      const w=cut==='mara'?.152+.072*t:Math.max(section.w,guard?.212:apron?.231:.186)+flare;
       const d=Math.max(section.d,guard?.148:apron?.166:cut==='mara'?.123+.034*t:.13);
       const fold=(.007*sin(7*a+t*2)+.013*cos(12*a+.9*t)+.006*cos(16*a+.23))*t;
       const edge=(1-q)**2;
@@ -237,7 +242,7 @@ export function coatTails(k:Kit,cut:Cut,o?:Outfit){
   }
   if(guard||aid){
     // Separate split placket. The guard's long point projects past both knees.
-    const at=guard?.657:.177;
+    const at=guard?(tailored?.543:.657):.177;
     for(const back of [false,true]){
       const pull:number[]=[];
       const g=surface(10,10,(u,v)=>{
@@ -257,7 +262,7 @@ export function coatTails(k:Kit,cut:Cut,o?:Outfit){
 
 // A separate cape with a curved hem, rather than painting a dark line on
 // the underlying torso. The lower edge peels away from the arm when lifted.
-export function cape(k:Kit,cut:'lin'|'guard'){
+export function cape(k:Kit,cut:'lin'|'guard',tailored=false){
   const lin=cut==='lin';
   for(const back of [false,true])for(const side of [-1,1]){
     const b=back?-1:1;
@@ -266,10 +271,14 @@ export function cape(k:Kit,cut:'lin'|'guard'){
       const start=back?0:lin?.124*tip:.336+.135*tip;
       const a=lerp(start,PI*.5,q);
       const fold=(.009*cos(14*a+.9)+.004*cos(a*24-.46))*tip;
-      const x=(lin?.147+.305*flare**1.24:.159+.333*flare)+fold+extra;
-      const z=(lin?.118+.119*flare:.149+.121*flare)+fold+extra;
+      // Set the neck seam under the wool. Rise over the sleeve head on
+      // both sides of the shoulder without lifting the hem or centre seam.
+      const shoulder=lin&&tailored?smooth(q,.36,.81):0;
+      const under=lin&&tailored?(1-tip)*(1-shoulder):0;
+      const x=(lin?.147+.305*flare**1.24:.159+.333*flare)+fold+extra-.033*under-.032*shoulder*tip;
+      const z=(lin?.118+.119*flare:.149+.121*flare)+fold+extra-.045*under;
       const y=(lin?.656:.804)-tip*((lin?.302:.338)+.014*cos(a*5))
-        +b*cos(a)*tip*(lin?.066:.069);
+        +b*cos(a)*tip*(lin?.066:.069)-.103*under+.055*tip*(1-tip)*shoulder;
       const screenX=side*b;
       const r=lin?lerp(74,245,t):lerp(111,294,t);
       const ux=lerp(back?0:lin?0:48+16*t,r,power(sin(q*PI*.5),.94));
@@ -342,7 +351,7 @@ function sleevePlan(cut:Cut,t:number){
   return [1,2,3,4].map(col=>spline(rows,v,col));
 }
 
-export function sleeves(upper:Kit,lower:Kit,side:number,cut:Cut,o?:Outfit){
+export function sleeves(upper:Kit,lower:Kit,side:number,cut:Cut,o?:Outfit,articulated=false){
   const guard=cut==='guard',bare=cut==='chen'||cut==='elias';
   const top=o?.top??0x202337;
   for(const arm of [false,true]){
@@ -380,7 +389,7 @@ export function sleeves(upper:Kit,lower:Kit,side:number,cut:Cut,o?:Outfit){
   const w=guard?.084:bare?.073:cut==='mara'?.054:.063;
   lower.orb(tone(top),0,0,0,w,w*.79,w*1.08,0,true);
   if(!o)return;
-  hand(lower,o,side);
+  if(!articulated)hand(lower,o,side);
   if(cut==='lin'){
     // Rolled sleeves end above the wrist, as on the station plate.
     loft(lower,{...tone(o.skin),surface:'skin'},[[-.31,.032,.03],[-.251,.036,.034],
@@ -462,11 +471,31 @@ export function breeches(thigh:Kit,calf:Kit,o:Outfit,side:number){
   calf.orb(tone(o.pants),0,-.003,0,.079,.072,.086,0,true);
 }
 
-export function fittings(k:Kit,cut:Cut,six=false){
+// Three continuous rolls of wool with an overlapping bias fold. The inner
+// edge closes against the neck and the outer one sits on top of the cape.
+function wrap(k:Kit){
+  for(let j=0;j<3;j++){
+    const dye=tone([0x831826,0xac2025,0xbe2d28][j],.97);
+    const w=.247-j*.035, d=.208-j*.018, h=.58+.041*j;
+    loft(k,dye,[[h-.061,.105,.103],[h-.047,w*.83,d*.87],
+      [h-.028,w,d],[h-.006,w+.004,d+.008],[h+.018,w-.007,d],
+      [h+.035,w*.81,d*.86],[h+.042,.066,.063]],.92,64,true,([x,y,z],a,v)=>{
+      const c=cos(a), s=sin(a);
+      const bias=(j===1?-.024:.022)*s+.006*sin(a*3+.62*j);
+      const ripple=1+.022*sin(12*a+v*4)+.014*cos(7*a-v*5);
+      const edge=.49+.49*sin(PI*v)+.076*sin(11*a+.9*j+v*6);
+      return {point:[x*ripple,y-.033*c+bias+.003*sin(16*a+v*3),z*ripple+.009],
+        tint:[edge,edge,edge]};
+    });
+  }
+}
+
+export function fittings(k:Kit,cut:Cut,tailored=false){
   if(cut==='lin'){
-    cape(k,'lin');
+    cape(k,'lin',tailored);
     // Pleats rise towards the back and cross over the open neckline.
-    for(let i=0;i<3;i++){
+    if(tailored)wrap(k);
+    else for(let i=0;i<3;i++){
       const h=.581+.036*i,w=.224-.019*i;
       loft(k,tone([0x8b1d21,0xc12723,0xa92021][i]),[
         [h-.062,w*.75,.135],[h-.042,w,.185],[h-.014,w+.007,.19],
@@ -479,11 +508,9 @@ export function fittings(k:Kit,cut:Cut,six=false){
     k.ring(gold,.144,.483,.169,.028,.003);
   }
   if(cut==='mara'){
-    if(!six){
-      loft(k,hide,[[.097,.169,.133],[.114,.171,.14],[.142,.165,.131]],.89,32);
-      k.box(bronze,.067,.049,.015,0,.118,.145);
-      k.box(hide,.048,.034,.018,0,.118,.15);
-    }
+    loft(k,hide,[[.097,.169,.133],[.114,.171,.14],[.142,.165,.131]],.89,32);
+    k.box(bronze,.067,.049,.015,0,.118,.145);
+    k.box(hide,.048,.034,.018,0,.118,.15);
     for(const s of [-1,1]){
       sweep(k,bronze,[[s*.004,.542,.138,.011],[s*.053,.545,.141,.034],
         [s*.079,.569,.123,.028],[s*.095,.565,.109,.0002]],.45,[0,0,1],true);
@@ -498,8 +525,8 @@ export function fittings(k:Kit,cut:Cut,six=false){
   }
   if(cut==='chen'){
     // A real pendant casts its own shadow across the leather.
-    const y=.307,z=six?.181:.13;
-    if(six)k.line(bronze,.005,[-.09,.55,.098],[-.064,.464,.154],[0,.389,z],[.07,.458,.164],[.088,.55,.098]);
+    const y=.307,z=tailored?.181:.13;
+    if(tailored)k.line(bronze,.005,[-.09,.55,.098],[-.064,.464,.154],[0,.389,z],[.07,.458,.164],[.088,.55,.098]);
     k.orb(antique,0,y,z,.068,.072,.017,0,true);
     k.ring(gold,0,y,z+.016,.058,.006);
     k.orb(tone(0xffe2ad),0,y,z+.015,.056,.055,.009,0,true);
@@ -519,11 +546,12 @@ export function fittings(k:Kit,cut:Cut,six=false){
       const y=.769+j*.022;
       loft(k,j%2?bronze:antique,[[y,.088,.087],[y+.014,.088,.086]],.87,18);
     }
-    for(const [p,a,b] of [[coal,0,1],[burnish,.929,.967]] as const){
+    for(const [p,a,b] of [[coal,0,1],[burnish,.929,.967],[seal,0,1]] as const){
+      if(!tailored&&p===seal)continue;
       k.shape(p,surface(32,4,(u,v)=>{
-        const t=lerp(a,b,v),q=lerp(.62,tau-.62,u),r=.156+t*.037+(p===coal?0:.003);
-        return {point:[r*sin(q),.715+t*.166-.041*cos(q),r*cos(q)]};
-      }),true);
+        const t=lerp(a,b,v),q=lerp(.62,tau-.62,u),r=.156+t*.037+(p===seal?-.002:p===coal?0:.003);
+        return {point:[r*sin(q),.715+t*(tailored?.219:.166)-.041*cos(q),r*cos(q)]};
+      },false,p===seal),true);
     }
   }
 }

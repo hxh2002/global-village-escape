@@ -1,5 +1,4 @@
-import { equipped, dye, sixHeads } from '../art/Costumes';
-import { illustratedHead,uniform } from '../art/Illustration';
+import { equipped, dye } from '../art/Costumes';
 import * as T from 'three';
 import { box, brass, cherry, cyl, group, ink, orb, stroke } from './Workshop';
 import { ease } from './Direction';
@@ -29,20 +28,16 @@ function portraitRig(parent:T.Group,o:Outfit,style:number){
   const coat=joint(model,0,.014,0);coat.scale.set(.66,.573,.75);
   const cloth=new Kit(coat,parts);
   if(style)upperCoat(cloth,o,style,true);
-  else{jacket(cloth,'lin',o);fittings(cloth,'lin');}
+  else{jacket(cloth,'lin',o,true);fittings(cloth,'lin',true);}
   const tail=style?joint(coat,.13,.57,-.16):joint(coat,.118,.592,-.218);
   pennant(new Kit(tail,parts),o,false);
   const head=joint(model,0,.391,0);
-  let eye:T.Bone;
-  if(sixHeads())eye=illustratedHead(head,parts,0,1.564,.67);
-  else{
-    const skull=joint(head,0,-.022,.012);skull.scale.set(.566,.497,.56);
-    eye=joint(skull,0,eyeHeight,0);
-    castFace(new Kit(skull,parts),eye,o,0);
-    accents(new Kit(coat,parts),new Kit(skull,parts),o,style);
-    chignon(new Kit(joint(skull,0,.3,-.15),parts));
-  }
-  const mesh=new CharacterSkin(model,parts,undefined,sixHeads());
+  const skull=joint(head,0,-.022,.012);skull.scale.set(.554,.519,.56);
+  const eye=joint(skull,0,eyeHeight,0);
+  castFace(new Kit(skull,parts),eye,o,0,true);
+  accents(new Kit(coat,parts),new Kit(skull,parts),o,style);
+  chignon(new Kit(joint(skull,0,.3,-.15),parts));
+  const mesh=new CharacterSkin(model,parts,undefined,true);
   parent.add(model);
   return (t:number,look:number,taking:boolean,lag:number)=>{
     tail.rotation.set(.022*Math.sin(t*1.8)+.11*lag,lag*.63,-.17*lag);
@@ -60,7 +55,7 @@ function portraitRig(parent:T.Group,o:Outfit,style:number){
 
 export function librarian(parent:T.Group,medicine:T.Group){
   const style=equipped(0),base=railwayColours(dye(OUTFITS[0],style),style);
-  const suit=sixHeads()?uniform(base,0,style):base,blue=suit.top,skin=suit.skin;
+  const suit=base,blue=suit.top,skin=suit.skin;
   const body=group(parent,.035,0,-.316);
   const pose=portraitRig(body,suit,style);
   body.visible=false;

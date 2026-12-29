@@ -1,0 +1,520 @@
+{
+  "base": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "7.0 release against original full costume and portrait art, paired scale classes",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 169396,
+        "vs_art": {
+          "iou": 0.71584,
+          "mean_px": 15.292,
+          "p95_px": 46.35
+        },
+        "head_iou": 0.71526,
+        "mean_lab_distance": 20.787,
+        "head_lab_distance": 41.03,
+        "possible_void_px": 169
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 161578
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 107286
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 170212,
+        "vs_art": {
+          "iou": 0.70943,
+          "mean_px": 16.529,
+          "p95_px": 51.538
+        },
+        "head_iou": 0.72896,
+        "mean_lab_distance": 18.618,
+        "head_lab_distance": 28.07,
+        "possible_void_px": 68
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "classic": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "6.0 originals with classic face, original shoulders and legacy cloth",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.935,
+          "mean_px": 2.289,
+          "p95_px": 14.591
+        },
+        "pixels": 173341,
+        "vs_art": {
+          "iou": 0.7071,
+          "mean_px": 15.495,
+          "p95_px": 45.943
+        },
+        "head_iou": 0.6218,
+        "mean_lab_distance": 17.93,
+        "head_lab_distance": 27.752,
+        "possible_void_px": 165
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.93435,
+          "mean_px": 2.518,
+          "p95_px": 16.0
+        },
+        "pixels": 166171
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.90362,
+          "mean_px": 3.496,
+          "p95_px": 25.167
+        },
+        "pixels": 109064
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.9375,
+          "mean_px": 2.295,
+          "p95_px": 15.594
+        },
+        "pixels": 174539,
+        "vs_art": {
+          "iou": 0.70554,
+          "mean_px": 16.495,
+          "p95_px": 51.132
+        },
+        "head_iou": 0.67919,
+        "mean_lab_distance": 15.026,
+        "head_lab_distance": 19.647,
+        "possible_void_px": 116
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "1": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Blender sculpt and cast palette, anatomical proportions, shoulder and hand measurements, retained cloth simulation",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.87442,
+          "mean_px": 4.692,
+          "p95_px": 24.969
+        },
+        "pixels": 160405,
+        "vs_art": {
+          "iou": 0.74877,
+          "mean_px": 12.676,
+          "p95_px": 40.591
+        },
+        "head_iou": 0.7653,
+        "mean_lab_distance": 17.979,
+        "head_lab_distance": 26.993,
+        "possible_void_px": 216
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.88768,
+          "mean_px": 4.791,
+          "p95_px": 27.166
+        },
+        "pixels": 155121
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.84492,
+          "mean_px": 5.66,
+          "p95_px": 28.0
+        },
+        "pixels": 98903
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.87505,
+          "mean_px": 4.803,
+          "p95_px": 24.984
+        },
+        "pixels": 161615,
+        "vs_art": {
+          "iou": 0.75136,
+          "mean_px": 13.205,
+          "p95_px": 47.535
+        },
+        "head_iou": 0.82661,
+        "mean_lab_distance": 15.527,
+        "head_lab_distance": 21.017,
+        "possible_void_px": 160
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "2": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Fit cuffs and shoulders, restore stance, refine hairline, correct palm orientation, engrave dial and flare coats",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.949,
+          "mean_px": 1.564,
+          "p95_px": 10.788
+        },
+        "pixels": 166129,
+        "vs_art": {
+          "iou": 0.7794,
+          "mean_px": 11.138,
+          "p95_px": 38.945
+        },
+        "head_iou": 0.7653,
+        "mean_lab_distance": 17.456,
+        "head_lab_distance": 26.18,
+        "possible_void_px": 207
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.96663,
+          "mean_px": 1.019,
+          "p95_px": 7.0
+        },
+        "pixels": 159115
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.97841,
+          "mean_px": 0.589,
+          "p95_px": 4.2
+        },
+        "pixels": 99903
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.94932,
+          "mean_px": 1.596,
+          "p95_px": 10.788
+        },
+        "pixels": 167333,
+        "vs_art": {
+          "iou": 0.7777,
+          "mean_px": 11.842,
+          "p95_px": 45.969
+        },
+        "head_iou": 0.82661,
+        "mean_lab_distance": 14.77,
+        "head_lab_distance": 21.017,
+        "possible_void_px": 153
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "3": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Continuous three-fold scarf, lining and cap braid, staggered curls, open collars, matched greaves and cuffs",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.96694,
+          "mean_px": 1.23,
+          "p95_px": 6.197
+        },
+        "pixels": 164560,
+        "vs_art": {
+          "iou": 0.79213,
+          "mean_px": 9.962,
+          "p95_px": 31.757
+        },
+        "head_iou": 0.81897,
+        "mean_lab_distance": 17.656,
+        "head_lab_distance": 26.205,
+        "possible_void_px": 134
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.97266,
+          "mean_px": 0.964,
+          "p95_px": 4.997
+        },
+        "pixels": 157901
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.99281,
+          "mean_px": 0.299,
+          "p95_px": 0.0
+        },
+        "pixels": 100418
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.97413,
+          "mean_px": 0.849,
+          "p95_px": 4.394
+        },
+        "pixels": 164505,
+        "vs_art": {
+          "iou": 0.78704,
+          "mean_px": 10.808,
+          "p95_px": 36.55
+        },
+        "head_iou": 0.82553,
+        "mean_lab_distance": 14.807,
+        "head_lab_distance": 20.935,
+        "possible_void_px": 139
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "4": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Fit the cape below a continuous scarf, taper silver temple locks, restore leg spacing and shade neck",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164560,
+        "vs_art": {
+          "iou": 0.79213,
+          "mean_px": 9.962,
+          "p95_px": 31.757
+        },
+        "head_iou": 0.81897,
+        "mean_lab_distance": 17.656,
+        "head_lab_distance": 26.205,
+        "possible_void_px": 134
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 157901
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 100418
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164505,
+        "vs_art": {
+          "iou": 0.78704,
+          "mean_px": 10.808,
+          "p95_px": 36.55
+        },
+        "head_iou": 0.82553,
+        "mean_lab_distance": 14.807,
+        "head_lab_distance": 20.935,
+        "possible_void_px": 139
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "5": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Raise the outer shoulder seam over the sleeve, lower the inner seam under the wrap. Verify lossless vertex and UV packing",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164560,
+        "vs_art": {
+          "iou": 0.79213,
+          "mean_px": 9.962,
+          "p95_px": 31.757
+        },
+        "head_iou": 0.81897,
+        "mean_lab_distance": 17.656,
+        "head_lab_distance": 26.205,
+        "possible_void_px": 134
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 157901
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 100418
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164505,
+        "vs_art": {
+          "iou": 0.78704,
+          "mean_px": 10.808,
+          "p95_px": 36.55
+        },
+        "head_iou": 0.82553,
+        "mean_lab_distance": 14.807,
+        "head_lab_distance": 20.935,
+        "possible_void_px": 139
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "final": {
+    "actor": "guard",
+    "setup": "c95325ad8c459b793ca661e9dd59c50d42b3d0b0fb4c767c507e781673c23b76",
+    "note": "Seat outer cape on the sleeve cap with a lower armhole, close with three new validation views",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164560,
+        "vs_art": {
+          "iou": 0.79213,
+          "mean_px": 9.962,
+          "p95_px": 31.757
+        },
+        "head_iou": 0.81897,
+        "mean_lab_distance": 17.656,
+        "head_lab_distance": 26.205,
+        "possible_void_px": 134
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 157901
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 100418
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 164505,
+        "vs_art": {
+          "iou": 0.78704,
+          "mean_px": 10.808,
+          "p95_px": 36.55
+        },
+        "head_iou": 0.82553,
+        "mean_lab_distance": 14.807,
+        "head_lab_distance": 20.935,
+        "possible_void_px": 139
+      },
+      "low": {
+        "vs_previous": {
+          "iou": 0.85517,
+          "mean_px": 6.794,
+          "p95_px": 27.166
+        },
+        "pixels": 167907
+      },
+      "rear": {
+        "vs_previous": {
+          "iou": 0.86078,
+          "mean_px": 6.804,
+          "p95_px": 26.578
+        },
+        "pixels": 160900
+      },
+      "high": {
+        "vs_previous": {
+          "iou": 0.88059,
+          "mean_px": 6.912,
+          "p95_px": 26.169
+        },
+        "pixels": 124872
+      }
+    },
+    "art_mirror_iou": 0.92346
+  },
+  "small": {
+    "front": {
+      "84": {
+        "before": 0.71398,
+        "after": 0.79503
+      },
+      "132": {
+        "before": 0.71774,
+        "after": 0.79303
+      },
+      "188": {
+        "before": 0.7155,
+        "after": 0.79088
+      }
+    },
+    "back": {
+      "84": {
+        "before": 0.71213,
+        "after": 0.79063
+      },
+      "132": {
+        "before": 0.71058,
+        "after": 0.7877
+      },
+      "188": {
+        "before": 0.71087,
+        "after": 0.78725
+      }
+    }
+  }
+}

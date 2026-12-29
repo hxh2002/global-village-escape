@@ -57,7 +57,7 @@ export function hand(k:Kit,o:Outfit,s:number){
     [-s*.043,-.368,.04,.009],[-s*.041,-.372,.041,.002]],1);
 }
 
-export function sleeve(arm:Kit,wrist:Kit,o:Outfit,side:number,style:number){
+export function sleeve(arm:Kit,wrist:Kit,o:Outfit,side:number,style:number,articulated=false){
   const {edge,fold,tint}=paints(o);
   const old=o.kind==='watchmaker';
   const band=style===2?gold:o.kind==='medic'?edge:fold;
@@ -77,7 +77,7 @@ export function sleeve(arm:Kit,wrist:Kit,o:Outfit,side:number,style:number){
   const x=side*.091;
   arm.orb(fold,x,-.083,.014,.009,.041,.044,0,true);
   for(let i=0;i<3;i++)arm.box(gold,.009,.048-.01*i,.006,x+side*.009,-.083,-.003+.014*i,.3);
-  hand(wrist,o,side);
+  if(!articulated)hand(wrist,o,side);
 }
 
 function pin(k:Kit,x:number,y:number,z:number,r:number){

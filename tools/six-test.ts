@@ -1,18 +1,45 @@
 import {strict as assert} from 'node:assert'
 import {Vector3} from 'three'
+import {uniformHeight} from '../src/art/Proportions'
 import {CharacterRig} from '../src/art/Characters'
-import {costumes,setSixHeads} from '../src/art/Costumes'
+import {costumes} from '../src/art/Costumes'
 
 const point=new Vector3()
 for(let actor=0;actor<=4;actor++){
   const guard=actor===4,kind=guard?'custodian':'civilian'
   for(let style=0;style<(guard?1:costumes.length);style++){
-    const rig=new CharacterRig(kind,actor,style,'story',true)
+    const rig=new CharacterRig(kind,actor,style)
     const {skeleton,geometry}=rig.surface
-    const skull=rig.root.getObjectByName('crown')!
-    const crown=skull.localToWorld(point.set(0,guard?12:13.5,0)).y
-    const chin=skull.localToWorld(point.set(0,guard?-12:-9.9,0)).y
-    assert(Math.abs(crown/(crown-chin)-6)<.001)
+    const expected=guard?uniformHeight.guard:uniformHeight.civilian
+    assert(Math.abs(rig.height-expected)<.004,'costume and AI ownership must not set scale')
+    // Include shoulder pads and rain capes, excluding hands, held luggage,
+    // hats and coat tails. No civilian outfit may fill the guard's frame.
+    const pos=geometry.attributes.position
+    let floor=Infinity,leftEdge=Infinity,rightEdge=-Infinity
+    for(let j=0;j<pos.count;j++){
+      const y=pos.getY(j)
+      floor=Math.min(floor,y)
+      if(y>expected*.56&&y<expected*.77){
+        leftEdge=Math.min(leftEdge,pos.getX(j))
+        rightEdge=Math.max(rightEdge,pos.getX(j))
+      }
+    }
+    assert(Math.abs(floor)<.005,'measured sole stays on the ground')
+    const width=rightEdge-leftEdge
+    assert(guard?width>.95:width>.54&&width<.93,'check the dressed silhouette at chest level')
+    const left=rig['armL'].getWorldPosition(point).x
+    const span=rig['armR'].getWorldPosition(point).x-left
+    assert(guard?span>.6:span>=.37&&span<=.465)
+    if(!guard){
+      const skull=rig['head']
+      const crown=skull.localToWorld(point.set(0,.454,0)).y
+      const chin=skull.localToWorld(point.set(0,.04,0)).y
+      assert(Math.abs(crown/(crown-chin)-6)<.001)
+      assert.equal(skeleton.bones.filter(b=>b.name.startsWith('wrist.')).length,18)
+      const finger=rig.root.getObjectByName('wrist.R.1.tip')!
+      rig.update(.05,5,0,'run','healthy')
+      assert(finger.rotation.x<-.2,'bend fingers while moving or holding the bag')
+    }
     const hem=skeleton.bones.filter(b=>b.name.startsWith('hem.'))
     assert.equal(hem.length,56)
     assert.equal(skeleton.bones.filter(b=>b.name.startsWith('fold.')).length,4)
@@ -47,9 +74,4 @@ for(let actor=0;actor<=4;actor++){
     rig.dispose()
   }
 }
-setSixHeads(false)
-const legacy=new CharacterRig('civilian')
-assert(!legacy.root.getObjectByName('crown'))
-legacy.dispose()
-setSixHeads(true)
-console.log('Illustrated cast · proportions, cape, elbow and knee bindings, 17 simulated garments and legacy selection OK')
+console.log('Station cast: height classes, anatomical proportions, articulated hands, cape, pinned hems and joint weights OK')

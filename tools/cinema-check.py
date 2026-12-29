@@ -36,19 +36,9 @@ with sync_playwright() as pw:
         page.goto(url)
         action('衣装')
         page.get_by_label('拖动旋转角色', exact=False).wait_for()
-        edition = page.get_by_role('button', name='六头身', exact=True)
-        assert edition.get_attribute('aria-pressed') == 'true'
-        assert page.locator('.tailor-cast .ns-illustrated').count() == 4
+        assert page.locator('.tailor-cast .ns-face').count() == 4
         page.wait_for_timeout(750)
         page.screenshot(path=str(out / f'{width}-tailor.png'))
-        action('六头身')
-        assert edition.get_attribute('aria-pressed') == 'false'
-        assert page.locator('.tailor-cast .ns-illustrated').count() == 0
-        action('返回')
-        page.reload()
-        action('衣装')
-        assert edition.get_attribute('aria-pressed') == 'false'
-        action('六头身')
         action('近景')
         page.wait_for_timeout(600)
         page.screenshot(path=str(out / f'{width}-close.png'))
@@ -57,7 +47,6 @@ with sync_playwright() as pw:
         action('穿上这套衣装')
         action('返回')
         action('衣装')
-        assert edition.get_attribute('aria-pressed') == 'true'
         assert page.get_by_role('button', name='雨季来信').get_attribute('aria-pressed') == 'true'
         action('返回')
         action('开始故事')
@@ -81,9 +70,14 @@ with sync_playwright() as pw:
         page.locator('[data-shot="portrait"].is-paused').wait_for()
         action('播放动画')
         page.locator('.nc-memory .nc-photo').wait_for()
+        # Pause on the short photograph insert. Software rasterization can
+        # otherwise finish the voice cue while encoding the screenshot.
+        page.keyboard.press('p')
+        page.locator('[data-shot="portrait"].is-paused').wait_for()
+        assert '缺车次' in page.locator('.nc-missing').inner_text()
         page.wait_for_timeout(410)
         page.screenshot(path=str(out / f'{width}-family.png'))
-        assert '缺车次' in page.locator('.nc-missing').inner_text()
+        action('播放动画')
         action('下一幕')
         cut('align')
         if phone:

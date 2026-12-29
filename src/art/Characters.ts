@@ -13,8 +13,8 @@
  * 上身转动略迟于头部；走路与停步过于平稳（无起伏、急停）。
  */
 import * as THREE from 'three';
-import { illustratedHead,uniform,waistBand } from './Illustration';
-import { dye, equipped, sixHeads } from './Costumes';
+import { shoulder, fitPortrait, uniformHeight } from './Proportions';
+import { dye, equipped } from './Costumes';
 import {gauntlet,greaves,greatcoat,helmet,tails} from './Prefect';
 import { chignon, signalLead } from './Salon';
 import { hairKnot } from './Coiffure';
@@ -25,6 +25,7 @@ import { medicineBag, satchel as travelBag, shutter, toolRoll } from './HandProp
 import { breeches, fieldBoots, castCut, coatTails, fittings, jacket, sleeves } from './DressForms';
 import { FootPlant, type FloorSample } from './FootPlant';
 import { Tailoring } from './Drape';
+import { Grip } from './Grip';
 import { castFace } from './CastFace';
 import { portrait, eyeHeight } from './Portrait';
 import { CharacterSkin, Kit, type Part } from './CharacterSkin';
@@ -158,6 +159,8 @@ export class CharacterRig {
   private readonly skin: CharacterSkin;
   private readonly footing?: FootPlant;
   private readonly tailoring?:Tailoring;
+  private readonly hands:Grip[]=[];
+  private held=false;
   private scarf?:Sway;
   private pack?:Sway;
   private readonly waist: number;
@@ -187,7 +190,7 @@ export class CharacterRig {
   time = 0;
 
   constructor(kind: 'civilian' | 'custodian', outfitIndex = 0, style = equipped(outfitIndex),private readonly source:'story'|'voxel'='story',
-              private readonly six=source==='story'&&sixHeads()) {
+              private readonly tailored=source==='story') {
     this.isCustodian = kind === 'custodian';
     this.trade = this.isCustodian ? null : OUTFITS[outfitIndex % 4].kind;
     const S = this.isCustodian ? 1.16 : 1.0;      // 整体比例
@@ -199,9 +202,9 @@ export class CharacterRig {
     if (this.isCustodian) this.buildCustodian(S);
     else this.buildCivilian(dye(OUTFITS[outfitIndex % 4],style),style);
     if(this.source==='story')this.footing=new FootPlant(this.hips,this.body,this.kneeL,this.kneeR,this.isCustodian);
-    if(this.six)this.tailoring=new Tailoring(this.hips,this.parts,
+    if(this.tailored)this.tailoring=new Tailoring(this.hips,this.parts,
       [this.elbowL,this.elbowR,this.kneeL,this.kneeR],this.isCustodian);
-    this.skin = new CharacterSkin(this.root, this.parts, this.footing?.heels,this.six,this.tailoring);
+    this.skin = new CharacterSkin(this.root, this.parts, this.footing?.heels,this.tailored,this.tailoring);
     this.height = this.skin.height;
     this.setDocument(false);
     this.parts.length = 0;
@@ -230,7 +233,7 @@ export class CharacterRig {
     const isLib = o.kind === 'librarian', isTel = o.kind === 'telegraph';
     const isWatch = o.kind === 'watchmaker', isMed = o.kind === 'medic';
     const index=isLib?0:isTel?1:isWatch?2:3;
-    if(this.six)o=uniform(o,index,style);
+
     const skin = { color: o.skin, rough: 0.75 };
 
     const top = { color: o.top, rough: 0.86 };
@@ -245,19 +248,24 @@ export class CharacterRig {
     const steel = isWatch ? { color: 0x2a2e33, rough: 0.25, metal: 0.8 } : null;
     const brass = { color: 0xdbad62, rough: 0.43, metal: 0.36 };
     // 俯视下主要读肩宽、衣帽截面和肩线以下的亮色块。
-    const width = story ? isWatch?1.135:isMed?1.055:isTel?.875:.825 : isWatch ? 1.07 : isLib ? .85 : isMed ? .99 : .88;
+    const width = this.tailored ? [.825,.875,1.028,.963][index] : story ? isWatch?1.135:isMed?1.055:isTel?.875:.825 : isWatch ? 1.07 : isLib ? .85 : isMed ? .99 : .88;
     if(story)this.torso.scale.set(width,isWatch?.886:isMed?1.093:isTel?.965:1,isWatch?1.28:isMed?1.11:1.02);
     else this.torso.scale.set(width, isWatch ? 0.94 : isMed ? 1.04 : 1, isWatch ? 1.15 : 1.04);
     if(cut==='mara')this.torso.position.y=.111;
+    if(this.tailored){
+      this.torso.scale.set(width,[1,.978,1.076,1.074][index],isWatch?1.16:1.047);
+      if(cut==='mara')this.torso.position.y=.087;
+    }
 
     // ── 腿：大腿 / 膝 / 小腿 / 脚踝 / 鞋（鞋头与鞋跟分开）──
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
-      const leg = pivot(this.hips, [side * (cut==='lin'?.117:cut==='mara'?.139:.101), 0, 0]);
+      const leg = pivot(this.hips, [side * (this.tailored?[.114,.129,.139,.14][index]:cut==='lin'?.117:cut==='mara'?.139:.101), 0, 0]);
       const lk = new Kit(leg, this.parts);
       if(cut){
         const knee=pivot(leg,[0,-.44,0]);
         if(cut==='lin')knee.scale.x=.84;
         if(cut==='mara')knee.scale.set(.684,1,.903);
+        if(this.tailored&&isMed)knee.scale.x=.86;
         const kk=new Kit(knee,this.parts);
         breeches(lk,kk,o,side);
         fieldBoots(kk,o,side);
@@ -288,11 +296,24 @@ export class CharacterRig {
         arm.position.set(side*.195,.502,0);
         arm.scale.set(.94,1.072,.97);
       }
+      if(this.tailored){
+        arm.position.x=side*shoulder(index)/width;
+        if(isWatch||isMed){
+          arm.position.y+=.023;
+          arm.scale.set(.96,isWatch?.967:.943,.97);
+        }else if(isTel){
+          arm.position.y+=.023;
+          arm.scale.y=1.047;
+        }else{
+          arm.position.y-=.021;
+          arm.scale.y=.966;
+        }
+      }
       const ak = new Kit(arm, this.parts);
       if(cut){
         const elbow=pivot(arm,[0,-.31,0]);
-        if(cut==='mara')elbow.scale.set(.87,1.051,.879);
-        sleeves(ak,new Kit(elbow,this.parts),side,cut,o);
+        if(cut==='mara')elbow.scale.set(.87,this.tailored?1.002:1.051,.879);
+        sleeves(ak,new Kit(elbow,this.parts),side,cut,o,this.tailored);
         return [arm,elbow];
       }
       ak.cutCloth(top,[[-.317,.061,.064],[-.274,.063,.068],[-.253,.068,.072],[-.243,.063,.066],[-.182,.069,.069],[-.061,.078,.084],[-.025,.084,.097],[.022,.081,.091],[.054,.057,.074],[.066,.019,.039],[.068,0,0]],.014,-.009*side);
@@ -308,7 +329,7 @@ export class CharacterRig {
         ek.cutCloth(top,[[-.278,.049,.055],[-.238,.052,.058],[-.212,.048,.057],[-.196,.057,.064],[-.175,.054,.062],[-.072,.062,.064],[0,.062,.066]]);
         ek.cutCloth(topD,[[-.28,.053,.059],[-.252,.055,.061],[-.244,.054,.058]]);
       }
-      sleeve(ak,ek,o,side,style);
+      sleeve(ak,ek,o,side,style,this.tailored);
       if(story)silhouetteSleeve(ak,o,side);
       ek.orb(top,0,0,0,.063,.052,.067,0,true);
       return [arm, elbow];
@@ -317,6 +338,10 @@ export class CharacterRig {
     [this.armR, this.elbowR] = mkArm(1);
 
     // 临运单随左手，封条与纸页共用手臂的蒙皮。
+    if(this.tailored){
+      this.hands.push(new Grip(this.elbowL,this.parts,o.skin,-1,isLib),
+        new Grip(this.elbowR,this.parts,o.skin,1,isMed));
+    }
     this.folder=pivot(this.elbowL,[-.02,-.385,.054]);
     new Kit(this.folder,this.parts)
       .box({color:0xffe3a2,rough:.8,light:.52},.346,.25,.035,0,-.066,0)
@@ -333,36 +358,30 @@ export class CharacterRig {
       this.head.position.y=isWatch?.637:cut==='lin'?.649:cut==='mara'?.642:.622;
     }
     const hd = new Kit(this.head, this.parts);
-    if(this.six){
-      const {x,y,z}=this.torso.scale;
-      this.head.scale.set(1/x,1/y,1/z);
-      this.eyes=illustratedHead(this.head,this.parts,index,this.waist+this.torso.position.y+y*this.head.position.y);
-    }else{
-      const eyePivot = pivot(this.head, [0, eyeHeight, 0]);
-      if(this.source==='voxel')portrait(hd,new Kit(eyePivot,this.parts),o);
-      else castFace(hd,eyePivot,o,isLib?0:isTel?1:isWatch?2:3);
-      this.eyes = eyePivot;
-      if(isLib){
-        const bun = this.addSway(pivot(this.head, cut?[-.014,.326,-.128]:[0,.3,-.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
-        if(story)chignon(new Kit(bun.obj,this.parts));
-        else hairKnot(new Kit(bun.obj,this.parts),o);
-      }
+    if(this.tailored)fitPortrait(this.head,this.torso,index,this.waist);
+    const eyePivot = pivot(this.head, [0, eyeHeight, 0]);
+    if(this.source==='voxel')portrait(hd,new Kit(eyePivot,this.parts),o);
+    else castFace(hd,eyePivot,o,index,this.tailored);
+    this.eyes = eyePivot;
+    if(isLib){
+      const bun = this.addSway(pivot(this.head, cut||this.tailored?[-.014,.326,-.128]:[0,.3,-.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
+      if(story)chignon(new Kit(bun.obj,this.parts));
+      else hairKnot(new Kit(bun.obj,this.parts),o);
     }
 
     const coat=this.addSway(pivot(this.hips,[0,cut==='mara'?.188:.085,0]),{k:82,c:9,back:story?.38:.18,gait:.13,idle:.003});
     if(story&&!isTel&&!isWatch)this.train=coat;
     const hem=new Kit(coat.obj,this.parts,[this.legL,this.legR]);
     if(cut){
-      jacket(tk,cut,o);
-      coatTails(hem,cut,o);
-      fittings(tk,cut,this.six);
-      if(this.six)waistBand(hk,index,isWatch?0x643735:o.top);
+      jacket(tk,cut,o,this.tailored);
+      coatTails(hem,cut,o,this.tailored);
+      fittings(tk,cut,this.tailored);
     }else{
       tailor(tk,hk,hem,o,style,story);
       if(story)longCoat(hem,o,style);
     }
-    if(story&&(!this.six||isMed||isTel))accents(tk,hd,o,style);
-    if(story&&!this.six&&isTel)signalLead(tk,this.head);
+    if(story)accents(tk,hd,o,style,this.tailored);
+    if(story&&isTel)signalLead(tk,this.head);
 
     if (isLib) {
       const t1 = this.addSway(pivot(this.torso, cut?[.118,.592,-.218]:[0.13, 0.57, -0.16]), { k: 55, c: 6, back: 0.59, gait: 0.1, idle: 0.03, wind: 2.1 });
@@ -370,7 +389,7 @@ export class CharacterRig {
       const t2 = this.addSway(pivot(t1.obj, [0, -0.36, 0]), { k: 38, c: 5, back: 0.25, gait: 0.14, idle: 0.04, wind: 2.6, parent: t1, chain: 0.6 });
       pennant(new Kit(t2.obj,this.parts),o,true);
       const satchel=this.addSway(pivot(this.hips,story?[-.176,.068,-.168]:[-.193,.09,-.135]),{k:72,c:8,back:.28,gait:.075,idle:.015});
-      if(this.six){this.scarf=t1;this.pack=satchel;}
+      if(this.tailored){this.scarf=t1;this.pack=satchel;}
       if(story)travelBag(new Kit(satchel.obj,this.parts),true);
       else new Kit(satchel.obj,this.parts)
         .taper(leather!,.266,.285,.237,.109,.13,0,-.116,0,0,0,.045,.1)
@@ -445,7 +464,6 @@ export class CharacterRig {
     // ── 骨盆 + 腰带 ──
     const hk = new Kit(this.hips, this.parts);
     hk.taper(suit, 0.36, 0.4, 0.2, 0.24, 0.26, 0, 0.02, 0);
-    if(this.six)waistBand(hk,4,0x282136);
     if(this.source==='voxel'){
       hk.box(plate, 0.42, 0.06, 0.27, 0, 0.11, 0);
       hk.box(trim, 0.08, 0.07, 0.03, 0, 0.11, 0.14);
@@ -455,7 +473,7 @@ export class CharacterRig {
     const t1 = this.addSway(pivot(this.hips, [0, 0.05, -0.01]), { k: 60, c: 9, back: 0.07, gait: 0.05, idle: 0.005 });
     if(this.source==='story'){
       this.train=t1;
-      coatTails(new Kit(t1.obj,this.parts,[this.legL,this.legR]),'guard');
+      coatTails(new Kit(t1.obj,this.parts,[this.legL,this.legR]),'guard',undefined,this.tailored);
     }
     else tails(new Kit(t1.obj,this.parts),0);
     const t2 = this.addSway(pivot(t1.obj, [0, -0.22, 0]), { k: 42, c: 7, back: 0.06, gait: 0.06, idle: 0.006, parent: t1, chain: 0.5 });
@@ -467,7 +485,7 @@ export class CharacterRig {
     const tk = new Kit(this.torso, this.parts);
     if(this.source==='story'){
       jacket(tk,'guard');
-      fittings(tk,'guard');
+      fittings(tk,'guard',this.tailored);
       stationMantle(tk);
     }else greatcoat(tk);
     // 章纹向后延续，背对镜头仍能读出设备状态。两片铰接护盖从肩胛向外打开。
@@ -490,7 +508,8 @@ export class CharacterRig {
 
     // ── 手臂：长、细、直，金属手 ──
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
-      const arm = pivot(this.torso, [side * 0.31, 0.66, 0]);
+      const arm = pivot(this.torso, [side * (this.tailored?shoulder(4):.31), 0.66, 0]);
+      if(this.tailored)arm.scale.set(.92,.963,.94);
       const ak = new Kit(arm, this.parts);
       const elbow = pivot(arm, [0, -0.42, 0]);
       const ek=new Kit(elbow,this.parts);
@@ -504,16 +523,13 @@ export class CharacterRig {
     // ── 头：窄长头壳 + 简洁覆盖结构（面板 + 呼吸阀格栅 + 两条发光眼缝）+ 制服帽 ──
     this.head = pivot(this.torso, [0, 0.8, 0]);
     const hd = new Kit(this.head, this.parts);
-    if(this.six){
-      this.visor=illustratedHead(this.head,this.parts,4,this.waist+this.torso.position.y+this.head.position.y);
-      return;
-    }
+    if(this.tailored)this.head.scale.setScalar((uniformHeight.guard-this.waist-.82)/.627);
     this.visor = pivot(this.head, [0, 0.259, 0.17]);
     const face=new Kit(this.visor,this.parts);
     helmet(hd,face,this.source==='story');
     if(this.source==='story'){
       this.visor.position.set(0,.244,.201);
-      clockFace(hd,face);
+      clockFace(hd,face,this.tailored);
     }
   }
 
@@ -562,6 +578,7 @@ export class CharacterRig {
    * @param yaw   目标朝向
    */
   setDocument(held:boolean){
+    this.held=held;
     this.folder?.scale.setScalar(held?1:.001);
   }
   paperPoint(out:THREE.Vector3){
@@ -606,10 +623,7 @@ export class CharacterRig {
     if (cust) {
       this.deployed = lerp(this.deployed, watch ? 1 : 0, watch ? 7 : 4, dt);
       if(this.visor){
-        if(this.six){
-          this.visor.scale.set(.68+.32*this.deployed,.61+1.14*this.deployed,1);
-          this.visor.position.x=2.6*Math.sin(this.scanGesture*2*Math.PI/1.24);
-        }else if(this.source==='story'){
+        if(this.source==='story'){
           const scan=1-this.scanGesture/1.24;
           this.visor.rotation.z=-Math.PI*(this.scanGesture>0?scan*2:0)-this.deployed*.78;
         }else this.visor.position.y = 0.259 - this.deployed * 0.069;
@@ -649,7 +663,6 @@ export class CharacterRig {
     if (this.eyes) {
       const open = state === 'down' || state === 'carried' ? 0.3 : 1;
       this.eyes.scale.y = open * (1 - 0.85 * Math.sin(Math.PI * this.blinkA));
-      if(this.six)this.eyes.position.x=this.lookYaw*lookW*1.61;
     }
 
     const injured = state === 'injured';
@@ -886,7 +899,7 @@ export class CharacterRig {
     const drive = Math.min(1, speed / 4.5);
     const sdt = Math.min(dt, 0.05);              // 卡顿时不让弹簧发散
     for (const s of this.sways) {
-      const hem=!this.six&&this.train===s;
+      const hem=!this.tailored&&this.train===s;
       const clearance=hem?Math.max(this.clearHem(this.legL,this.kneeL),this.clearHem(this.legR,this.kneeR)):0;
       const target = Math.max(hem?clearance:-Infinity,drive * s.back + Math.sin(ph * 2 + s.ph) * s.gait * amp + Math.sin(t * s.wind + s.ph) * s.idle);
       s.v += ((target - s.a) * s.k - s.v * s.c) * sdt;
@@ -906,6 +919,8 @@ export class CharacterRig {
     }
 
     this.tailoring?.update(dt,drive,turnRate);
+    for(let i=0;i<this.hands.length;i++)
+      this.hands[i].pose(dt,drive,action==='work'||action==='send'||action==='rescue',i===0&&this.held);
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt / 0.25);
     this.skin.aim(this.lookYaw*lookW*.38,-this.lookPitch*lookW*.58);
     this.skin.update(distance, flashes ? this.hurtFlash : 0);

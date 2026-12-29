@@ -2,11 +2,6 @@
 import * as T from 'three'
 import { CharacterRig } from '../../src/art/Characters'
 import { prepareCast } from '../../src/art/CharacterSkin'
-import { Joint } from '../../src/engine/model/joint'
-import { Stack,glow } from '../../src/engine/model/volume'
-import { runnerHead,schoolHead } from '../../src/engine/model/heads'
-import { proportions } from '../../src/art/Proportions'
-
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
 renderer.setSize(768,1024)
 const scene=new T.Scene()
@@ -20,18 +15,12 @@ const ready=new Promise<void>((resolve,reject)=>{
 })
 let rig:CharacterRig
 Object.assign(window,{
-  reference(index:number){
-    const stack=new Stack(),h=new Joint(stack)
-    if(index===4)schoolHead(h,0x272745,0x484075,0xf3b960,0x8c83ae,0xff626b+glow)
-    else runnerHead(h,index,index===3?0xf1aa79:0xffcf95,0,false)
-    return {...proportions(index),cells:stack.finish().cells.map(p=>[p.x,p.y,p.z,p.col])}
-  },
-  async fit(index:number,six=false){
+  async fit(index:number,classic=false){
     await ready
     if(rig){scene.remove(rig.root);rig.dispose()}
     let seed=1447
     Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-    rig=new CharacterRig(index===4?'custodian':'civilian',index,0,'story',six)
+    rig=new CharacterRig(index===4?'custodian':'civilian',index,0,'story',!classic)
     scene.add(rig.root)
     // Match the A pose on the plates. Keep every accessory in frame.
     const angle=[.42,.49,.66,.52,.51][index]

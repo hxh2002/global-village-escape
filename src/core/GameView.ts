@@ -363,6 +363,7 @@ export class GameView {
   // ── 单位 ──────────────────────────────────────────────────────────
   private mkUnit(u: Unit): UnitView {
     const rig = new CharacterRig(u.role, u.charIndex);
+    rig.root.scale.setScalar(1.12);
     this.scene.add(rig.root);
     const blobMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }));
     blobMesh.rotation.x = -Math.PI / 2; blobMesh.position.y = 0.03;
@@ -431,10 +432,10 @@ export class GameView {
       const seen = this.mode === 'attract' || u.visible;
       const target = gone || !seen ? 0 : 1;
       v.fade += (target - v.fade) * Math.min(1, dt * (target ? 10 : 5));
-      // 淡入淡出用缩放实现（角色材质是共享的，不能逐个改透明度）：出现/消失不再"啪"地跳一下
+      // 显现只改变像素覆盖率。视野外立即隐藏，玩家和同伴都保留原身高。
       v.rig.root.visible = !!target && v.fade > 0.03;
       v.shadow.visible = u.state !== 'carried';
-      v.rig.root.scale.setScalar((0.6 + 0.4 * v.fade) * (u.isLocal ? 1.23 : 1.045));
+      v.rig.surface.material.opacity = v.fade > .995 ? 1 : v.fade;
       if (v.ring) {
         v.ring.visible = v.rig.root.visible && u.state !== 'carried';
         (v.ring.material as THREE.MeshBasicMaterial).opacity = (u.isLocal ? 0.85 : 0.35) * v.fade;

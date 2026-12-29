@@ -1,0 +1,520 @@
+{
+  "base": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "7.0 release against original full costume and portrait art, paired scale classes",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 114577,
+        "vs_art": {
+          "iou": 0.61872,
+          "mean_px": 15.953,
+          "p95_px": 39.548
+        },
+        "head_iou": 0.56437,
+        "mean_lab_distance": 28.617,
+        "head_lab_distance": 37.668,
+        "possible_void_px": 126
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 108223
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 59388
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 114604,
+        "vs_art": {
+          "iou": 0.63006,
+          "mean_px": 15.439,
+          "p95_px": 38.347
+        },
+        "head_iou": 0.57767,
+        "mean_lab_distance": 22.161,
+        "head_lab_distance": 35.35,
+        "possible_void_px": 113
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "classic": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "6.0 originals with classic face, original shoulders and legacy cloth",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.97504,
+          "mean_px": 0.64,
+          "p95_px": 5.0
+        },
+        "pixels": 112837,
+        "vs_art": {
+          "iou": 0.62736,
+          "mean_px": 15.444,
+          "p95_px": 39.578
+        },
+        "head_iou": 0.64388,
+        "mean_lab_distance": 18.536,
+        "head_lab_distance": 23.492,
+        "possible_void_px": 125
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.9669,
+          "mean_px": 0.987,
+          "p95_px": 7.991
+        },
+        "pixels": 105762
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.95794,
+          "mean_px": 1.166,
+          "p95_px": 7.591
+        },
+        "pixels": 57078
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.97512,
+          "mean_px": 0.642,
+          "p95_px": 5.0
+        },
+        "pixels": 112867,
+        "vs_art": {
+          "iou": 0.63843,
+          "mean_px": 14.985,
+          "p95_px": 38.347
+        },
+        "head_iou": 0.65421,
+        "mean_lab_distance": 21.164,
+        "head_lab_distance": 18.953,
+        "possible_void_px": 96
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "1": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Blender sculpt and cast palette, anatomical proportions, shoulder and hand measurements, retained cloth simulation",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.70342,
+          "mean_px": 9.452,
+          "p95_px": 26.772
+        },
+        "pixels": 98294,
+        "vs_art": {
+          "iou": 0.71588,
+          "mean_px": 9.5,
+          "p95_px": 28.178
+        },
+        "head_iou": 0.62232,
+        "mean_lab_distance": 17.192,
+        "head_lab_distance": 23.057,
+        "possible_void_px": 98
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.76911,
+          "mean_px": 7.774,
+          "p95_px": 26.0
+        },
+        "pixels": 94259
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.89231,
+          "mean_px": 3.277,
+          "p95_px": 13.6
+        },
+        "pixels": 53119
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.70354,
+          "mean_px": 9.489,
+          "p95_px": 26.772
+        },
+        "pixels": 98329,
+        "vs_art": {
+          "iou": 0.72388,
+          "mean_px": 9.289,
+          "p95_px": 26.967
+        },
+        "head_iou": 0.62993,
+        "mean_lab_distance": 17.694,
+        "head_lab_distance": 17.549,
+        "possible_void_px": 110
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "2": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Fit cuffs and shoulders, restore stance, refine hairline, correct palm orientation, engrave dial and flare coats",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.86681,
+          "mean_px": 3.428,
+          "p95_px": 9.788
+        },
+        "pixels": 103280,
+        "vs_art": {
+          "iou": 0.75364,
+          "mean_px": 8.103,
+          "p95_px": 27.0
+        },
+        "head_iou": 0.63427,
+        "mean_lab_distance": 17.04,
+        "head_lab_distance": 22.95,
+        "possible_void_px": 136
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.9026,
+          "mean_px": 2.682,
+          "p95_px": 9.197
+        },
+        "pixels": 97493
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.96783,
+          "mean_px": 0.707,
+          "p95_px": 4.197
+        },
+        "pixels": 53801
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.86698,
+          "mean_px": 3.446,
+          "p95_px": 9.788
+        },
+        "pixels": 103325,
+        "vs_art": {
+          "iou": 0.77611,
+          "mean_px": 7.328,
+          "p95_px": 22.593
+        },
+        "head_iou": 0.64201,
+        "mean_lab_distance": 17.01,
+        "head_lab_distance": 18.246,
+        "possible_void_px": 139
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "3": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Continuous three-fold scarf, lining and cap braid, staggered curls, open collars, matched greaves and cuffs",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.94726,
+          "mean_px": 1.232,
+          "p95_px": 9.0
+        },
+        "pixels": 102407,
+        "vs_art": {
+          "iou": 0.75859,
+          "mean_px": 7.9,
+          "p95_px": 26.197
+        },
+        "head_iou": 0.72522,
+        "mean_lab_distance": 17.197,
+        "head_lab_distance": 23.915,
+        "possible_void_px": 394
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.96022,
+          "mean_px": 0.989,
+          "p95_px": 5.197
+        },
+        "pixels": 97376
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.99096,
+          "mean_px": 0.344,
+          "p95_px": 2.0
+        },
+        "pixels": 54139
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.94719,
+          "mean_px": 1.23,
+          "p95_px": 9.0
+        },
+        "pixels": 102470,
+        "vs_art": {
+          "iou": 0.7612,
+          "mean_px": 7.898,
+          "p95_px": 21.969
+        },
+        "head_iou": 0.74019,
+        "mean_lab_distance": 17.986,
+        "head_lab_distance": 22.899,
+        "possible_void_px": 370
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "4": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Fit the cape below a continuous scarf, taper silver temple locks, restore leg spacing and shade neck",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.96289,
+          "mean_px": 0.857,
+          "p95_px": 5.794
+        },
+        "pixels": 102582,
+        "vs_art": {
+          "iou": 0.76806,
+          "mean_px": 7.573,
+          "p95_px": 26.213
+        },
+        "head_iou": 0.72522,
+        "mean_lab_distance": 17.227,
+        "head_lab_distance": 23.527,
+        "possible_void_px": 392
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.9713,
+          "mean_px": 0.718,
+          "p95_px": 4.0
+        },
+        "pixels": 97377
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.99989,
+          "mean_px": 0.001,
+          "p95_px": 0.0
+        },
+        "pixels": 54141
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.96295,
+          "mean_px": 0.862,
+          "p95_px": 5.794
+        },
+        "pixels": 102641,
+        "vs_art": {
+          "iou": 0.79022,
+          "mean_px": 6.868,
+          "p95_px": 21.775
+        },
+        "head_iou": 0.74019,
+        "mean_lab_distance": 17.642,
+        "head_lab_distance": 22.865,
+        "possible_void_px": 363
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "5": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Raise the outer shoulder seam over the sleeve, lower the inner seam under the wrap. Verify lossless vertex and UV packing",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 102582,
+        "vs_art": {
+          "iou": 0.76806,
+          "mean_px": 7.573,
+          "p95_px": 26.213
+        },
+        "head_iou": 0.72522,
+        "mean_lab_distance": 17.227,
+        "head_lab_distance": 23.527,
+        "possible_void_px": 392
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 97377
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 54141
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 102641,
+        "vs_art": {
+          "iou": 0.79022,
+          "mean_px": 6.868,
+          "p95_px": 21.775
+        },
+        "head_iou": 0.74019,
+        "mean_lab_distance": 17.642,
+        "head_lab_distance": 22.865,
+        "possible_void_px": 363
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "final": {
+    "actor": "elias",
+    "setup": "17bde0954ee091a7b3d116b261a64e308a296f562e3be1cf98b1228cc6f0b02a",
+    "note": "Seat outer cape on the sleeve cap with a lower armhole, close with three new validation views",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 102582,
+        "vs_art": {
+          "iou": 0.76806,
+          "mean_px": 7.573,
+          "p95_px": 26.213
+        },
+        "head_iou": 0.72522,
+        "mean_lab_distance": 17.227,
+        "head_lab_distance": 23.527,
+        "possible_void_px": 392
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 97377
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 54141
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 102641,
+        "vs_art": {
+          "iou": 0.79022,
+          "mean_px": 6.868,
+          "p95_px": 21.775
+        },
+        "head_iou": 0.74019,
+        "mean_lab_distance": 17.642,
+        "head_lab_distance": 22.865,
+        "possible_void_px": 363
+      },
+      "low": {
+        "vs_previous": {
+          "iou": 0.73211,
+          "mean_px": 9.814,
+          "p95_px": 24.984
+        },
+        "pixels": 101368
+      },
+      "rear": {
+        "vs_previous": {
+          "iou": 0.74853,
+          "mean_px": 8.976,
+          "p95_px": 23.369
+        },
+        "pixels": 97135
+      },
+      "high": {
+        "vs_previous": {
+          "iou": 0.81618,
+          "mean_px": 7.808,
+          "p95_px": 17.575
+        },
+        "pixels": 67956
+      }
+    },
+    "art_mirror_iou": 0.88536
+  },
+  "small": {
+    "front": {
+      "84": {
+        "before": 0.62236,
+        "after": 0.77586
+      },
+      "132": {
+        "before": 0.61938,
+        "after": 0.77155
+      },
+      "188": {
+        "before": 0.62,
+        "after": 0.76912
+      }
+    },
+    "back": {
+      "84": {
+        "before": 0.63458,
+        "after": 0.79893
+      },
+      "132": {
+        "before": 0.62911,
+        "after": 0.79042
+      },
+      "188": {
+        "before": 0.6306,
+        "after": 0.79044
+      }
+    }
+  }
+}

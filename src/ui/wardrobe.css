@@ -18,7 +18,6 @@
 .tailor-tools button {white-space:nowrap;min-width:70px;font-size:13px}
 .tailor-tools button+button {border-left:1px solid var(--edge)}
 .tailor-tools [aria-pressed=true],.tailor button:hover {color:white;background:#deb47825}
-.tailor-tools button:first-child[aria-pressed=true] {color:#0a2933;background:#ffd28e}
 .tailor-stock {padding:clamp(14px,3vw,46px);overflow:auto;border-left:1px solid var(--edge);display:flex;flex-direction:column;justify-content:safe center}
 .tailor-stock>* {flex-shrink:0}
 .tailor-cast button {padding:3px;border:1px solid transparent}

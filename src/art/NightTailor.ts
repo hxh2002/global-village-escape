@@ -107,7 +107,7 @@ export function longCoat(kit:Kit,o:Outfit|null,style:number){
   }
 }
 
-export function accents(torso:Kit,head:Kit,o:Outfit,style:number){
+export function accents(torso:Kit,head:Kit,o:Outfit,style:number,tailored=false){
   if(o.kind==='librarian'){
     maple(head,-.144,.435,.111,.07,true);
     head.line(brass,.005,[-.199,.401,.105],[-.123,.421,.101],[.008,.445,.023]);
@@ -130,8 +130,15 @@ export function accents(torso:Kit,head:Kit,o:Outfit,style:number){
   }
   if(o.kind==='medic'){
     const scarf=tone(o.accent);
-    loft(torso,scarf,[[.542,.114,.102,.008],[.602,.121,.109,.012],[.645,.098,.094,.009],[.651,.066,.065,.018]],.88);
+    loft(torso,scarf,[[.542,.114,.102,.008],[.602,.121,.109,.012],[.645,.098,.094,.009],[.651,.066,.065,.018]],.88,28,true,
+      ([x,y,z],a)=>({point:[x,y-(tailored?.1*Math.max(0,cos(a))**3:0),z]}));
     for(const s of [-1,1]){
+      if(tailored){
+        sweep(torso,tone(o.topDark),[[s*.101,.644,-.063,.026],[s*.172,.656,.036,.044],
+          [s*.108,.581,.112,.034],[s*.145,.52,.133,.022],[s*.112,.417,.154,.001]],.36,[0,0,1],true);
+        sweep(torso,brass,[[s*.149,.674,.015,.001],[s*.193,.667,.052,.004],
+          [s*.143,.599,.108,.003],[s*.171,.554,.126,.002],[s*.144,.502,.142,.001]],.65);
+      }
       sweep(torso,scarf,[[s*.077,.608,.075,.019],[s*.033,.556,.146,.039],
         [s*.012,.531,.154,.029],[s*.028,.432+.028*s,.159,.001]],.54,[0,0,1],true);
       sweep(torso,antique,[[s*.162,.554,-.083,.014],[s*.17,.577,.026,.026],
@@ -158,7 +165,7 @@ export function silhouetteSleeve(k:Kit,o:Outfit,s:number){
 
 /** A glazed station dial: the two stamped hands remain at 20:12.
  * The small sweep pointer alone responds to a roll call. */
-export function clockFace(h:Kit,pointer:Kit) {
+export function clockFace(h:Kit,pointer:Kit,engraved=false) {
   const cy=.244,cz=.186;
   loft(h,ink,[[.002,.064,.064],[.066,.061,.067],[.181,.133,.139],[.322,.151,.148],[.41,.133,.13]],.78,24);
   for(let i=0;i<4;i++)loft(h,i%2?brass:jade,[[.016+i*.018,.079,.08],[.024+i*.018,.08,.082]],.87,14);
@@ -170,6 +177,23 @@ export function clockFace(h:Kit,pointer:Kit) {
   for(let i=0;i<12;i++){
     const a=i*tau/12,l=i%3?.109:.105;
     h.box(ink,i%3?.008:.012,i%3?.026:.036,.009,l*sin(a),cy+l*cos(a),cz,0,0,-a);
+  }
+  if(engraved){
+    // A recessed minute track and four slotted screws in the brass bezel.
+    // Small fittings disappear at distance, leaving the hour indices intact.
+    h.ring(brass,0,cy,.185,.09,.0017).ring(antique,0,cy,.188,.073,.001);
+    for(let i=0;i<60;i++){
+      if(i%5===0)continue;
+      const a=i*tau/60;
+      h.box(antique,.0026,.011,.004,.12*sin(a),cy+.12*cos(a),.185,0,0,-a);
+    }
+    for(let i=0;i<4;i++){
+      const a=(i+.5)*tau/4,x=.148*sin(a),y=cy+.148*cos(a);
+      h.orb(ink,x,y,.176,.008,.008,.004)
+        .box(brass,.011,.002,.002,x,y,.18,0,0,a);
+      h.orb(brass,.081*sin(a),cy+.081*cos(a),.19,.003,.003,.002);
+    }
+    pointer.ring(wine,0,-.033,.003,.009,.002);
   }
   for(const [a,r,w] of [[8.2/12,.091,.017],[.2,.123,.011]]){
     const ang=a*tau;

@@ -1,6 +1,48 @@
 # 《夜班车》人物美术与动作
 
-## 7.0　六头身造型
+## 8.0　车站群像
+
+下图各列依次为剧情原画、7.0 正面、8.0 正面、8.0 斜侧和 8.0 侧面。原画和两版实机共用地面与比例尺。
+
+![五人近照对照](atelier/station/portraits.webp)
+
+[桌面近景](atelier/station/desktop.webp) · [竖屏近景](atelier/station/phone.webp) · [四视图](atelier/station/lineup.webp) · [动作](atelier/station/motion.webp) · [轮廓差异](atelier/station/deviation.webp) · [留出视角](atelier/station/holdout.webp)
+
+### 角色与体量
+
+四位求生者以足底到颅顶为六个头长，算上帽子、发髻和制服的站立高度统一为 2.00 场景单位。校长的高度为 2.44，肩关节间距约 0.605。对局统一乘 1.12，玩家和同伴的差异只体现在脚下标记。遮挡后重新出现时改变像素覆盖率。衣装、过场和局内使用剧情版的脸。7.0 的造型偏好键已停用，原有衣装和章节键继续使用。
+
+| 角色与逐轮报告 | 制作重点 | 肩关节间距 | 正面全身 IoU | 背面全身 IoU |
+| --- | --- | ---: | ---: | ---: |
+| [林秋](atelier/station/lin/report.json) | 圆眼镜、发髻、三道围巾褶与披肩接缝 | 0.455 | 82.4 → 83.7% | 81.1 → 82.2% |
+| [玛拉](atelier/station/mara/report.json) | 铜色卷发、耳机线、帽徽、接听时的肩章 | 0.372 | 82.6 → 83.7% | 81.3 → 83.6% |
+| [陈守时](atelier/station/chen/report.json) | 鬓角、放大镜、表链、皮围裙与收袖 | 0.422 | 63.3 → 73.4% | 63.0 → 75.3% |
+| [伊莱亚斯](atelier/station/elias/report.json) | 大翻领、领巾、救援动作和握药箱的手 | 0.436 | 61.9 → 76.8% | 63.0 → 79.0% |
+| [校长](atelier/station/guard/report.json) | 分钟刻线、螺钉、点名指针和酒红内衬 | 0.605 | 71.6 → 79.2% | 70.9 → 78.7% |
+
+每项由 7.0 与 8.0 分别对照同一张完整剧情设定图得出。正面平均 IoU 从 72.34% 到 79.37%，背面从 71.87% 到 79.77%。重叠区做高斯模糊后逐像素比较 CIELAB 距离，正面平均从 30.78 降到 14.77，背面从 31.71 降到 15.28。与更早的 6.0 对比，玛拉的正背面与林秋的背面轮廓仍有退步。陈守时的手臂张角和伊莱亚斯的药箱在热图上差异较大。卷发、指缝和衣料间隙都会触发小孔警报，需结合动作检查。以上指标只衡量原画对齐和配色。
+
+### 制作和复查
+
+从 [OpenGame](https://opengame.io/gcd) 预览中筛选六个绑骨样本，逐一在 Blender 中检查。沿用自己的网格和动作，借用样本的肩宽、掌部和指节比例。第一批五人提供手部尺寸中位数，最后一人只参与校长肩宽测量。[测量工具](../tools/atelier/armature-fit.py)接受依次编号为 621、745、916、1127、2090、1206 的本地 GLB。仓库已包含测量结果，运行游戏无需下载样本。[近景面部](../tools/atelier/portraits.py)从本项目脸部控制网格细分，每人 2731 个顶点和 5388 个三角面，保留原画 UV。远景切回低模。双手各增加腕、拇指与四根双节手指，握力随步态、文件和药箱变化。披肩随肩骨抬起，衣摆沿用 7.0 的固定腰线和腿部碰撞约束。未求解布料自碰撞和全部道具碰撞。
+
+使用装有 bpy 的 Python 重建面部。验收用 OpenCV、NumPy、Playwright 和 Chrome。以下命令以新目录对比存档中的经典造型和当前版本，常规方向为正面、45°、侧面和背面。所有方向共用 768 × 1024 正交构图和每单位 320 像素的标尺。终验另外打开低机位、斜后方和俯视三组灯光。留出视图按旧、新成对排列。
+
+```sh
+python tools/atelier/portraits.py
+python tools/atelier/fit.py lin .sim/recheck-lin-classic --classic --note "6.0"
+python tools/atelier/fit.py lin .sim/recheck-lin-current --baseline .sim/recheck-lin-classic --final --note "current"
+python tools/atelier/small-mask.py .sim/recheck-lin-classic .sim/recheck-lin-current
+python tools/atelier/ensemble.py output/ensemble.mp4
+```
+
+最后一条命令需要 FFmpeg，使用游戏中的五套骨架直接渲染 192 帧无声动作演示。可用 `--ffmpeg` 指定程序路径，使用 `--software` 切换到软件渲染。为免覆盖已有录像，请指定新的输出文件名。
+
+本轮记录包括 7.0 基线、6.0 对照、五轮试装及终验。逐轮报告含改动说明和疑似空隙像素数。每人目录保留四视图、热图、局部放大和留出视角。[林秋第三轮](atelier/station/lin/3-review.webp)可与[终验](atelier/station/lin/final-review.webp)对照。原始渲染和掩码在制作机的 `.sim/v8-角色-轮次`。在保留全部原始目录的机器上运行 `python tools/atelier/station-archive.py` 复核并生成图表。AMAX 与本机对 84、132、188 像素高度的 30 组剪影复算一致。
+
+## 7.0　六头身造型（历史版）
+
+本节记录提交 `67ea238` 的造型、界面和脚本。下列 7.0 命令需在该提交下运行，其头像参照与 8.0 不同。
 
 [桌面近景](atelier/six/close.webp) · [竖屏试穿](atelier/six/wardrobe.webp) · [跑步和互动动作](atelier/six/motion.webp)
 

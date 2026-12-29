@@ -1,0 +1,520 @@
+{
+  "base": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "7.0 release against original full costume and portrait art, paired scale classes",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 80969,
+        "vs_art": {
+          "iou": 0.82571,
+          "mean_px": 4.254,
+          "p95_px": 13.591
+        },
+        "head_iou": 0.66385,
+        "mean_lab_distance": 39.341,
+        "head_lab_distance": 36.676,
+        "possible_void_px": 137
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 80345
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 47644
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 80929,
+        "vs_art": {
+          "iou": 0.81258,
+          "mean_px": 4.84,
+          "p95_px": 16.994
+        },
+        "head_iou": 0.64334,
+        "mean_lab_distance": 42.891,
+        "head_lab_distance": 45.058,
+        "possible_void_px": 155
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "classic": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "6.0 originals with classic face, original shoulders and legacy cloth",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.94151,
+          "mean_px": 1.498,
+          "p95_px": 12.197
+        },
+        "pixels": 76724,
+        "vs_art": {
+          "iou": 0.85278,
+          "mean_px": 3.392,
+          "p95_px": 9.591
+        },
+        "head_iou": 0.83227,
+        "mean_lab_distance": 11.909,
+        "head_lab_distance": 18.542,
+        "possible_void_px": 202
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.94686,
+          "mean_px": 1.464,
+          "p95_px": 12.0
+        },
+        "pixels": 76562
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.92992,
+          "mean_px": 1.797,
+          "p95_px": 11.0
+        },
+        "pixels": 45631
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.94179,
+          "mean_px": 1.501,
+          "p95_px": 12.197
+        },
+        "pixels": 76678,
+        "vs_art": {
+          "iou": 0.84059,
+          "mean_px": 3.914,
+          "p95_px": 10.984
+        },
+        "head_iou": 0.81629,
+        "mean_lab_distance": 11.23,
+        "head_lab_distance": 19.508,
+        "possible_void_px": 222
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "1": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Blender sculpt and cast palette, anatomical proportions, shoulder and hand measurements, retained cloth simulation",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.8348,
+          "mean_px": 3.773,
+          "p95_px": 7.194
+        },
+        "pixels": 79500,
+        "vs_art": {
+          "iou": 0.79524,
+          "mean_px": 5.249,
+          "p95_px": 14.0
+        },
+        "head_iou": 0.75715,
+        "mean_lab_distance": 13.398,
+        "head_lab_distance": 21.809,
+        "possible_void_px": 187
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.87557,
+          "mean_px": 2.932,
+          "p95_px": 6.591
+        },
+        "pixels": 78930
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.94793,
+          "mean_px": 1.056,
+          "p95_px": 6.0
+        },
+        "pixels": 46810
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.83468,
+          "mean_px": 3.775,
+          "p95_px": 7.194
+        },
+        "pixels": 79455,
+        "vs_art": {
+          "iou": 0.78717,
+          "mean_px": 5.644,
+          "p95_px": 15.41
+        },
+        "head_iou": 0.74362,
+        "mean_lab_distance": 12.014,
+        "head_lab_distance": 20.071,
+        "possible_void_px": 178
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "2": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Fit cuffs and shoulders, restore stance, refine hairline, correct palm orientation, engrave dial and flare coats",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.85331,
+          "mean_px": 3.283,
+          "p95_px": 7.0
+        },
+        "pixels": 77331,
+        "vs_art": {
+          "iou": 0.81597,
+          "mean_px": 4.507,
+          "p95_px": 13.0
+        },
+        "head_iou": 0.74112,
+        "mean_lab_distance": 13.187,
+        "head_lab_distance": 21.129,
+        "possible_void_px": 222
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.89648,
+          "mean_px": 2.372,
+          "p95_px": 5.197
+        },
+        "pixels": 77268
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.97478,
+          "mean_px": 0.469,
+          "p95_px": 3.0
+        },
+        "pixels": 46459
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.85319,
+          "mean_px": 3.295,
+          "p95_px": 7.0
+        },
+        "pixels": 77282,
+        "vs_art": {
+          "iou": 0.80385,
+          "mean_px": 5.056,
+          "p95_px": 15.594
+        },
+        "head_iou": 0.72794,
+        "mean_lab_distance": 12.227,
+        "head_lab_distance": 20.144,
+        "possible_void_px": 240
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "3": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Continuous three-fold scarf, lining and cap braid, staggered curls, open collars, matched greaves and cuffs",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 0.88457,
+          "mean_px": 2.437,
+          "p95_px": 7.194
+        },
+        "pixels": 77641,
+        "vs_art": {
+          "iou": 0.83704,
+          "mean_px": 3.836,
+          "p95_px": 11.0
+        },
+        "head_iou": 0.75052,
+        "mean_lab_distance": 12.195,
+        "head_lab_distance": 19.898,
+        "possible_void_px": 204
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 0.91845,
+          "mean_px": 1.806,
+          "p95_px": 6.394
+        },
+        "pixels": 77804
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 0.97053,
+          "mean_px": 0.516,
+          "p95_px": 3.01
+        },
+        "pixels": 47019
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 0.88444,
+          "mean_px": 2.447,
+          "p95_px": 7.194
+        },
+        "pixels": 77585,
+        "vs_art": {
+          "iou": 0.83595,
+          "mean_px": 4.015,
+          "p95_px": 12.984
+        },
+        "head_iou": 0.74813,
+        "mean_lab_distance": 11.252,
+        "head_lab_distance": 19.088,
+        "possible_void_px": 196
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "4": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Fit the cape below a continuous scarf, taper silver temple locks, restore leg spacing and shade neck",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77641,
+        "vs_art": {
+          "iou": 0.83704,
+          "mean_px": 3.836,
+          "p95_px": 11.0
+        },
+        "head_iou": 0.75052,
+        "mean_lab_distance": 12.197,
+        "head_lab_distance": 19.908,
+        "possible_void_px": 204
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77804
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 47019
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77585,
+        "vs_art": {
+          "iou": 0.83595,
+          "mean_px": 4.015,
+          "p95_px": 12.984
+        },
+        "head_iou": 0.74813,
+        "mean_lab_distance": 11.209,
+        "head_lab_distance": 18.718,
+        "possible_void_px": 196
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "5": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Raise the outer shoulder seam over the sleeve, lower the inner seam under the wrap. Verify lossless vertex and UV packing",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77641,
+        "vs_art": {
+          "iou": 0.83704,
+          "mean_px": 3.836,
+          "p95_px": 11.0
+        },
+        "head_iou": 0.75052,
+        "mean_lab_distance": 12.197,
+        "head_lab_distance": 19.908,
+        "possible_void_px": 204
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77804
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 47019
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77585,
+        "vs_art": {
+          "iou": 0.83595,
+          "mean_px": 4.015,
+          "p95_px": 12.984
+        },
+        "head_iou": 0.74813,
+        "mean_lab_distance": 11.209,
+        "head_lab_distance": 18.718,
+        "possible_void_px": 196
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "final": {
+    "actor": "mara",
+    "setup": "f0eb6486f168e3f84e4bc5cd8b415134d34b828834e48838634828b97f476c04",
+    "note": "Seat outer cape on the sleeve cap with a lower armhole, close with three new validation views",
+    "views": {
+      "front": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77641,
+        "vs_art": {
+          "iou": 0.83704,
+          "mean_px": 3.836,
+          "p95_px": 11.0
+        },
+        "head_iou": 0.75052,
+        "mean_lab_distance": 12.197,
+        "head_lab_distance": 19.908,
+        "possible_void_px": 204
+      },
+      "quarter": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77804
+      },
+      "side": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 47019
+      },
+      "back": {
+        "vs_previous": {
+          "iou": 1.0,
+          "mean_px": 0.0,
+          "p95_px": 0.0
+        },
+        "pixels": 77585,
+        "vs_art": {
+          "iou": 0.83595,
+          "mean_px": 4.015,
+          "p95_px": 12.984
+        },
+        "head_iou": 0.74813,
+        "mean_lab_distance": 11.209,
+        "head_lab_distance": 18.718,
+        "possible_void_px": 196
+      },
+      "low": {
+        "vs_previous": {
+          "iou": 0.86747,
+          "mean_px": 2.807,
+          "p95_px": 8.0
+        },
+        "pixels": 76826
+      },
+      "rear": {
+        "vs_previous": {
+          "iou": 0.87897,
+          "mean_px": 2.628,
+          "p95_px": 7.991
+        },
+        "pixels": 74737
+      },
+      "high": {
+        "vs_previous": {
+          "iou": 0.91393,
+          "mean_px": 2.425,
+          "p95_px": 12.0
+        },
+        "pixels": 53072
+      }
+    },
+    "art_mirror_iou": 0.88712
+  },
+  "small": {
+    "front": {
+      "84": {
+        "before": 0.82563,
+        "after": 0.84795
+      },
+      "132": {
+        "before": 0.82445,
+        "after": 0.83705
+      },
+      "188": {
+        "before": 0.8222,
+        "after": 0.8356
+      }
+    },
+    "back": {
+      "84": {
+        "before": 0.81389,
+        "after": 0.85137
+      },
+      "132": {
+        "before": 0.814,
+        "after": 0.83745
+      },
+      "188": {
+        "before": 0.80986,
+        "after": 0.83621
+      }
+    }
+  }
+}
