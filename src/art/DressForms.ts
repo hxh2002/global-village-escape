@@ -165,7 +165,7 @@ const tails:Record<Cut,number[][]>={
 };
 const sizes:Record<Cut,number[]>={
   // length, fitted waist, spread, depth, depth at hem, front slit, back slit, lining
-  lin:[.607,.165,.252,.126,.264,.64,0,0x983321],
+  lin:[.483,.165,.302,.126,.264,.64,0,0x983321],
   mara:[.185,.163,.076,.117,.158,.023,0,0x151f2a],
   chen:[.541,.217,.096,.184,.235,.153,1.07,0x43222b],
   elias:[.592,.185,.193,.137,.224,.87,.11,0x18525a],
@@ -187,14 +187,16 @@ export function coatTails(k:Kit,cut:Cut,o?:Outfit){
       const vent=back?backGap*(apron?.82+.18*t:smooth(t,.26,1)):
         frontGap*smooth(t,aid?0:lin?.32:.29,aid?.68:1);
       const u=lerp(vent,PI/2,q),a=side*u;
-      const section=crossSection(cut,p(0),waist+fan*t**1.42+.025*sin(t*PI),
+      const section=crossSection(cut,p(0),waist+fan*t**(lin?1.12:1.42)+.025*sin(t*PI),
         lerp(depth,base,t**1.33),'tail');
       const {shift,exp}=section;
       const w=Math.max(section.w,guard?.212:apron?.231:cut==='mara'?.188+.056*t:.186);
       const d=Math.max(section.d,guard?.148:apron?.166:cut==='mara'?.123+.034*t:.13);
       const fold=(.007*sin(7*a+t*2)+.013*cos(12*a+.9*t)+.006*cos(16*a+.23))*t;
       const edge=(1-q)**2;
-      const tip=length*(1+edge*(back?.13:lin?.064:guard?.103:.043)+.022*sin(a*3+.44)+.019*cos(a*6));
+      // Raise the side seams, leaving a longer lining behind the split front.
+      const train=lin?(1-q)*(back?.187:.159):edge*(back?.13:guard?.103:.043);
+      const tip=length*(1+train+.022*sin(a*3+.44)+.019*cos(a*6));
       const x=power(sin(a),.93)*(w+fold+lift);
       const z=direction*power(cos(a),exp)*(d+fold+lift)+shift-
         (1-direction*cos(a))*.5*t*t*(guard?.119:lin?.094:.042);
@@ -255,9 +257,9 @@ export function cape(k:Kit,cut:'lin'|'guard'){
       const start=back?0:lin?.124*tip:.336+.135*tip;
       const a=lerp(start,PI*.5,q);
       const fold=(.009*cos(14*a+.9)+.004*cos(a*24-.46))*tip;
-      const x=(lin?.142+.281*flare:.159+.333*flare)+fold+extra;
+      const x=(lin?.147+.305*flare**1.24:.159+.333*flare)+fold+extra;
       const z=(lin?.118+.119*flare:.149+.121*flare)+fold+extra;
-      const y=(lin?.617:.804)-tip*((lin?.337:.338)+.014*cos(a*5))
+      const y=(lin?.656:.804)-tip*((lin?.302:.338)+.014*cos(a*5))
         +b*cos(a)*tip*(lin?.066:.069);
       const screenX=side*b;
       const r=lin?lerp(74,245,t):lerp(111,294,t);
@@ -342,13 +344,15 @@ export function sleeves(upper:Kit,lower:Kit,side:number,cut:Cut,o?:Outfit){
         const b=back?-1:1;
         const crease=.0034*cos(7*a+10*t)*sin(11*t);
         const y=arm?(guard?.084:.07)-t*(guard?.941:.706):
-          (guard?-.40:-.288)+(1-t)*(guard?.886:.655);
+          cut==='lin'?-.182+(1-t)*.442:(guard?-.40:-.288)+(1-t)*(guard?.886:.655);
         // Cloth and bare skin converge inside the wrist. The camera can go
         // behind the shoulder without revealing a painted hand on the cuff.
         const dx=side*b*s;
         const cap=smooth(t,0,.092);
         const reach=cap===1?1:Math.sqrt(1-(1-t/.092)**2);
-        const rw=lerp(guard?.098:.082,width+crease,cap),rd=lerp(guard?.107:.092,d+crease,cap);
+        const shoulder=cut==='lin'?lerp(.66,1,smooth(t,.09,.39)):1;
+        const rw=lerp(guard?.098:.082,width+crease,cap)*shoulder;
+        const rd=lerp(guard?.107:.092,d+crease,cap)*shoulder;
         const correction=cut==='mara'?30*smooth(t,.14,.41)*(1-.4*smooth(t,.81,1)):cut==='elias'?8:0;
         const refY=underCape(cut,t,py);
         const refX=refY!==py?(guard?243:195):px-correction;
@@ -364,7 +368,14 @@ export function sleeves(upper:Kit,lower:Kit,side:number,cut:Cut,o?:Outfit){
   lower.orb(tone(top),0,0,0,w,w*.79,w*1.08,0,true);
   if(!o)return;
   hand(lower,o,side);
-  if(bare){
+  if(cut==='lin'){
+    // Rolled sleeves end above the wrist, as on the station plate.
+    loft(lower,{...tone(o.skin),surface:'skin'},[[-.31,.032,.03],[-.251,.036,.034],
+      [-.211,.042,.038],[-.166,.049,.045],[-.148,.051,.047]],.93,18);
+    loft(lower,hide,[[-.19,.049,.05],[-.187,.065,.067],[-.147,.064,.067]],.94,20);
+    for(const y of [-.185,-.154])loft(lower,bronze,[[y,.066,.068],[y+.003,.066,.068]],.92,18,false);
+    lower.orb(gold,side*.065,-.169,.005,.006,.009,.009);
+  }else if(bare){
     const skin={...tone(o.skin),surface:'skin' as const};
     loft(lower,skin,[[-.31,.03,.026],[-.26,.036,.033],[-.202,.04,.041],[-.124,.051,.055,.005],
       [-.083,.06,.063,.005],[-.031,.064,.064],[.014,.061,.06]],.94,20);
@@ -422,7 +433,7 @@ export function breeches(thigh:Kit,calf:Kit,o:Outfit,side:number){
       // Chen's apron hides most of his pants from the front. On the far
       // side, use the exposed lower material too, without the tool pockets.
       const ry=back&&cut==='lin'?Math.max(py,1192):back&&cut==='elias'?Math.max(py,1152):py;
-      return {point:[b*s*(r+fold),y,b*cos(a)*(d+fold)],uv:tex(x,ry)};
+      return {point:[b*s*(r+fold)*(cut==='lin'&&upper?.84:1),y,b*cos(a)*(d+fold)],uv:tex(x,ry)};
     });
     (upper?thigh:calf).shape(print(cut,back,o.pants),g,true);
   }
@@ -432,6 +443,14 @@ export function breeches(thigh:Kit,calf:Kit,o:Outfit,side:number){
 export function fittings(k:Kit,cut:Cut){
   if(cut==='lin'){
     cape(k,'lin');
+    // Pleats rise towards the back and cross over the open neckline.
+    for(let i=0;i<3;i++){
+      const h=.581+.036*i,w=.224-.019*i;
+      loft(k,tone([0x8b1d21,0xc12723,0xa92021][i]),[
+        [h-.062,w*.75,.135],[h-.042,w,.185],[h-.014,w+.007,.19],
+        [h+.012,w,.18],[h+.033,w*.68,.131],[h+.039,.091,.079]
+      ],.93,44,true,([x,y,z],a)=>({point:[x,y-.03*cos(a)+.019*sin(a+i*2)+.003*sin(7*a),z*1.125]}));
+    }
     sweep(k,tone(0xc02726),[[.093,.595,-.119,.057],[.117,.607,-.17,.063],
       [.119,.599,-.218,.066],[.118,.572,-.251,.047],[.117,.554,-.25,.001]],.36,[0,0,-1],true);
     k.orb(bronze,.144,.483,.156,.032,.037,.015,0,true);

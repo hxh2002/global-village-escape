@@ -1,0 +1,52 @@
+{
+  "actor": "lin",
+  "setup": "b0ebae3e3f07e270257a3b76a5d849a3106f7a22a8db9100c90611749c2afe97",
+  "note": "Joined cape over shoulder seam, crossed scarf rolls, boot last and continuous slanted lining",
+  "views": {
+    "front": {
+      "vs_previous": {
+        "iou": 0.94383,
+        "mean_px": 1.423,
+        "p95_px": 4.197
+      },
+      "pixels": 97374,
+      "vs_art": {
+        "iou": 0.83597,
+        "mean_px": 5.047,
+        "p95_px": 15.378
+      },
+      "possible_void_px": 159
+    },
+    "quarter": {
+      "vs_previous": {
+        "iou": 0.96391,
+        "mean_px": 1.094,
+        "p95_px": 3.197
+      },
+      "pixels": 96174
+    },
+    "side": {
+      "vs_previous": {
+        "iou": 0.98014,
+        "mean_px": 0.419,
+        "p95_px": 2.8
+      },
+      "pixels": 66686
+    },
+    "back": {
+      "vs_previous": {
+        "iou": 0.94422,
+        "mean_px": 1.433,
+        "p95_px": 4.197
+      },
+      "pixels": 97324,
+      "vs_art": {
+        "iou": 0.82678,
+        "mean_px": 5.402,
+        "p95_px": 14.797
+      },
+      "possible_void_px": 130
+    }
+  },
+  "art_mirror_iou": 0.9057
+}

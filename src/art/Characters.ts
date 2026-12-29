@@ -240,10 +240,11 @@ export class CharacterRig {
 
     // ── 腿：大腿 / 膝 / 小腿 / 脚踝 / 鞋（鞋头与鞋跟分开）──
     const mkLeg = (side: number): [THREE.Bone, THREE.Bone] => {
-      const leg = pivot(this.hips, [side * .101, 0, 0]);
+      const leg = pivot(this.hips, [side * (cut==='lin'?.117:.101), 0, 0]);
       const lk = new Kit(leg, this.parts);
       if(cut){
         const knee=pivot(leg,[0,-.44,0]);
+        if(cut==='lin')knee.scale.x=.84;
         const kk=new Kit(knee,this.parts);
         breeches(lk,kk,o,side);
         fieldBoots(kk,o,side);
@@ -268,7 +269,8 @@ export class CharacterRig {
     const tk = new Kit(this.torso, this.parts);
     // ── 手臂：肩头 / 上臂 / 肘 / 前臂 / 袖口 / 掌 + 并拢四指 + 拇指 ──
     const mkArm = (side: number): [THREE.Bone, THREE.Bone] => {
-      const arm = pivot(this.torso, [side * .239, .524, 0]);
+      const arm = pivot(this.torso, cut==='lin'?[side*.28,.541,0]:[side*.239,.524,0]);
+      if(cut==='lin')arm.scale.set(.85,.946,.92);
       const ak = new Kit(arm, this.parts);
       if(cut){
         const elbow=pivot(arm,[0,-.31,0]);
@@ -308,9 +310,9 @@ export class CharacterRig {
     this.head = pivot(this.torso, [0, 0.6, 0.018]);
     this.head.scale.set(1.01 / width, .895, 1.035);
     if(story){
-      const size=isWatch?.824:isMed?.764:.79;
+      const size=isWatch?.824:isMed?.764:cut==='lin'?.717:.79;
       this.head.scale.set(size/width,(size+.026)/this.torso.scale.y,(size+.033)/this.torso.scale.z);
-      this.head.position.y=isWatch?.637:.622;
+      this.head.position.y=isWatch?.637:cut==='lin'?.649:.622;
     }
     const hd = new Kit(this.head, this.parts);
     const eyePivot = pivot(this.head, [0, eyeHeight, 0]);
@@ -318,7 +320,7 @@ export class CharacterRig {
     else castFace(hd,eyePivot,o,isLib?0:isTel?1:isWatch?2:3);
     this.eyes = eyePivot;
     if(isLib){
-      const bun = this.addSway(pivot(this.head, [0, 0.3, -0.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
+      const bun = this.addSway(pivot(this.head, cut?[-.014,.326,-.128]:[0,.3,-.15]), { k: 90, c: 9, back: 0.05, gait: 0.05, idle: 0.006 });
       if(story)chignon(new Kit(bun.obj,this.parts));
       else hairKnot(new Kit(bun.obj,this.parts),o);
     }

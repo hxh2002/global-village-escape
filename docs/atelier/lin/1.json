@@ -1,0 +1,52 @@
+{
+  "actor": "lin",
+  "setup": "b0ebae3e3f07e270257a3b76a5d849a3106f7a22a8db9100c90611749c2afe97",
+  "note": "Raised side seams, flared vent, wrist and rolled cuffs, folded collar, pinned high knot",
+  "views": {
+    "front": {
+      "vs_previous": {
+        "iou": 0.80289,
+        "mean_px": 7.166,
+        "p95_px": 23.969
+      },
+      "pixels": 97864,
+      "vs_art": {
+        "iou": 0.82105,
+        "mean_px": 5.401,
+        "p95_px": 15.591
+      },
+      "possible_void_px": 175
+    },
+    "quarter": {
+      "vs_previous": {
+        "iou": 0.84471,
+        "mean_px": 5.45,
+        "p95_px": 20.784
+      },
+      "pixels": 96499
+    },
+    "side": {
+      "vs_previous": {
+        "iou": 0.88223,
+        "mean_px": 3.236,
+        "p95_px": 16.378
+      },
+      "pixels": 65914
+    },
+    "back": {
+      "vs_previous": {
+        "iou": 0.80355,
+        "mean_px": 7.253,
+        "p95_px": 23.969
+      },
+      "pixels": 97860,
+      "vs_art": {
+        "iou": 0.80398,
+        "mean_px": 5.983,
+        "p95_px": 14.991
+      },
+      "possible_void_px": 105
+    }
+  },
+  "art_mirror_iou": 0.9057
+}

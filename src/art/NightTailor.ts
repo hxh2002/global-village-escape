@@ -107,9 +107,9 @@ export function longCoat(kit:Kit,o:Outfit|null,style:number){
 
 export function accents(torso:Kit,head:Kit,o:Outfit,style:number){
   if(o.kind==='librarian'){
-    maple(head,-.112,.383,.08,.062,true);
-    head.line(brass,.005,[-.202,.36,.065],[-.123,.38,.071],[.008,.432,.023]);
-    head.orb(gold,-.202,.36,.065,.012,.012,.012);
+    maple(head,-.144,.435,.111,.07,true);
+    head.line(brass,.005,[-.199,.401,.105],[-.123,.421,.101],[.008,.445,.023]);
+    head.orb(gold,-.199,.401,.105,.012,.012,.012);
     maple(torso,.129,.469,style?.185:.171,.042,style===2);
   }
   if(o.kind==='telegraph'){

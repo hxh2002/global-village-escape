@@ -10,7 +10,7 @@
 
 **体素预览**　运行 `npm run build:voxels` 后打开 `output/inspect/character-preview.html`。可以检查 12 个模型、播放骨骼动作、从任意方向旋转和逐层剖切。建筑原网格与体素对照位于 `output/inspect/voxel-preview.html`。即玩版支持拖动图鉴模型，局内点右上角箭头或按 `[` `]` 转动视角。
 
-**4.1.0　第一章《夜班车》**　单机叙事追逃游戏，支持横屏键鼠和竖屏触控，需要 WebGL2。
+**4.2.0　第一章《夜班车》**　单机叙事追逃游戏，支持横屏键鼠和竖屏触控，需要 WebGL2。
 
 > 「林秋，我弟昨晚说去车站帮个忙，到现在没回来。村里说他去培训了。」
 > ——刘老师
@@ -35,6 +35,10 @@ npm run dev
 ```
 
 `npm run typecheck` 检查类型，`npm test` 检查追逐 AI、证据、停电、六种结局、存档、实习和按玩家输入通关，`npm run sim` 在 Node 运行 60 局，`npm run build` 生成可放在静态站点子目录下的 `dist/`。加载依赖模块、Worker 和字体需要 HTTP 服务。声音在第一次按键或触摸后解锁。
+
+## 4.2.0　林秋的旧大衣
+
+抬高两侧的衣摆，给翻开的前襟留出砖红色衬里。书贴在挽起的左袖上，发髻旁能认出一枚枫叶。查看[原稿与实机轮廓](docs/atelier/lin/final-review.webp)、[三个预留视角](docs/atelier/lin/final-reserve.webp)和[两轮剪裁记录](docs/CHARACTERS.md)。
 
 ## 4.1.0　看灯认路
 

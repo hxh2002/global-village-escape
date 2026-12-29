@@ -6,6 +6,10 @@
 
 小工具中的字标、站台和图标由 `src/arcade/` 的绘制代码生成。界面使用 TakWolf 的 [Fusion Pixel 12px 2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10) 简体中文等宽版子集，修改后命名为 Night Express Subset。字体和上游字形的许可全文随 [licenses.json](src/arcade/entry/licenses.json) 分发。小工具包不包含下列剧情版的字体、图像、录音和 3D 依赖。
 
+## 4.2.0　实机剪裁
+
+[OpenCV 验收工具](tools/atelier/fit.py)改编了 [dollkit](https://github.com/king78122/dollkit/tree/43263bebbb1e761cf76a42072c9b023ded9eeb26/skills/dollkit/scripts) 的逐行边界测量、掩码叠合和距离变换算法。© 2026 寒冬冰心，[MIT 许可](tools/atelier/dollkit-LICENSE.txt)。实机使用项目自身的 Three.js 骨架。固定区域并排检查参考了 [Unreal Model Pipeline](https://github.com/bordumb/unreal-model-pipeline/blob/df9bf87/docs/diagnostics/shared/compare.md) 的方法，没有引入其源码或人物素材。
+
 ## 4.0.0　周一来拿
 
 [题字和竖屏画](docs/ART_400.md)由 OpenAI 内置 imagegen 为本项目生成。图书室、雨棚、列车进站的立体声效果由 OpenAI Sound 生成，使用 [NumPy 与 FFmpeg 做片段剪辑](tools/atelier/cut-room-tone.py)，混音时叠加原有环境声。无新增配乐或语音。首章继续使用本项目原有合成对白。

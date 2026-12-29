@@ -1,0 +1,52 @@
+{
+  "actor": "lin",
+  "setup": "b0ebae3e3f07e270257a3b76a5d849a3106f7a22a8db9100c90611749c2afe97",
+  "note": "4.1.0 / b4e8316, locked A pose before alterations",
+  "views": {
+    "front": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 101350,
+      "vs_art": {
+        "iou": 0.74242,
+        "mean_px": 8.586,
+        "p95_px": 22.984
+      },
+      "possible_void_px": 105
+    },
+    "quarter": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 98297
+    },
+    "side": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 70132
+    },
+    "back": {
+      "vs_previous": {
+        "iou": 1.0,
+        "mean_px": 0.0,
+        "p95_px": 0.0
+      },
+      "pixels": 101355,
+      "vs_art": {
+        "iou": 0.70911,
+        "mean_px": 9.977,
+        "p95_px": 28.172
+      },
+      "possible_void_px": 113
+    }
+  },
+  "art_mirror_iou": 0.9057
+}

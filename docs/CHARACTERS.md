@@ -1,5 +1,29 @@
 # 《夜班车》人物美术与动作
 
+## 4.2　林秋试装
+
+在已有骨架上安排两轮裁剪，最多三轮。先调整大衣、披肩、发髻和肩腕，第二轮检查转身会露出的接缝。保留随身物和动作关节。原稿中没有书袋和手里的书，正背两张原画镜像重合度也只有 90.57%，不以满分为目标。
+
+| 版本 | 正面 IoU | 背面 IoU | 正面和背面平均边界误差，像素 | 说明 |
+| --- | ---: | ---: | --- | --- |
+| [4.1 基线](atelier/lin/base-review.webp) | 74.24% | 70.91% | 8.59 / 9.98 | [手腕和下摆](atelier/lin/base-details.webp)偏低 |
+| [第一轮](atelier/lin/1-review.webp) | 82.11% | 80.40% | 5.40 / 5.98 | [卷袖和高髻](atelier/lin/1-details.webp)，侧面袖山穿出披肩 |
+| [第二轮](atelier/lin/2-review.webp) | 83.60% | 82.68% | 5.05 / 5.40 | [压低袖山，调整领褶](atelier/lin/2-details.webp)，收窄靴筒 |
+
+正交视图 576 × 864，每米 320 像素。原稿在首次测量时等比缩放至基线高度，固定鞋底、中心轴和光源，后续轮次不再配准。使用透明度提取轮廓，包含内部空隙，统计双向距离。蓝色标出缺少的部分，红色标出多出的部分，黄色是小空隙候选。细发和指缝也会触发，无法用二维掩码证明模型内部没有穿插。正背面用原画，其他视图只比较实机版本之间的差异。
+
+完成剪裁后才查看[仰视冷光、后侧逆光与高位顶光](atelier/lin/final-reserve.webp)。与[基线](atelier/lin/final-review.webp)对照，发簪、书袋、靴底和前后片都在。左手夹着书，和原画摊开的手仍有差别。[最终数据](atelier/lin/final.json)中 vs_previous 表示基线与成品，vs_art 表示成品与原稿。
+
+从项目根目录运行，开发环境需要 Node、已安装的 npm 依赖、Python 3.10+、numpy、opencv-python-headless、playwright 与 Chromium。可用 CHROME 指定本机浏览器。每轮用新目录，保留 PNG、黑白掩码、差异图、宽度表和修改记录。日常只看 review.png 和 details.png。最后一轮用 reserve.png 替换局部图。可选 lin、mara、chen、elias、guard。
+
+```sh
+python tools/atelier/fit.py lin .sim/fit/base --note "before tailoring"
+# 调整模型后运行
+python tools/atelier/fit.py lin .sim/fit/first --baseline .sim/fit/base --note "first cut"
+python tools/atelier/fit.py lin .sim/fit/second --baseline .sim/fit/base --previous .sim/fit/first --note "shoulder seam"
+python tools/atelier/fit.py lin .sim/fit/final --baseline .sim/fit/base --final --note "holdout review"
+```
+
 ## 动手前的评估
 
 以一个人完成一套角色的原画整理、几何、绑定、动作修正和多机位复核为单位。这里是估算的人日，用来安排先后次序。共用的着色和动画系统只计一次。
