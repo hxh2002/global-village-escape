@@ -67,6 +67,7 @@ for(const [escaped,safe,sent,id] of branches){
   assert.equal(s.inquiry?.paper,safe?'safe':'lost');
   assert.equal(ending(s.inquiry!,s.stats.escaped),id);
   assert.ok(saveJournal(s));
+  if(safe||sent)assert.deepEqual(readJournal().crossing,{paper:safe,wire:sent,detained:escaped<2});
 }
 assert.equal(readJournal().runs,branches.length);
 assert.equal(readJournal().pages,4);

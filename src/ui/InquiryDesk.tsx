@@ -45,8 +45,8 @@ export function InquiryDesk({enter,close}:{enter:(actor:Investigator)=>void;clos
   </Overlay>;
 }
 
-export function InquiryReport({state:s,saved,onRetry,onMenu}:{
-  state:MatchState;saved:boolean;onRetry:()=>void;onMenu:()=>void
+export function InquiryReport({state:s,saved,onRetry,onMenu,onSouth}:{
+  state:MatchState;saved:boolean;onRetry:()=>void;onMenu:()=>void;onSouth:()=>void
 }){
   const c=s.inquiry!;
   const story=finales[ending(c,s.stats.escaped)];
@@ -78,7 +78,8 @@ export function InquiryReport({state:s,saved,onRetry,onMenu}:{
         {review&&<button className="eev-btn" onClick={()=>review?.download()}>导出试玩记录　·　{review.report().actionSeconds} 秒</button>}
         <footer>
           <button className="eev-btn" onClick={onMenu}>返回菜单</button>
-          <button className="eev-btn" onClick={onRetry}>重新分工<span aria-hidden>　→</span></button>
+          <button className="eev-btn" onClick={onRetry}>重新分工</button>
+          {kept&&<button className="eev-btn" onClick={onSouth}>前往南岸　→</button>}
         </footer>
       </section>
     </article>

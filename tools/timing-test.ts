@@ -10,6 +10,7 @@ import './cinema-test';
 import './playtest-test';
 import './pursuit-test';
 import './inquiry-test';
+import './south-test';
 import './chapter-test';
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { GameLogic, type Role } from '../src/core/GameLogic';

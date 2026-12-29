@@ -6,6 +6,7 @@ import { borrowing, documents, finales, finds, readJournal, telegram } from '../
 import { nightClock, replyAddress } from '../core/CaseNotes';
 import { Mark } from './Marks';
 import { Overlay } from './Overlay';
+import { replies } from '../south/Records';
 import { C, FONT, smallLabel, stamp } from './theme';
 
 // 用每份原件的票孔、签章和手写改动表现线索，保留文字抄录供小屏阅读。
@@ -119,5 +120,9 @@ export function Casebook(){
     <h3>清晨纪事　{j.endings.length} / {Object.keys(finales).length}</h3>
     {j.endings.length===0&&'结束一次行动，回看那天清晨发生的事。'}
     {j.endings.map(id=><p key={id}><b>{finales[id].title}</b>　{finales[id].line}</p>)}
+    {j.cleared>=1&&<><h3>南岸　·　沿河路七号</h3>
+      {!j.replies&&<p>刘老师在七号门等消息。回到主菜单，跟玛拉去查当晚的值班簿。</p>}
+      {replies.map((item,i)=>(j.replies??0)&(1<<i)?<p key={i}><b>{item.title}</b>　{item.line}</p>:null)}
+    </>}
   </article>
 }

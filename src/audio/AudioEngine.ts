@@ -595,6 +595,24 @@ export class AudioEngine {
     return new RoomTone(this.ctx,this.ambBus,this.sfxBus);
   }
 
+  // South Bank effects share the volume, mute and pause buses of the station.
+  quay(cue:'splash'|'dial'){
+    const ctx=this.ctx,dest=this.sfxBus;
+    if(!ctx||!dest)return;
+    const t=ctx.currentTime+.004;
+    if(cue==='splash'){
+      this.noise({t,a:.012,d:.42,peak:.21,filter:'bandpass',freq:240,freqEnd:120,q:.6,dest});
+      this.noise({t:t+.04,a:.065,d:.65,peak:.145,filter:'bandpass',freq:3600,freqEnd:530,q:.72,dest});
+      for(let i=0;i<9;i++){
+        const freq=rand(420,1050);
+        this.tone({t:t+.12+i*.039,type:'sine',freq,freqEnd:freq*1.94,a:.005,d:.052,peak:.028,dest});
+      }
+    }else{
+      for(let i=0;i<3;i++)this.noise({t:t+i*.084,a:.003,d:.035,peak:.15,filter:'bandpass',freq:1300,q:2,dest});
+      this.tone({t:t+.31,type:'sine',freq:425,a:.015,d:.37,peak:.073,dest});
+    }
+  }
+
   chapter(cue:Sound){
     const ctx=this.ctx,dest=this.sfxBus;
     if(!ctx||!dest)return;

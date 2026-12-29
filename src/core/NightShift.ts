@@ -52,7 +52,17 @@ export function ending(c:Inquiry,escaped:number):Ending {
 
 export const unlockAt=3;
 export const chapters=['夜班车','南岸','旧站台'] as const;
-export type Journal={cleared:number;pages:number;documents?:number;finds:number;endings:Ending[];runs:number};
+export type Crossing={paper:boolean;wire:boolean;detained?:boolean};
+export type Journal={cleared:number;pages:number;documents?:number;finds:number;endings:Ending[];runs:number;
+  crossing?:Crossing; southProof?:Crossing; south?:number; replies?:number};
+// Old books know which endings occurred but not whether Mara was among the
+// missing. Keep the last *successful* journey together, never pool evidence.
+export function crossing(j:Journal):Crossing{
+  if(j.south&&j.southProof)return j.southProof;
+  if(j.crossing)return j.crossing;
+  const id=[...j.endings].reverse().find(e=>e==='wire'||e==='home'||e==='echo'||e==='paper');
+  return {paper:id==='paper'||id==='home',wire:id!=='paper',detained:id==='echo'?true:undefined};
+}
 const key='eev.nightShift.book.v1';
 const empty=():Journal=>({cleared:0,pages:0,finds:0,endings:[],runs:0});
 let memory:Journal=empty();
@@ -65,9 +75,14 @@ export function readJournal():Journal{
     const j=JSON.parse(raw);
     if(!Array.isArray(j.endings)||![j.pages,j.finds,j.runs].every(Number.isSafeInteger))return empty();
     const cleared=Number.isInteger(j.cleared)&&j.cleared>=0&&j.cleared<=chapters.length?j.cleared:0;
+    const proof=(c:Crossing|undefined)=>c&&(c.wire===true||c.paper===true)
+      ?{wire:c.wire===true,paper:c.paper===true,detained:typeof c.detained==='boolean'?c.detained:undefined}:undefined;
+    const south=cleared&&Number.isInteger(j.south)&&j.south>=0&&j.south<=3?j.south:0;
+    const replies=cleared>=2&&Number.isInteger(j.replies)?j.replies&3:0;
     return {cleared,documents:Number.isInteger(j.documents)?j.documents&15:undefined,pages:Math.max(0,Math.min(j.pages,4)),finds:j.finds&63,runs:Math.max(j.runs,0),
+      crossing:proof(j.crossing),south,southProof:south?proof(j.southProof):undefined,replies,
       endings:j.endings.filter((e:unknown)=>typeof e==='string'&&Object.hasOwnProperty.call(finales,e))};
-  }catch{return memory}
+  }catch(error){return error instanceof SyntaxError?empty():memory}
 }
 export function canPlayInfinite(j=readJournal()){
   return j.cleared>=unlockAt;
@@ -93,8 +108,30 @@ export function saveJournal(s:MatchState){
     j.runs++;
     const id=ending(c,s.stats.escaped);
     if(!j.endings.includes(id))j.endings.push(id);
-    if(c.sent||c.paper==='safe'){j.pages=4;j.documents=15;closeChapter(j,1)}
+    if(c.sent||c.paper==='safe'){
+      j.pages=4;j.documents=15;closeChapter(j,1);
+      j.crossing={paper:c.paper==='safe',wire:c.sent,
+        detained:!s.units.some(u=>u.role==='civilian'&&u.charIndex===1&&u.state==='escaped')};
+    }
   }
+  return writeJournal(j);
+}
+export function saveSouth(stage:number,reply?:0|1){
+  const j=readJournal();
+  if(!j.cleared||!Number.isInteger(stage)||stage<0||stage>3)return false;
+  const previous=j.south??0;
+  if(reply===undefined&&stage!==0&&stage!==previous+1)return false;
+  if(reply!==undefined&&(stage!==3||previous!==3||(reply!==0&&reply!==1)))return false;
+  j.southProof=stage&&reply===undefined?crossing(j):undefined;
+  j.south=stage;
+  if(reply!==undefined){
+    j.replies=(j.replies??0)|(1<<reply);
+    j.south=0;
+    closeChapter(j,2);
+  }
+  return writeJournal(j);
+}
+function writeJournal(j:Journal){
   memory=j;
   try{localStorage.setItem(key,JSON.stringify(j));volatile=false;return true}
   catch{volatile=true;return false}

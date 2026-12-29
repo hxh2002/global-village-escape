@@ -7,7 +7,7 @@ import {stationPath} from './world/Worktops';
  *
  * 主线从平民序幕进入站区，现场记录与过场冻结计时，结案后回到证据册。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GameLogic, type MatchState, type Role } from './core/GameLogic';
 import { prepareCast } from './art/CharacterSkin';
@@ -34,7 +34,8 @@ import { LoadingScreen, Briefing, PauseMenu, SettingsPanel, ResultScreen } from 
 import { PerfOverlay } from './ui/PerfOverlay';
 import { injectGlobalUIStyles } from './ui/theme';
 
-type Screen = 'menu' | 'briefing' | 'game' | 'result';
+const South=lazy(()=>import('./south/South'));
+type Screen = 'menu' | 'briefing' | 'game' | 'result' | 'south';
 
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, interact: false, skill1: false, skill2: false };
 
@@ -53,6 +54,7 @@ export default function App() {
   const [series,setSeries]=useState({rounds:0,wins:0});
   const [actor,setActor]=useState<Investigator>(0);
   const screenRef = useRef<Screen>('menu');
+  const southFrame=useRef<(now:number)=>void>();
   const pausedRef = useRef(false);
 
   const awaitingAction=useRef(false);
@@ -196,6 +198,11 @@ export default function App() {
           // Weather and architecture are live here. No simulation or input
           // can move a witness, advance the station clock or reveal a clue.
           view.frame(dt,g.getState(),[],elapsed);
+        }
+        if(screenRef.current==='south'){
+          consumeInput();input.pauseQueued=false;
+          southFrame.current?.(now);
+          return;
         }
         if (training.current||filmRef.current||screenRef.current==='menu'||screenRef.current==='result') {
           consumeInput();input.pauseQueued=false;
@@ -371,6 +378,14 @@ export default function App() {
     setWaiting(true);
   };
   const click = () => audioRef.current?.uiClick();
+  const goSouth=()=>{
+    if(!readJournal().cleared)return;
+    click();
+    enterWorld(()=>{
+      resetInput();setHud(null);setScreen('south');
+      screenRef.current='south';
+    });
+  };
   const finishFilm=()=>{
     click();input.pauseQueued=false;input.mx=input.mz=0;input.sprint=false;consumeInput();
     setFilm(null);
@@ -392,7 +407,10 @@ export default function App() {
       {meeting&&<Rendezvous actor={actor} preview={preview} ready={ready} back={()=>{click();setMeeting(false)}} begin={first=>{
         click();setMeeting(false);enterWorld(()=>startMatch('civilian',actor,true,first));
       }}/>}
-      {!film && !meeting && screen === 'menu' && <MainMenu onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
+      {screen==='south'&&glRenderer&&<Suspense fallback={<LoadingScreen/>}>
+        <South frame={southFrame} renderer={glRenderer} audio={audioRef.current} quit={toMenu}/>
+      </Suspense>}
+      {!film && !meeting && screen === 'menu' && <MainMenu onSouth={goSouth} onCase={chosen=>{review?.begin();click();setActor(chosen);setFilm('opening')}} onField={line => enterWorld(() => startField(line))} onTrainingChange={active => { training.current = active; }} onStart={r => { if(canPlayInfinite()){click();setSeries({rounds:0,wins:0});setRole(r);setScreen('briefing')} }} onSettings={() => { click(); setShowSettings(true); }} />}
       {screen === 'briefing' && <Briefing role={role} onGo={() => { click(); enterWorld(() => startMatch(role)); }} onBack={() => { click(); setScreen('menu'); }} />}
       {!film && screen==='game' && !!page && hud?.inquiry && <ChapterPage key={page} state={hud} page={page} resume={choice=>{
         click();consumeInput();
@@ -409,7 +427,7 @@ export default function App() {
       {screen === 'game' && !page && !film && !paused && !desk && hud && <GameHUD onRead={()=>{readNow.current=true}} onPlan={hud.inquiry?()=>setDesk('plan'):undefined} onNotes={hud.inquiry?()=>setDesk('notes'):undefined} run={run} state={hud} onPause={() => { click(); setPaused(true); }} />}
       {screen === 'game' && paused && !page && !showSettings && <PauseMenu state={hud} saved={saved} onResume={() => { click(); setPaused(false); }} onSettings={() => { click(); setShowSettings(true); }} onQuit={() => { click(); toMenu(); }} />}
       {screen === 'result' && run && <FieldReceipt run={run} onStart={startField} onClose={toMenu} />}
-      {!film && screen === 'result' && hud && !run && <ResultScreen series={series} saved={saved} state={hud} onRetry={() => {
+      {!film && screen === 'result' && hud && !run && <ResultScreen onSouth={goSouth} series={series} saved={saved} state={hud} onRetry={() => {
         click();
         if(hud.inquiry){setActor(hud.inquiry.actor);toMenu();setMeeting(true);review?.begin()}
         else startMatch(role);

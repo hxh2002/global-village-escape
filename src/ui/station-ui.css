@@ -73,6 +73,7 @@
 .ns-list {display:flex;justify-content:space-between;gap:6px;margin-block:15px;padding-block:12px;border-block:var(--hair)}
 .ns-list span,.ns-report section small {font-size:12px;color:#bec8c4}
 .ns-report footer {margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ns-report footer button:nth-child(3){grid-column:1/-1}
 .ns-report button {font-size:15px;border:var(--hair);padding:8px}
 /* Keep the platform and ending title in frame when the shift log opens. */
 @media(min-width:676px),(max-height:450px) and (orientation:landscape){

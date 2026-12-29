@@ -259,7 +259,7 @@ export function SettingsPanel({ audio,onClose }: { audio:AudioEngine|null;onClos
 }
 
 // ── 结算 ────────────────────────────────────────────────────────────
-export function ResultScreen({ state, series, saved, onMenu, onRetry }: { series:{rounds:number;wins:number}; saved:boolean; state: MatchState; onMenu: () => void; onRetry: () => void }) {
+export function ResultScreen({ state, series, saved, onMenu, onRetry, onSouth }: { series:{rounds:number;wins:number}; saved:boolean; state: MatchState; onMenu: () => void; onRetry: () => void; onSouth:()=>void }) {
   injectGlobalUIStyles();
   const me = state.units.find(u => u.isLocal);
   const civ = me?.role !== 'custodian';
@@ -276,7 +276,7 @@ export function ResultScreen({ state, series, saved, onMenu, onRetry }: { series
   const good = civ ? o === 'civilian_win' : o === 'custodian_win';
   const stampColor = o === 'draw' ? C.olive : good ? C.rust : C.coal;
   const civs = state.units.filter(u => u.role === 'civilian');
-  if(state.inquiry)return <InquiryReport state={state} saved={saved} onMenu={onMenu} onRetry={onRetry}/>;
+  if(state.inquiry)return <InquiryReport state={state} saved={saved} onMenu={onMenu} onRetry={onRetry} onSouth={onSouth}/>;
   if (!show) return null;
   return (
     <Overlay title="结算" close={onMenu}>

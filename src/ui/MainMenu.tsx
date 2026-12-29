@@ -201,6 +201,7 @@ function Archive({ onClose }: { onClose: () => void }) {
 
 
 type Props={
+  onSouth:()=>void;
   onCase:(actor:Investigator)=>void;
   onField:(line:0|1)=>void;
   onTrainingChange:(active:boolean)=>void;
@@ -226,6 +227,8 @@ export function MainMenu(props:Props) {
   const [tab,setTab]=useState<Tab>('main');
   const [book]=useState(readJournal);
   const unlocked=canPlayInfinite(book);
+  const south=book.cleared>=1;
+  const journey=south?(book.south?'继续南岸':book.cleared>=2?'重访南岸':'前往南岸'):book.runs?'重返站台':'开始故事';
   const prefs=useSettings();
   const back=()=>{
     if(tab==='practice')props.onTrainingChange(false);
@@ -250,12 +253,12 @@ export function MainMenu(props:Props) {
           <span lang="en">Escape from the Global Village</span>
         </section>
         <section className="ticket-desk" aria-label="选择旅程">
-          <button className="boarding-pass eev-btn" onClick={()=>props.onCase(0)} aria-label={book.runs?'重返站台':'开始故事'}>
-            <span className="pass-no" aria-hidden><span>第</span>一<span>章</span></span>
-            <span className="pass-body"><small>夜班车</small><b>{book.runs?'重返站台':'开始故事'}</b></span>
+          <button className="boarding-pass eev-btn" onClick={south?props.onSouth:()=>props.onCase(0)} aria-label={journey}>
+            <span className="pass-no" aria-hidden><span>第</span>{south?'二':'一'}<span>章</span></span>
+            <span className="pass-body"><small>{south?'沿河路七号':'夜班车'}</small><b>{journey}</b></span>
             <span className="pass-go"><Mark name="play" size={23}/></span>
           </button>
-          {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>换一位同行者<Mark name="arrow" size={17}/></button>}
+          {book.runs>0&&<button className="term-cast eev-btn" onClick={()=>setTab('case')}><Mark name="group"/>{south?'第一章　重返站台':'换一位同行者'}<Mark name="arrow" size={17}/></button>}
           <div className="term-links">
             <button className="eev-btn" onClick={()=>setTab('archive')}><Mark name="ledger" size={19}/>证据册</button>
             <button className="eev-btn" onClick={()=>setTab('study')}><Mark name="compass" size={19}/>行动练习</button>
@@ -288,8 +291,8 @@ export function MainMenu(props:Props) {
         <button className="eev-btn" style={enamelPlaque()} onClick={()=>props.onStart('custodian')}>监管者　/　夜间巡查</button>
       </div>:<>
         <h3 style={{fontFamily:FONT.title}}>通关第三章《旧站台》后解锁</h3>
-        <p style={{lineHeight:1.8}}>解锁后可在自由对抗中扮演平民或监管者。当前试玩版收录第一章。</p>
-        <div className="ns-route">{chapters.map((name,i)=><div key={name}><b>0{i+1}　{name}</b><br/>{book.cleared>i?'已结案':i?'待开放':'可调查'}</div>)}</div>
+        <p style={{lineHeight:1.8}}>解锁后可在自由对抗中扮演平民或监管者。第一章带回交接单或发出电报，即可前往南岸。</p>
+        <div className="ns-route">{chapters.map((name,i)=><div key={name}><b>0{i+1}　{name}</b><br/>{book.cleared>i?'已结案':i===2?'待开放':book.cleared===i?'可调查':'待解锁'}</div>)}</div>
       </>}
     </Sheet>}
   </main>
