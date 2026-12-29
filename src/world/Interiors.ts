@@ -6,7 +6,7 @@ import { partitions, stairs, rooms, registry, substation, type Rect } from './Le
 // Props that impede movement belong to a partition. Smaller objects stay on
 // the shelving, outside the route, or under the handrails.
 export function interiors(
-  add:(g:THREE.Group, footprint?:Rect, top?:number, roof?:boolean)=>void,
+  add:(g:THREE.Group, footprint?:Rect, top?:number, roof?:boolean, group?:object)=>void,
   light:(e:{id:string;x:number;y:number;z:number;color:number;intensity:number;distance:number})=>unknown
 ){
   const steel=MP.iron(), timber=MP.woodDark(), teal=MP.color(0x246568), brass=MP.color(0xefaa53,.38,.42);
@@ -76,8 +76,8 @@ export function interiors(
     }
     box(roof,width*.66,.43,1.58,teal,x,ceiling+.27,z-.9);
     for(let i=-2;i<=2;i++)box(roof,width*.107,.07,1.18,pump?steel:glass,x+i*width*.122,ceiling+.52,z-.9);
-    add(roof,{x0,x1,z0,z1:back},ceiling+.55,true);
-    // Tall elements cut away individually, leaving a low sill for orientation.
+    add(roof,{x0,x1,z0,z1:back},ceiling+.55,true,r);
+    // The envelope dissolves as a unit. Keep floor markings, rails and furniture independent.
     for(const p of partitions.filter(p=>p.room===r && p.style!=='stair')){
       const w=p.x1-p.x0,d=p.z1-p.z0,u=(p.x0+p.x1)/2,v=(p.z0+p.z1)/2;
       const wall=new THREE.Group();
@@ -153,11 +153,45 @@ export function interiors(
           }
         }
       }
-      add(wall,p,ceiling);
+      if(pump&&p.style==='wall'){
+        // The roof and exterior cladding dissolve together, but the inside
+        // of the excavated shaft is always present. One-sided brick liners
+        // face into the room, so the near wall cannot occlude the player.
+        const axis=w<d, length=axis?d:w;
+        const sign=Math.sign(axis?x-u:z-v);
+        const yaw=axis?sign*Math.PI/2:sign===1?0:Math.PI;
+        const face=(width:number,height:number,i:number,j:number,offset:number,mat:THREE.Material)=>{
+          const panel=new THREE.Mesh(new THREE.PlaneGeometry(width,height),mat);
+          panel.rotation.y=yaw;
+          const line=(axis?w:d)/2+.006+offset;
+          panel.position.set(u+i*Math.cos(yaw)+line*Math.sin(yaw),y+j,v-i*Math.sin(yaw)+line*Math.cos(yaw));
+          floor.add(panel);
+        };
+        face(length,2.98,0,1.50,0,MP.brick(Math.ceil(length/2),2));
+        for(const h of [.36,2.56,2.87]){
+          face(length,.112,0,h,.006,teal);
+          face(length,.022,0,h+.039,.011,brass);
+        }
+        const count=Math.max(1,Math.round(length/1.67));
+        for(let i=0;i<count;i++){
+          const t=(i+.5)*length/count-length/2;
+          face(.088,2.84,t,1.51,.016,steel);
+          face(.014,2.84,t-.026,1.51,.019,teal);
+          for(const h of [.54,2.34]){
+            face(.23,.13,t,h,.021,enamel);
+            for(const dir of [-1,1])face(.038,.038,t+dir*.078,h,.026,brass);
+          }
+          if(i%2===0){
+            face(.48,.49,t,1.83,.031,enamel);
+            for(const dir of [-1,0,1])face(.066,.284,t+dir*.118,1.83,.036,guide);
+          }
+        }
+      }
+      add(wall,p,ceiling,false,p.style==='wall'?r:undefined);
     }
     for(const side of [-1,1]){
       const lx=x+side*width*.32,lz=z-side*1.2-(east?1:0);
-      light({id:r.name+side,x:lx,y:y+2.35,z:lz,color:pump?0x68eeca:0xffac51,intensity:pump?3.8:1.8,distance:7});
+      light({id:r.name+side,x:lx,y:y+2.35,z:lz,color:pump?0x68eeca:0xffac51,intensity:pump?5.7:1.8,distance:7});
     }
     add(floor);
   }

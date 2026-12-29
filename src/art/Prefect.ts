@@ -16,7 +16,8 @@ function dial(k:Kit,x:number,y:number,z:number,r:number){
   k.box(gold,.012,.038,.009,x,y+.006,z+.026,0,0,.43);
 }
 
-export function helmet(k:Kit,shutter:Kit){
+export function helmet(k:Kit,shutter:Kit,clock=false){
+  if(!clock){
   loft(k,night,[[0,.068,.064],[.175,.071,.067]],.8,16);
   for(let i=0;i<4;i++){
     const y=i*.024+.023;
@@ -44,6 +45,7 @@ export function helmet(k:Kit,shutter:Kit){
   shutter.box(gold,.021,.023,.022,0,.004,.028,0,0,.785);
   k.taper(night,.157,.099,.096,.072,.059,0,.157,.128,0,0,0,.16);
   for(let i=-3;i<=3;i++)k.box(edge,.009,.056-.007*Math.abs(i),.012,i*.016,.159,.165);
+  }
   // Peaked station cap. Slim metal ribs on the underside catch side light.
   loft(k,night,[[.38,.149,.152],[.406,.187,.185],[.494,.19,.2],[.518,.169,.176]],.8);
   loft(k,enamel,[[.48,.187,.186],[.515,.22,.21],[.567,.25,.235],[.595,.215,.21],[.626,.002,.002]],.84,36,true,

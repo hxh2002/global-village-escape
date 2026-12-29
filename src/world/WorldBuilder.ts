@@ -335,15 +335,18 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
 
   // ── 建筑 ──
   for (const b of BLOCKS) if(b.kind!=='partition'&&b.kind!=='wagon')buildBlock(b);
-  interiors((g,footprint,h,canopy)=>{
+  interiors((g,footprint,h,canopy,group)=>{
     const mesh=batch.bake(g,true);
     root.add(mesh);
-    if(footprint&&h!==undefined)
-      occluders.push(cutaway(mesh,footprint,canopy));
+    if(footprint&&h!==undefined) {
+      const shell=cutaway(mesh,footprint,canopy);
+      shell.group=group;
+      occluders.push(shell);
+    }
   },addEmitter);
 
   function buildBlock(b: Block) {
-    const firstWindow=windows.length;
+    const firstWindow=windows.length,firstShell=occluders.length;
     const g = new THREE.Group();
     const w = b.x1 - b.x0, d = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     // Reproducible art sets never change collision, AI seeds or task sites.
@@ -822,6 +825,7 @@ export function buildWorld(facades: 0 | 1 | 2 = 0): World {
     root.add(baked);
     const shell=cutaway(baked,b);
     occluders.push(shell);
+    for(let i=firstShell;i<occluders.length;i++)occluders[i].group=b;
     for(let i=firstWindow;i<windows.length;i++){
       const pane=windows[i].mesh;
       pane.userData.slice=shell.slice;

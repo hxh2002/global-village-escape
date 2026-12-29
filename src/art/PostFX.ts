@@ -1,3 +1,5 @@
+import { stageFloor } from './StageFloor';
+import { OccludedOutline } from './OccludedOutline';
 import * as THREE from 'three';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -74,7 +76,11 @@ void main(){
 }`;
 
 const GRADE = `
+${stageFloor}
 uniform sampler2D src, depthMap, glow, meter, vision, shelter;
+uniform sampler2D silhouette, foreground;
+uniform bool behind;
+uniform vec4 crop;
 uniform highp sampler3D lut;
 uniform mat4 invVP, vp;
 uniform int steps;
@@ -136,7 +142,7 @@ vec3 paint(vec3 c,vec3 p,float cover){
   float band=.123+dot(levels,vec3(.18,.235,.297));
   c*=mix(1.,clamp(band/max(.09,lum),.64,1.32),.46*outside);
   c+=vec3(.001,.006,.012)*levels.x*(1.-levels.y)*outside;
-  c*=1.-.23*(1.-smoothstep(.045,.22,p.y))*(1.-outside);
+  c*=1.-.23*(1.-smoothstep(.045,.22,eevAboveFloor(p)))*(1.-outside);
   if(!lighting)return c;
   c*=1.+vec3(-.10,-.055,.12)*(1.-levels.y)*outside;
 
@@ -165,6 +171,12 @@ vec3 paint(vec3 c,vec3 p,float cover){
     c+=glint*sky*road*mix(.32,1.,outside)*(.22+wet)*(.062+.94*shine*shine);
   }
   return c;
+}
+// Ordered cuts must not spawn a second dark outline round every dot.
+float edgeZ(vec2 uv) {
+  float d=texture2D(depthMap,uv).r;
+  if(behind && texture2D(src,uv).a<.49)return 1.;
+  return d;
 }
 vec3 air(vec3 c,vec3 p,float cover){
   // Integrate exp(-height/H) along the orthographic sightline, from the
@@ -223,8 +235,7 @@ void main() {
   vec3 c=max(vec3(0.),texture2D(src,uv).rgb);
   if(outline) {
     vec2 a=vec2(texel.x,0.), b=vec2(0.,texel.y);
-    float s=min(min(texture2D(depthMap,uv-a).r,texture2D(depthMap,uv+a).r),
-                min(texture2D(depthMap,uv-b).r,texture2D(depthMap,uv+b).r));
+    float s=min(min(edgeZ(pixelUV-a),edgeZ(pixelUV+a)),min(edgeZ(pixelUV-b),edgeZ(pixelUV+b)));
     c*=1.-.34*smoothstep(.0016,.006,z-s);
   }
   float cover=texture2D(shelter,p.xz/80.+.5).r*(1.-smoothstep(2.6,3.45,p.y));
@@ -253,10 +264,22 @@ void main() {
   if(grain)c+=speck*.017;
   if(crt)c*=.975+.025*cos(gl_FragCoord.y*3.14159);
   c+=threat*smoothstep(.16,.44,radial)*vec3(.044,.116,.136)*(dynamicNoise?1.+speck:1.);
+  if(behind){
+    vec2 q=(pixelUV-crop.xy)/crop.zw;
+    if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))&&
+       texture2D(foreground,q).r>.5 && texture2D(silhouette,q).r<.99999){
+      vec2 line=max(vec2(.0045),1.65*texel/crop.zw);
+      vec2 dx=vec2(line.x,0.),dy=vec2(0.,line.y);
+      float bound=max(max(texture2D(silhouette,q+dx).r,texture2D(silhouette,q-dx).r),
+                      max(texture2D(silhouette,q+dy).r,texture2D(silhouette,q-dy).r));
+      if(bound>.99999)c=mix(c,vec3(1.,.868,.576),.95);
+    }
+  }
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;
 
 export class PostFX {
+  readonly occlusion=new OccludedOutline();
   readonly state = { flash: 0, staticI: 0, desat: 0, saturation: 1, vignette: .72, distant: 0 };
   readonly size = { w: 1, h: 1 };
   readonly cones=Array.from({length:5},()=>new THREE.Vector2(.44,.82));
@@ -274,6 +297,8 @@ export class PostFX {
   private readonly blurPass = shader(BLUR, { src:{value:null},texel:{value:new THREE.Vector2()},up:{value:false},extract:{value:false} });
   private readonly grade = shader(GRADE, {
     subject:{value:this.subject},lighting:{value:true},shelter:{value:null},steps:{value:0},vp:{value:new THREE.Matrix4()},
+    silhouette:{value:this.occlusion.patch.depthTexture},foreground:{value:this.occlusion.patch.texture},
+    behind:{value:false},crop:{value:this.occlusion.rect},
     src:{value:null},depthMap:{value:null},invVP:{value:new THREE.Matrix4()},ray:{value:new THREE.Vector3()},
     glow:{value:null},meter:{value:null},vision:{value:null},rect:{value:new THREE.Vector4()},
     lut:{value:this.lut},texel:{value:new THREE.Vector2()},time:{value:0},bloom:{value:0},
@@ -359,13 +384,14 @@ export class PostFX {
     this.quad.render(this.renderer);
   }
 
-  render(scene:THREE.Scene, camera:THREE.OrthographicCamera, dt:number) {
+  render(scene:THREE.Scene, camera:THREE.OrthographicCamera, dt:number, actor?:THREE.SkinnedMesh) {
     const r=this.renderer, u=this.grade.uniforms, s=this.state;
     // Keep the HUD, the near lights and the silhouette pass at all budgets.
     u.cheap.value=this.quality==='low'||this.strained;
     u.steps.value=this.quality==='high'&&this.scale>.95?12:6;
     r.setRenderTarget(this.scene);
     r.render(scene,camera);
+    u.behind.value=this.occlusion.draw(r,camera,actor,this.size.w,this.size.h);
     if(u.autoEV.value) {
       const a=this.adapt.uniforms;
       a.src.value=this.scene.texture; a.previous.value=this.history[this.historyIndex].texture;
@@ -399,6 +425,7 @@ export class PostFX {
   }
 
   dispose() {
+    this.occlusion.dispose();
     this.smaa.dispose(); this.quad.dispose(); this.lut.dispose();
     this.scene.depthTexture?.dispose();
     for(const res of [this.scene,this.color,...this.history,...this.blur,this.grade,this.adapt,this.blurPass])res.dispose();

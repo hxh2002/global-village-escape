@@ -1,3 +1,4 @@
+import { stageFloor } from './StageFloor';
 /**
  * Mat.ts — 材质工厂
  *
@@ -182,6 +183,7 @@ uniform float uRimBoost;
 uniform float uWet;
 uniform float uGust;
 uniform float uRain;
+${stageFloor}
 uniform float uAoMin;
 uniform float uAoH;
 uniform float uGrime;
@@ -206,14 +208,14 @@ float eevNoise(vec2 p){
   vec3 eevUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float eevUpF = smoothstep(0.55, 0.95, dot(normal, eevUp));
   #ifdef EEV_AO
-    // 接地遮蔽：越靠近地面越暗（世界高度），斜面上形成一圈柔和的接触阴影
-    diffuseColor.rgb *= mix(uAoMin, 1.0, smoothstep(0.0, uAoH, vEevWP.y));
+    // 台阶与地下室以各自的地面为基准。
+    diffuseColor.rgb *= mix(uAoMin, 1.0, smoothstep(0.0, uAoH, eevAboveFloor(vEevWP)));
   #endif
   #ifdef EEV_GRIME
     // 大尺度污渍：用世界坐标取噪声，同一张贴图在不同位置呈现不同深浅，墙脚更重
     float eevGn = eevNoise(vEevWP.xz * 0.23 + vEevWP.y * 0.31) * 0.6 + eevNoise(vEevWP.xy * 0.9 + vEevWP.z * 0.7) * 0.4;
     float eevGk = smoothstep(0.32, 0.74, eevGn);
-    float eevFoot = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 1.4, vEevWP.y));
+    float eevFoot = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 1.4, eevAboveFloor(vEevWP)));
     diffuseColor.rgb *= mix(1.0 - 0.34 * uGrime * eevFoot, 1.0 + 0.1 * uGrime, eevGk);
   #endif
   #ifdef EEV_MOSS

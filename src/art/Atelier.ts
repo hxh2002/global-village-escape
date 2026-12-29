@@ -92,13 +92,18 @@ function pin(k:Kit,x:number,y:number,z:number,r:number){
 
 // Embroidered, sloping shoulder panels. Each band is generated from the same
 // cut as the mantle, including the flutes and asymmetric hem.
-function mantle(k:Kit,o:Outfit,style:number){
+function mantle(k:Kit,o:Outfit,style:number,story=false){
   const {coat,fold,edge,tint}=paints(o);
   const rain=style===1,ball=style===2;
   const point=(a:number,t:number,offset=0):V=>{
     const s=sin(a),c=cos(a),flute=cos(a*12+.45*t);
     const r=t*(1+.027*flute)+offset;
     const front=Math.max(0,c)**2;
+    if(story&&o.kind==='librarian'&&!style){
+      const drop=.082+.078*s*s+.034*(1-c)-.066*s*front;
+      return [(.131+.296*r)*s,.638-.05*front-.024*t-(.128+drop)*t*t+.029*sin(PI*t)*s*s,
+        (.115+.13*r)*power(c,.86)-.029*t];
+    }
     return [(.117+(.263+(rain?.052:0))*r)*s,
       .649-.045*front-(.075+(rain?.138:.047)+.033*sin(3*a)+.103*(1-c)/2)*t*t-(.014+.031*front)*t+.035*sin(t*PI)*s*s,
       (.118-.016*front+(.104-.016*front+(rain?.055:0))*r)*power(c,.81)-.009*t];
@@ -226,8 +231,12 @@ function faceWatch(k:Kit,x:number,y:number,z:number){
   k.ring(gold,x,y+.074,z,.013,.004);
 }
 
-export function tailor(tk:Kit,hk:Kit,hem:Kit,o:Outfit,style:number){
-  skirt(hem,o,style);
+export function tailor(tk:Kit,hk:Kit,hem:Kit,o:Outfit,style:number,split=false){
+  if(!split)skirt(hem,o,style);
+  if(split&&o.kind==='watchmaker'){
+    loft(hk,cord,[[.047,.235,.163],[.061,.243,.17],[.109,.24,.171],[.135,.223,.16]],.85);
+    hk.box(buckle,.079,.063,.021,0,.083,.182).box(calf,.061,.042,.024,0,.083,.188);
+  }
   loft(hk,cord,[[.048,.19,.123],[.056,.196,.133],[.112,.19,.125],[.12,.164,.111]],.78);
   for(const y of [.057,.103])loft(hk,dull,[[y,.195,.133],[y+.005,.195,.133]],.8,24,false);
   hk.box(buckle,.093,.056,.025,0,.083,.138).box(calf,.071,.036,.025,0,.083,.143)
@@ -236,10 +245,10 @@ export function tailor(tk:Kit,hk:Kit,hem:Kit,o:Outfit,style:number){
     hk.box(calf,.026,.073,.023,s*.128,.08,.111,0,s*.59);
     hk.orb(gold,s*.131,.094,.124,.007,.007,.008);
   }
-  upperCoat(tk,o,style);
+  upperCoat(tk,o,style,split);
 }
 
-export function upperCoat(tk:Kit,o:Outfit,style:number){
+export function upperCoat(tk:Kit,o:Outfit,style:number,story=false){
   const {coat,tint,fold,edge}=paints(o);
   const lib=o.kind==='librarian',cap=o.kind==='telegraph',med=o.kind==='medic',old=o.kind==='watchmaker';
     tk.cutCloth(coat,[[.024,.168,.102],[.089,.174,.108],[.14,.167,.105],[.233,.158,.106],
@@ -317,7 +326,7 @@ export function upperCoat(tk:Kit,o:Outfit,style:number){
       .orb(teal,0,.281,.182,.028,.028,.005,0,true);
     pin(tk,.117,.426,.166,.029);
   }
-  if((lib&&style===0)||style===1||style===2)mantle(tk,o,style);
+  if((lib&&style===0)||style===1||style===2)mantle(tk,o,style,story);
   collar(tk,o,style);
   if(!lib&&style)pin(tk,-.093,.513,.21,.035);
 }

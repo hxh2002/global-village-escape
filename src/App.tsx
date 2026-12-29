@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GameLogic, type MatchState, type Role } from './core/GameLogic';
+import { prepareCast } from './art/CharacterSkin';
 import { prepareTextures } from './art/Textures';
 import { GameView } from './core/GameView';
 import { consumeInput, attachKeyboard, input, resetInput } from './core/InputState';
@@ -37,6 +38,7 @@ type Screen = 'menu' | 'briefing' | 'game' | 'result';
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, interact: false, skill1: false, skill2: false };
 
 export default function App() {
+  useEffect(prepareCast,[]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<GameView | null>(null);
   const logicRef = useRef<GameLogic | FieldRun | null>(null);

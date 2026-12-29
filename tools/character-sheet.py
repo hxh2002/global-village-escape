@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright
 def modules(version):
     names = ['Characters', 'Mat', 'Textures']
     if version == 'after':
-        names.extend(['CharacterSkin', 'Portrait', 'Coiffure', 'Prefect', 'Sculpt', 'Atelier', 'Costumes', 'Pigments', 'Brush'])
+        names.extend(['CharacterSkin', 'StageFloor', 'FootPlant', 'NightTailor', 'CastFace', 'Portrait', 'Coiffure', 'Prefect', 'Sculpt', 'Atelier', 'Costumes', 'Pigments', 'Brush'])
     sources = {}
     for name in names:
         path = Path('src/art') / f'{name}.ts'
@@ -27,6 +27,9 @@ def modules(version):
             root = Path(os.getenv('BEFORE_DIR', '.')) if version == 'before' else Path('.')
             source = (root / path).read_text(encoding='utf-8')
         sources['/' + name] = source
+    if version == 'after':
+        for module in ('core/Gait', 'world/Levels', 'engine/world'):
+            sources['/' + module] = Path('src/' + module + '.ts').read_text(encoding='utf-8')
     js = """
 const ts = require('typescript');
 const modules = JSON.parse(require('fs').readFileSync(0, 'utf8'));
@@ -39,6 +42,8 @@ process.stdout.write(JSON.stringify(modules));
     root = Path('node_modules/three')
     result['/three.js'] = (root / 'build/three.module.js').read_text(encoding='utf-8')
     result['/utils.js'] = (root / 'examples/jsm/utils/BufferGeometryUtils.js').read_text(encoding='utf-8')
+    if version == 'after':
+        result['/face-cages.json'] = 'export default ' + Path('src/art/face-cages.json').read_text(encoding='utf-8')
     return result
 
 
@@ -69,6 +74,15 @@ canvas {position:absolute; left:40px; top:66px}
 <script type="module">
 import * as T from 'three';
 import { CharacterRig } from '/Characters';
+if (!LEGACY) {
+  const studio = await import('/CharacterSkin');
+  const textures = new Promise((res,rej) => {
+    T.DefaultLoadingManager.onLoad=res;
+    T.DefaultLoadingManager.onError=rej;
+  });
+  studio.prepareCast();
+  await textures;
+}
 let seed = 764;
 Math.random = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
 const renderer = new T.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
@@ -80,7 +94,8 @@ const lamp = new T.DirectionalLight(0xffdfac,2.3); lamp.position.set(-4,6,4);
 const moon = new T.DirectionalLight(0xa8d8f0,2.5); moon.position.set(3,3,-4);
 const sky = new T.HemisphereLight(0xe8efff,0x989795,1.18);
 scene.add(lamp,moon,sky);
-const rigs = Array.from({length:6}, (_,i)=>new CharacterRig(i>=4?'custodian':'civilian',i));
+const portrait = BUSTS;
+const rigs = Array.from({length:portrait ? 5:6}, (_,i)=>new CharacterRig(i>=4?'custodian':'civilian',i));
 rigs.forEach((a,i)=>{a.root.position.set((i-2.5)*2,0,0);scene.add(a.root);});
 window.info = [];
 for(let row=0;row<2;row++) {
@@ -104,7 +119,23 @@ for(let row=0;row<2;row++) {
   camera.top=height*scale/200; camera.bottom=-height*scale/200; camera.updateProjectionMatrix();
   renderer.setScissor(0,y,1200,height);
   renderer.setViewport(0,y,1200,height);
-  renderer.render(scene,camera);
+  if (portrait) {
+    const w=1200/rigs.length, r=.425;
+    camera.left=-r; camera.right=r;
+    camera.top=height*r/w; camera.bottom=-height*r/w;
+    camera.updateProjectionMatrix();
+    rigs.forEach((rig,i) => {
+      rigs.forEach(a => {a.root.visible=a===rig;});
+      for (let j=0;j<30;j++) rig.update(1/30,0,row?1.23:0,'idle','healthy',1,false,false);
+      const pos = rig.root.position.clone();
+      pos.y = rig.height-(i===4?.333:i===2?.25:.27);
+      camera.position.copy(pos).z+=5;
+      camera.lookAt(pos);
+      renderer.setViewport(i*w,y,w,height);
+      renderer.setScissor(i*w,y,w,height);
+      renderer.render(scene,camera);
+    });
+  } else renderer.render(scene,camera);
   window.info.push({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
 }
 window.ready = true;
@@ -114,12 +145,23 @@ window.ready = true;
 out = Path(os.getenv('OUT', 'docs/v22'))
 out.mkdir(exist_ok=True, parents=True)
 with sync_playwright() as pw:
-    chrome = shutil.which('chromium') or shutil.which('google-chrome')
+    chrome = os.getenv('CHROME') or shutil.which('chromium') or shutil.which('google-chrome')
     browser = pw.chromium.launch(executable_path=chrome, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     for version in (sys.argv[1:] or ['after']):
-        tag = os.getenv('SHEET_LABEL', {'before':'2.1.0', 'after':'3.1.0'}[version])
+        tag = os.getenv('SHEET_LABEL', {'before':'2.1.0', 'after':'4.0.0'}[version])
         files = modules(version)
-        files['/'] = SHEET.replace('VERSION', tag)
+        files['/'] = SHEET.replace('VERSION', tag).replace('LEGACY', json.dumps(version == 'before'))
+        busts = bool(os.getenv('BUSTS'))
+        files['/'] = files['/'].replace('BUSTS', json.dumps(busts))
+        if busts:
+            files['/'] = (files['/'].replace('repeat(6,1fr)', 'repeat(5,1fr)').replace('1px 200px', '1px 240px')
+                .replace('<span>校长 · 追击</span>', '')
+                .replace('校长 · 巡逻', '校长'))
+            label = '<div class="row" id="action">'
+            if label in files['/']:
+                a = files['/'].index(label) + len(label)
+                b = files['/'].index('</div>',a)
+                files['/'] = files['/'][:a] + '<span>侧面 · 头部转向</span>'*5 + files['/'][b:]
         page = browser.new_page(viewport={'width':1280, 'height':720}, device_scale_factor=1)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -127,15 +169,18 @@ with sync_playwright() as pw:
 
         def serve(route):
             path = urlparse(route.request.url).path
-            if path in files:
+            if path == '/assets/people/railway-faces.webp':
+                route.fulfill(content_type='image/webp', path='public' + path)
+            elif path in files:
                 route.fulfill(content_type='text/html' if path == '/' else 'text/javascript', body=files[path])
             else:
                 route.fulfill(status=404, body='')
 
         page.route('**/*', serve)
         page.goto('http://127.0.0.1/', wait_until='load')
+        page.wait_for_function('window.ready', timeout=12000) if not errors else None
         print(version, page.evaluate('() => window.info'), errors)
         assert page.evaluate('window.ready') and not errors
-        page.screenshot(path=str(out / f'{version}-characters.png'))
+        page.screenshot(path=str(out / f'{version}-{"heads" if busts else "characters"}.png'))
         page.close()
     browser.close()

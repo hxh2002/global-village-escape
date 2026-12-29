@@ -112,9 +112,9 @@ export function playInquiry(seed:number,actor:Investigator){
 // Keep the old routes through map revisions, verify all four roles can
 // save the original, and exercise loss with and without a backup telegram.
 for(const [seed,actor,paper,sent,escaped] of [
-  [7,3,'lost',true,1],[18,0,'lost',false,3],[5,2,'safe',true,2],[93,1,'safe',true,3],
-  [1,0,'lost',false,1],[88,0,'safe',true,4],[3,2,'lost',false,3],[6,1,'safe',true,3],
-  [11,2,'safe',true,3],[24,3,'safe',true,4],
+  [7,3,'lost',true,2],[18,0,'safe',true,3],[5,2,'safe',true,3],[93,1,'safe',true,4],
+  [1,0,'safe',true,2],[88,0,'safe',true,3],[3,2,'safe',true,2],[6,1,'safe',true,3],
+  [11,2,'safe',true,3],[24,3,'safe',true,3],[18,2,'lost',false,3],
 ] as const){
   const full=playInquiry(seed,actor);
   assert.equal(full.tasksDone,4);

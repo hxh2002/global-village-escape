@@ -165,7 +165,6 @@ interface Internal extends Unit {
   path: [number, number][];
   pathTarget: [number, number] | null;
   repath: number;
-  stepAcc: number;
   previousX:number;previousZ:number;
   timer: number;          // 通用动作计时
   swingCd: number;
@@ -188,7 +187,7 @@ const clear=(a:Point,b:Point)=>hasLineOfSight(a.x,a.z,b.x,b.z);
 const angTo = (ax: number, az: number, bx: number, bz: number) => Math.atan2(bx - ax, bz - az);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function surfaceAt(x: number, z: number): Surface {
+export function surfaceAt(x: number, z: number): Surface {
   const floor=elevation(x,z);
   if(floor)return floor<0?'metal':'wood';
   if (x > PLATFORM.x0 && x < PLATFORM.x1 && z > PLATFORM.z0 && z < PLATFORM.z1) return 'wood';
@@ -277,7 +276,7 @@ export class GameLogic {
       restraintLeft: 0, restraintMax: 1, restraintCount: 0, actionProgress: 0, stamina: 1,
       revealed: 0, visible: true, isLocal: false,
       jump:null,vault:0,vaultCd:0,
-      path: [], pathTarget: null, repath: 0, stepAcc: 0, previousX:x, previousZ:z, timer: 0, swingCd: 0, burst: 0, protect: 0,
+      path: [], pathTarget: null, repath: 0, previousX:x, previousZ:z, timer: 0, swingCd: 0, burst: 0, protect: 0,
       carryTime: 0, think: this.rng() * 0.3, goal: '', lastSeen: null, investigate: null,
       linger: 0, aiFailAcc: 0, hideFor: 0,
     };
@@ -328,7 +327,7 @@ export class GameLogic {
     this.scanCd = Math.max(0, this.scanCd - dt);
     this.lockCd = Math.max(0, this.lockCd - dt);
     for (const u of this.units) {
-      if(this.quick){u.previousX=u.x;u.previousZ=u.z}
+      u.previousX=u.x;u.previousZ=u.z;
       u.cornerLook = 0;
       u.revealed = Math.max(0, u.revealed - dt);
       u.swingCd = Math.max(0, u.swingCd - dt);
@@ -1487,30 +1486,22 @@ export class GameLogic {
 
   private updateFootsteps(dt: number) {
     for (const u of this.units) {
-      let contact:Point=u
-      if(this.quick){
-        const dx=u.x-u.previousX,dz=u.z-u.previousZ,travel=Math.hypot(dx,dz)
-        const grounded=mobile(u)&&!u.hidden&&!u.jump&&!u.vault&&u.speedNow>0&&travel<=dt*9
-        const last=u.gait
-        u.gait=grounded?advanceGait(last,{x:u.previousX,z:u.previousZ},u,u.role==='custodian',
-          u.action==='run',!!u.carrying,u.state==='injured'):undefined
-        if(!u.gait||u.gait.beat<1||u.gait.plant===last?.plant)continue
-        contact=u.gait.plant
-      }else{
-        if (u.speedNow < 0.3 || u.hidden) { u.stepAcc = 0; continue; }
-        u.stepAcc+=u.speedNow*dt
-        const step=u.role==='custodian'?.95:u.action==='run'?.85:.7
-        if(u.stepAcc<step)continue
-        u.stepAcc-=step
-      }
-      const {x,z}=contact
+      const distance=Math.hypot(u.x-u.previousX,u.z-u.previousZ);
+      // Resolve both modes after collision. Carried actors, vaults and warps do not
+      // leave footprints or tell the other side a particular floor was hit.
+      const grounded=mobile(u)&&!u.hidden&&!u.jump&&!u.vault&&u.speedNow>0&&distance<=dt*9;
+      const last=u.gait;
+      u.gait=grounded?advanceGait(last,{x:u.previousX,z:u.previousZ},u,u.role==='custodian',
+        u.action==='run',!!u.carrying,u.state==='injured'):undefined;
+      if(!u.gait||u.gait.beat<1||u.gait.plant===last?.plant)continue;
+      const {x,z}=u.gait.plant;
       this.emit({type:'step',id:u.id,x,z,heavy:u.role==='custodian',surface:surfaceAt(x,z)})
       if(u.role==='custodian'){
-        for(const c of this.civs)if(!c.isLocal||this.autopilot)c.mind.listen(c,u,u.carrying?8:10,this.time);
+        for(const c of this.civs)if(!c.isLocal||this.autopilot)c.mind.listen(c,u.gait.plant,u.carrying?8:10,this.time);
       }
       if (u.role === 'civilian' && u.action === 'run') {
-        if(this.quick?.boss===1)this.noise(u.x,u.z,16);
-        else if(!this.custodian.isLocal || this.autopilot)this.custodian.mind.listen(this.custodian,u,9,this.time);
+        if(this.quick?.boss===1)this.noise(x,z,16);
+        else if(!this.custodian.isLocal || this.autopilot)this.custodian.mind.listen(this.custodian,u.gait.plant,9,this.time);
       }
     }
   }

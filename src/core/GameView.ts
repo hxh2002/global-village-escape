@@ -350,7 +350,8 @@ export class GameView {
     P.vignette = 0.75 + threat * 0.5 + (downed ? 0.4 : 0);
     P.saturation = 1.12 - threat * 0.16;
     this.meter?.begin();
-    this.post.render(this.scene, this.camera, dt);
+    const tracked=play&&obs&&!obs.hidden?this.units.get(obs.id)?.rig:undefined;
+    this.post.render(this.scene, this.camera, dt, tracked?.root.visible?tracked.surface:undefined);
     this.meter?.end();
     if (this.settings?.quality === 'high' && this.reflectionState === 'idle') this.loadReflections();
   }
@@ -358,7 +359,6 @@ export class GameView {
   // ── 单位 ──────────────────────────────────────────────────────────
   private mkUnit(u: Unit): UnitView {
     const rig = new CharacterRig(u.role, u.charIndex);
-    if (u.isLocal) rig.markLocal();
     this.scene.add(rig.root);
     const blobMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }));
     blobMesh.rotation.x = -Math.PI / 2; blobMesh.position.y = 0.03;
@@ -380,6 +380,8 @@ export class GameView {
   }
 
   /** 地面高度：站台、门廊、装卸台不在碰撞数据里，角色走上去时要把脚抬到台面上，否则会陷进台子里 */
+  private readonly contactHeight=(x:number,z:number)=>this.groundY(x,z);
+
   private groundY(x: number, z: number): number {
     let h = elevation(x,z);
     for (const s of this.world.slabs ?? []) {
@@ -453,7 +455,7 @@ export class GameView {
       v.rig.update(dt, u.state === 'carried' ? 0 : u.speedNow,
         u.state === 'carried' && cust ? cust.rot + Math.PI / 2 : u.rot, u.action, u.state,
         (!u.isLocal&&(this.post.strained||this.settings?.quality==='low'))?12:Math.hypot(x-this.focus.x,z-this.focus.z),
-        this.settings?.flashes, this.settings?.shake, u.cornerLook);
+        this.settings?.flashes, this.settings?.shake, u.cornerLook, u.gait, this.contactHeight);
       if (v.ring) {
         const ramp=stairs.find(s=>inside(s,x,z));
         const slope=ramp ? ramp.sign*ramp.room.level/(ramp.z1-ramp.z0) : 0;
@@ -784,6 +786,7 @@ export class GameView {
   }
 
   // ── 按实际渲染位置剖开前景 ──────────────────────────────────────
+  private readonly opened=new Set<object>();
   private updateOcclusion(dt:number,st:MatchState){
     const tracked=observer(st.units);
     const watch=this.watch;
@@ -804,10 +807,17 @@ export class GameView {
       count++;
     }
     const dir=this.camera.getWorldDirection(this.sight).negate();
+    this.post.occlusion.begin();
+    const opened=this.opened;
+    opened.clear();
     for(const o of this.world.occluders){
       let hit=false;
       for(let i=0;i<count&&!hit;i++)hit=obstructs(o,watch[i],dir,o.open>0);
-      advanceCut(o,hit,dt,this.resetCut);
+      if(hit)opened.add(o.group??o);
+    }
+    for(const o of this.world.occluders){
+      advanceCut(o,opened.has(o.group??o),dt,this.resetCut);
+      if(o.open>0)this.post.occlusion.block(o.mesh);
     }
     this.resetCut=false;
   }

@@ -11,7 +11,7 @@ const round=(x:number)=>Math.round(x*1000)/1000
 const V=(x:number,y:number,z:number)=>new Vector3(x,y,z)
 function bake(id:number){
   const guard=id===4,o=OUTFITS[id%4]
-  const rig=new CharacterRig(guard?'custodian':'civilian',id,0)
+  const rig=new CharacterRig(guard?'custodian':'civilian',id,0,'voxel')
   const mesh=rig.root.children.find(m=>m instanceof SkinnedMesh) as SkinnedMesh
   const {bones,boneInverses}=mesh.skeleton,g=mesh.geometry,ix=g.index!,a=g.attributes
   const parts:Bone[]=[],labels:string[]=[],parent:number[]=[],steps:Vector3[]=[]

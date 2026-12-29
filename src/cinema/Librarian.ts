@@ -5,11 +5,13 @@ import { ease } from './Direction';
 
 import { CharacterSkin, Kit, type Part } from '../art/CharacterSkin';
 import { OUTFITS, type Outfit } from '../art/Characters';
-import { portrait, eyeHeight } from '../art/Portrait';
+import { castFace } from '../art/CastFace';
+import { railwayColours, accents } from '../art/NightTailor';
+import { eyeHeight } from '../art/Portrait';
 import { hairKnot } from '../art/Coiffure';
 import { upperCoat, pennant } from '../art/Atelier';
 
-const skin=OUTFITS[0].skin;
+const skin=railwayColours(OUTFITS[0],0).skin;
 const up=new T.Vector3(0,1,0);
 function link(g:T.Group,a:T.Vector3,b:T.Vector3){
   g.position.lerpVectors(a,b,.5);
@@ -24,13 +26,14 @@ function portraitRig(parent:T.Group,o:Outfit,style:number){
     const b=new T.Bone();b.position.set(x,y,z);parent.add(b);return b;
   }
   const coat=joint(model,0,.014,0);coat.scale.set(.66,.573,.75);
-  upperCoat(new Kit(coat,parts),o,style);
+  upperCoat(new Kit(coat,parts),o,style,true);
   const tail=joint(coat,.13,.57,-.16);
   pennant(new Kit(tail,parts),o,false);
   const head=joint(model,0,.391,0);
   const skull=joint(head,0,-.022,.012);skull.scale.set(.566,.497,.56);
   const eye=joint(skull,0,eyeHeight,0);
-  portrait(new Kit(skull,parts),new Kit(eye,parts),o);
+  castFace(new Kit(skull,parts),eye,o,0);
+  accents(new Kit(coat,parts),new Kit(skull,parts),o,style);
   hairKnot(new Kit(joint(skull,0,.3,-.15),parts),o);
   const mesh=new CharacterSkin(model,parts);
   parent.add(model);
@@ -49,7 +52,7 @@ function portraitRig(parent:T.Group,o:Outfit,style:number){
 }
 
 export function librarian(parent:T.Group,medicine:T.Group){
-  const style=equipped(0),suit=dye(OUTFITS[0],style),blue=suit.top;
+  const style=equipped(0),suit=railwayColours(dye(OUTFITS[0],style),style),blue=suit.top;
   const body=group(parent,.035,0,-.316);
   const pose=portraitRig(body,suit,style);
   body.visible=false;
